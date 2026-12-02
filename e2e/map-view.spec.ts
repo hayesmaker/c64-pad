@@ -6,7 +6,7 @@ test('the Screen page reopens at the zoom and scroll it was left at', async ({
 }) => {
   await createProject(page, 'View')
   await page
-    .locator('input[type="file"]')
+    .locator('input[data-import="aseprite"]')
     .setInputFiles(asepriteFixture('island-8-1_test'))
   const dialog = page.getByRole('dialog', { name: 'Import Aseprite file' })
   await dialog.getByRole('button', { name: 'Import' }).click()
@@ -47,7 +47,7 @@ test('the navigator fades while painting, so strokes show through', async ({
 }) => {
   await createProject(page, 'Fade')
   await page
-    .locator('input[type="file"]')
+    .locator('input[data-import="aseprite"]')
     .setInputFiles(asepriteFixture('island-8-1_test'))
   const dialog = page.getByRole('dialog', { name: 'Import Aseprite file' })
   await dialog.getByRole('button', { name: 'Import' }).click()

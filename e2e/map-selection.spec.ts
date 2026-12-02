@@ -7,7 +7,7 @@ test.use({ viewport: { width: 1067, height: 620 } })
 test('a selection floats its actions over the map', async ({ page }) => {
   await createProject(page, 'Selection')
   await page
-    .locator('input[type="file"]')
+    .locator('input[data-import="aseprite"]')
     .setInputFiles(asepriteFixture('island-8-1_test'))
   const dialog = page.getByRole('dialog', { name: 'Import Aseprite file' })
   await dialog.getByRole('button', { name: 'Import' }).click()

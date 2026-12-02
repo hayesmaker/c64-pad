@@ -36,6 +36,7 @@ import { switchMapsToCharset } from '@/c64/charset-match'
 import { useProjectHistory } from '@/editor/project-history'
 import { ToolButton, useUndoShortcuts } from '@/editor/grid-parts'
 import { useAsepriteImport } from '@/import/aseprite/use-aseprite-import'
+import { useCharpadImport } from '@/import/charpad/import-dialog'
 import { ImportFromProjectDialog } from '@/editor/project/import-from-project'
 import { TransferButton } from '@/components/transfer-button'
 import { useCurrentProject } from '@/storage/use-current-project'
@@ -80,6 +81,7 @@ function ProjectPage() {
   const projectId = project.id
   const close = (open: boolean) => !open && setDialog(null)
   const aseprite = useAsepriteImport({ project, onImport: update })
+  const charpad = useCharpadImport({ project, onImport: update })
   const [fromProject, setFromProject] = useState(false)
 
   const exportFile = async () => {
@@ -120,6 +122,12 @@ function ProjectPage() {
                 description:
                   'Sprites, chars or a screen from an .aseprite file',
                 onSelect: aseprite.pick,
+              },
+              {
+                icon: FileUp,
+                label: 'Import CharPad',
+                description: 'A charset and screen from a CharPad .ctm file',
+                onSelect: charpad.pick,
               },
               {
                 icon: FolderInput,
@@ -333,6 +341,7 @@ function ProjectPage() {
         />
       )}
       {aseprite.element}
+      {charpad.element}
       <ImportFromProjectDialog
         open={fromProject}
         onOpenChange={setFromProject}

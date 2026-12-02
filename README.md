@@ -28,8 +28,9 @@ and exports it for your own programs.
 - **Export**: raw `.bin`, KickAssembler source, SpritePad `.spd`, CharPad
   `.ctm`, Koala `.kla` and PNG
 - **Import**: Aseprite files (tilemaps as charsets and screens; frames
-  and sprite sheets as sprite sets, with tags as animations), and assets
-  from other projects
+  and sprite sheets as sprite sets, with tags as animations), CharPad
+  `.ctm` projects (charset and map, in their own mode and colours), and
+  assets from other projects
 - **Moves with you**: `.c64pad` project files, or the cloud (Google Drive,
   Dropbox or a DigitalOcean Space)
 - Stylus, finger, mouse or gamepad; light and dark; works offline

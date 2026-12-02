@@ -7,7 +7,7 @@ test('importing an Aseprite file adds a charset and a map', async ({
 }) => {
   await createProject(page, 'Islands')
   await page
-    .locator('input[type="file"]')
+    .locator('input[data-import="aseprite"]')
     .setInputFiles(asepriteFixture('island1_round4'))
 
   const dialog = page.getByRole('dialog', { name: 'Import Aseprite file' })
@@ -31,7 +31,7 @@ test('importing an Aseprite file adds a charset and a map', async ({
 
 test('a file without a tilemap is refused with a reason', async ({ page }) => {
   await createProject(page, 'Not Aseprite')
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('input[data-import="aseprite"]').setInputFiles({
     name: 'nope.aseprite',
     mimeType: 'application/octet-stream',
     buffer: Buffer.alloc(200),
@@ -69,7 +69,7 @@ test('importing Aseprite frames adds a sprite set with its animation', async ({
     tags: [{ name: 'walk', from: 0, to: 1 }],
   })
   await createProject(page, 'Sprites')
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('input[data-import="aseprite"]').setInputFiles({
     name: 'hero.aseprite',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(file),

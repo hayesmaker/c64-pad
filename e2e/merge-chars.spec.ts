@@ -3,7 +3,9 @@ import { asepriteFixture, createProject } from './helpers'
 import type { Page } from '@playwright/test'
 
 async function importIsland(page: Page, name: string) {
-  await page.locator('input[type="file"]').setInputFiles(asepriteFixture(name))
+  await page
+    .locator('input[data-import="aseprite"]')
+    .setInputFiles(asepriteFixture(name))
   const dialog = page.getByRole('dialog', { name: 'Import Aseprite file' })
   await dialog.getByRole('button', { name: 'Import' }).click()
   await expect(dialog).toBeHidden()

@@ -42,7 +42,7 @@ test('typing a name undoes as one step, even across an autosave', async ({
 test('Ctrl+Z undoes an Aseprite import in one step', async ({ page }) => {
   await createProject(page, 'Undo Import')
   await page
-    .locator('input[type="file"]')
+    .locator('input[data-import="aseprite"]')
     .setInputFiles(asepriteFixture('island-8-2_test'))
   const dialog = page.getByRole('dialog', { name: 'Import Aseprite file' })
   await dialog.getByRole('button', { name: 'Import' }).click()

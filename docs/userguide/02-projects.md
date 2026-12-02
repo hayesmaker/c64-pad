@@ -239,6 +239,38 @@ left out.
 
 A set holds up to 256 sprites, overlays included.
 
+### From CharPad
+
+**Transfer → Import CharPad** reads a CharPad project (`.ctm`), from
+CharPad 2.0 to CharPad Pro 3 (file versions 5 to 9). It **adds** a new
+charset and a new screen map using it, both named after the file. Untick the
+map to import just the chars; there's no way to import a map without its
+charset.
+
+The charset keeps the file's display mode, colour registers and colours:
+
+| CharPad display mode | Comes in as                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hires                | A hires charset                                                                                                                                                               |
+| Multicolour          | A multicolour charset (char colours 8-15 are multicolour chars, as on the C64)                                                                                                |
+| ECM                  | An ECM charset with the four backgrounds; the map keeps its screen codes                                                                                                      |
+| Multicolour bitmap   | A [bitmap](05-characters.md#multicolour-bitmap) charset, each char with its own 01, 10 and 11 colours                                                                         |
+| Hires bitmap         | A hires charset (C64-Pad has no hires bitmap mode): each char's ink becomes its colour, and the paper the background. If chars use different papers, the dialog says how many |
+
+Colours set per char or for the whole project (global colouring) both come
+in. CharPad's **materials** become [char attributes](05-characters.md#char-attributes).
+The dialog shows the mode and colours, previews the charset and the map's
+first screen, and tells you about anything that changes on the way in.
+
+What can't be imported, with the reason given in the dialog:
+
+- projects that use CharPad's **tile system** (only a charset and a char map
+  can come in);
+- maps that use chars past 255 (a charset holds 256). A file with more chars
+  whose map only uses the first 256 imports, leaving the rest out;
+- maps bigger than 1024 × 1024;
+- files from CharPad 1.x (versions 1 to 4): save them again in a newer CharPad.
+
 ---
 
 Previous: [Getting started](01-getting-started.md) · Next:

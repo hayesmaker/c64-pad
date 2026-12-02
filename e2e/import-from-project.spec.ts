@@ -25,6 +25,9 @@ test('assets come over from another project, as one undo step', async ({
 
   await page.goto('/')
   await page.getByRole('link', { name: 'Cloudy', exact: true }).click()
+  // The name comes from the device's storage, so the page is live once it
+  // shows; a Transfer tap before then can be lost under load.
+  await expect(page.getByLabel('Project name')).toHaveValue('Cloudy')
   await page.getByRole('button', { name: 'Transfer' }).click()
   await page.getByRole('button', { name: /^From project/ }).click()
   await page.getByRole('button', { name: /Cloudy copy/ }).click()

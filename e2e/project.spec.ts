@@ -67,6 +67,7 @@ test('Transfer gathers the import and export options', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Transfer' })
   await expect(dialog.getByRole('button')).toHaveText([
     /^Import Aseprite/,
+    /^Import CharPad/,
     /^From project/,
     /^Export/,
     'Close',
@@ -74,4 +75,9 @@ test('Transfer gathers the import and export options', async ({ page }) => {
   const pickingAseprite = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: /^Import Aseprite/ }).click()
   await pickingAseprite
+
+  await page.getByRole('button', { name: 'Transfer' }).click()
+  const pickingCharpad = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: /^Import CharPad/ }).click()
+  await pickingCharpad
 })

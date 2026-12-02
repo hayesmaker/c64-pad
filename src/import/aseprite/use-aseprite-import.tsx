@@ -40,6 +40,7 @@ export function useAsepriteImport({
       <input
         ref={input}
         type="file"
+        data-import="aseprite"
         // Android's picker filters by MIME type and has none for .aseprite,
         // so any filter there greys the file out. Accept anything; import checks.
         accept={Capacitor.isNativePlatform() ? undefined : '.aseprite,.ase'}
