@@ -5,7 +5,7 @@ import { MapIcon, Minus } from 'lucide-react'
 import { usePalette } from '@/components/c64/palette-context'
 import { drawTracing } from '../tracing/placement'
 import { clampViewTo } from '../view'
-import { charAtlas } from './map-canvas'
+import { atlasPos, charAtlas } from './map-canvas'
 import type { GridTracing } from '../tracing/placement'
 import type { GridView, ViewBounds } from '../view'
 import type { Charmap } from '@/c64/charmap'
@@ -66,16 +66,20 @@ export function centerViewOn(
 
 /** The average colour of each screen code's 8 × 8 pixels, as RGB. */
 function averageColors(atlas: HTMLCanvasElement): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(256 * 3)
-  const data = atlas.getContext('2d')?.getImageData(0, 0, 256 * 8, 8).data
+  const codes = (atlas.width / 8) * (atlas.height / 8)
+  const out = new Uint8ClampedArray(codes * 3)
+  const data = atlas
+    .getContext('2d')
+    ?.getImageData(0, 0, atlas.width, atlas.height).data
   if (!data) return out
-  for (let code = 0; code < 256; code++) {
+  for (let code = 0; code < codes; code++) {
+    const { sx, sy } = atlasPos(code)
     let r = 0
     let g = 0
     let b = 0
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
-        const o = (y * 256 * 8 + code * 8 + x) * 4
+        const o = ((sy + y) * atlas.width + sx + x) * 4
         r += data[o]
         g += data[o + 1]
         b += data[o + 2]
@@ -156,7 +160,8 @@ export function MapNavigator({
         for (let x = 0; x < map.width; x++) {
           const code = map.cells[y * map.width + x]
           if (skip(code)) continue
-          ctx.drawImage(atlas, code * 8, 0, 8, 8, x * sx, y * sy, sx, sy)
+          const at = atlasPos(code)
+          ctx.drawImage(atlas, at.sx, at.sy, 8, 8, x * sx, y * sy, sx, sy)
         }
       }
     } else {

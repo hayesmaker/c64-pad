@@ -11,7 +11,7 @@ export function Segmented<TValue extends string>({
 }: {
   label: string
   value: TValue
-  options: ReadonlyArray<{ value: TValue; label: string }>
+  options: ReadonlyArray<{ value: TValue; label: string; disabled?: boolean }>
   onChange: (value: TValue) => void
   size?: 'sm' | 'md'
   /** Lay the options out in rows of this many (default: one row). */
@@ -36,6 +36,7 @@ export function Segmented<TValue extends string>({
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
+          disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cn(
             'flex-1 rounded-[7px] px-2.5',
@@ -43,6 +44,7 @@ export function Segmented<TValue extends string>({
             o.value === value
               ? 'bg-primary text-primary-foreground'
               : 'hover:bg-muted',
+            'disabled:pointer-events-none disabled:opacity-40',
           )}
         >
           {o.label}

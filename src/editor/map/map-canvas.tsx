@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { decodeEcm } from '@/c64/charmap'
-import { renderChar, renderCharIn } from '@/c64/charset'
+import { codeCount, renderChar, renderCharIn } from '@/c64/charset'
 import { cellPixelColors } from '@/c64/render'
 import { usePalette } from '@/components/c64/palette-context'
 import { cn } from '@/lib/utils'
@@ -48,29 +48,40 @@ export function mapBounds(
   }
 }
 
+/** Codes per row of the atlas. */
+const ATLAS_ROW = 256
+
+/** Where a code's 8 × 8 pixels are in the atlas. */
+export function atlasPos(code: number): { sx: number; sy: number } {
+  return { sx: (code % ATLAS_ROW) * 8, sy: Math.floor(code / ATLAS_ROW) * 8 }
+}
+
 /**
- * Every screen code drawn once into an 8 px tall strip (2048 × 8), so the map
- * is drawn with one drawImage per visible cell.
+ * Every screen code drawn once into rows of 256 (2048 px wide, 8 px per
+ * row; a big bitmap charset has up to 4 rows), so the map is drawn with one
+ * drawImage per visible cell.
  */
 export function charAtlas(
   charset: Charset,
   rgb: ReadonlyArray<Rgb>,
 ): HTMLCanvasElement {
+  const codes = codeCount(charset)
   const canvas = document.createElement('canvas')
-  canvas.width = 256 * 8
-  canvas.height = 8
+  canvas.width = ATLAS_ROW * 8
+  canvas.height = Math.ceil(codes / ATLAS_ROW) * 8
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
-  const image = ctx.createImageData(256 * 8, 8)
-  for (let code = 0; code < 256; code++) {
+  const image = ctx.createImageData(canvas.width, canvas.height)
+  for (let code = 0; code < codes; code++) {
     const pixels =
       charset.mode === 'ecm'
         ? renderChar(charset, decodeEcm(code).char, decodeEcm(code).background)
         : renderChar(charset, code)
+    const { sx, sy } = atlasPos(code)
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
         const [r, g, b] = rgb[pixels[y * 8 + x]]
-        const o = (y * 256 * 8 + code * 8 + x) * 4
+        const o = ((sy + y) * canvas.width + sx + x) * 4
         image.data[o] = r
         image.data[o + 1] = g
         image.data[o + 2] = b
@@ -219,10 +230,11 @@ export function MapCanvas({
           )
           continue
         }
+        const { sx, sy } = atlasPos(code)
         ctx.drawImage(
           atlas,
-          code * 8,
-          0,
+          sx,
+          sy,
           8,
           8,
           left,

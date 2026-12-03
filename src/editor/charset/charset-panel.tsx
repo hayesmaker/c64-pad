@@ -1,11 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeftRight, ClipboardPaste, Copy, Ellipsis } from 'lucide-react'
-import {
-  CHARSET_BYTES,
-  getCharBytes,
-  petsciiData,
-  setCharBytes,
-} from '@/c64/charset'
+import { getCharBytes, petsciiData, setCharBytes } from '@/c64/charset'
 import { ConfirmDialog } from '@/components/dialogs'
 import { showToast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
@@ -177,11 +172,13 @@ export function CharsetPanel({
         }
         confirmLabel={confirm?.kind === 'clear' ? 'Clear all' : 'Load'}
         onConfirm={() => {
-          const data =
-            confirm?.kind === 'petscii'
-              ? petsciiData(confirm.set)
-              : new Uint8Array(CHARSET_BYTES)
-          onChange((cs) => ({ ...cs, data }))
+          const set = confirm?.kind === 'petscii' ? confirm.set : null
+          onChange((cs) => {
+            // A big bitmap charset keeps its size: tiles past 255 are cleared.
+            const data = new Uint8Array(cs.data.length)
+            if (set) data.set(petsciiData(set))
+            return { ...cs, data }
+          })
           setConfirm(null)
         }}
       />

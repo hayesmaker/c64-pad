@@ -1,3 +1,4 @@
+import { MAX_BITMAP_TILES } from '@/c64/charset'
 import type { Charmap } from '@/c64/charmap'
 import type { GridTracing, Placement } from './placement'
 
@@ -136,7 +137,12 @@ export function loadCharTracing(charsetId: string): CharTracingPrefs {
     if (v.pins && typeof v.pins === 'object') {
       for (const [k, spot] of Object.entries(v.pins)) {
         const char = Number(k)
-        if (Number.isInteger(char) && char >= 0 && char < 256 && isSpot(spot))
+        if (
+          Number.isInteger(char) &&
+          char >= 0 &&
+          char < MAX_BITMAP_TILES &&
+          isSpot(spot)
+        )
           pins[char] = { mapId: spot.mapId, x: spot.x, y: spot.y }
       }
     }

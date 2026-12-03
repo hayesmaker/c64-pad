@@ -8,6 +8,8 @@ import {
   Undo2,
 } from 'lucide-react'
 import {
+  CHARSET_SIZE,
+  charsetSize,
   charCount,
   clearChar,
   flipCharHorizontal,
@@ -71,6 +73,7 @@ import { getSelectedChar, setSelectedChar } from './selected-char'
 import { CharTracingPanel } from '../tracing/char-tracing-panel'
 import { clearBackground } from '../tracing/char-tracing'
 import { useCharTracing } from '../tracing/use-char-tracing'
+import { BitmapTiles } from './bitmap-tiles'
 import type { GridView } from '../view'
 import type { Charset, CharsetMode } from '@/c64/charset'
 import type { Project } from '@/c64/project'
@@ -131,6 +134,7 @@ export function CharsetDesigner({
   }, [charset.id, selected])
 
   const mcChar = isCharMulticolor(charset, selected)
+  const bigBitmap = charsetSize(charset) > CHARSET_SIZE
   const users = useMemo(
     () => mapsUsingCharset(project, charset.id),
     [project, charset.id],
@@ -306,7 +310,8 @@ export function CharsetDesigner({
         </div>
         <div className="flex flex-col gap-[3px]">
           <span className="text-xs text-muted-foreground">
-            Charset mode · all {count === 64 ? '64' : '256'} chars
+            Charset mode · all {count}{' '}
+            {charset.mode === 'bitmap' ? 'tiles' : 'chars'}
           </span>
           <Segmented<CharsetMode>
             label="Charset mode"
@@ -314,9 +319,13 @@ export function CharsetDesigner({
             size="sm"
             value={charset.mode}
             options={[
-              { value: 'hires', label: 'Hires' },
-              { value: 'multicolor', label: 'Multicolour' },
-              { value: 'ecm', label: 'ECM' },
+              { value: 'hires', label: 'Hires', disabled: bigBitmap },
+              {
+                value: 'multicolor',
+                label: 'Multicolour',
+                disabled: bigBitmap,
+              },
+              { value: 'ecm', label: 'ECM', disabled: bigBitmap },
               { value: 'bitmap', label: 'Bitmap' },
             ]}
             onChange={(mode) => {
@@ -325,6 +334,14 @@ export function CharsetDesigner({
             }}
           />
         </div>
+        {charset.mode === 'bitmap' && (
+          <BitmapTiles charset={charset} maps={users} onChange={change} />
+        )}
+        {bigBitmap && (
+          <p className="text-xs text-muted-foreground">
+            Text modes hold 256 chars: trim the tiles to 256 to switch.
+          </p>
+        )}
         {charset.mode === 'multicolor' && (
           <div className="flex flex-col gap-[3px]">
             <span className="text-xs text-muted-foreground">
