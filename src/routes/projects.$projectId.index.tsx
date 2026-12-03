@@ -36,7 +36,8 @@ import { switchMapsToCharset } from '@/c64/charset-match'
 import { useProjectHistory } from '@/editor/project-history'
 import { ToolButton, useUndoShortcuts } from '@/editor/grid-parts'
 import { useAsepriteImport } from '@/import/aseprite/use-aseprite-import'
-import { useCharpadImport } from '@/import/charpad/import-dialog'
+import { useCharpadImport } from '@/import/charpad/use-charpad-import'
+import { useKoalaImport } from '@/import/koala/use-koala-import'
 import { ImportFromProjectDialog } from '@/editor/project/import-from-project'
 import { TransferButton } from '@/components/transfer-button'
 import { useCurrentProject } from '@/storage/use-current-project'
@@ -82,6 +83,7 @@ function ProjectPage() {
   const close = (open: boolean) => !open && setDialog(null)
   const aseprite = useAsepriteImport({ project, onImport: update })
   const charpad = useCharpadImport({ project, onImport: update })
+  const koala = useKoalaImport({ project, onImport: update })
   const [fromProject, setFromProject] = useState(false)
 
   const exportFile = async () => {
@@ -128,6 +130,13 @@ function ProjectPage() {
                 label: 'Import CharPad',
                 description: 'A charset and screen from a CharPad .ctm file',
                 onSelect: charpad.pick,
+              },
+              {
+                icon: FileUp,
+                label: 'Import Koala',
+                description:
+                  'A bitmap charset and screen from a Koala .kla picture',
+                onSelect: koala.pick,
               },
               {
                 icon: FolderInput,
@@ -342,6 +351,7 @@ function ProjectPage() {
       )}
       {aseprite.element}
       {charpad.element}
+      {koala.element}
       <ImportFromProjectDialog
         open={fromProject}
         onOpenChange={setFromProject}

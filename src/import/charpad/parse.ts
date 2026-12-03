@@ -23,7 +23,9 @@
  * or 3 bytes per char by display mode), [tiles…], map.
  */
 
-export class CharpadError extends Error {}
+import { ImportFileError } from '../charset-import'
+
+export class CharpadError extends ImportFileError {}
 
 /** CharPad display modes. */
 export type CtmDisplayMode =

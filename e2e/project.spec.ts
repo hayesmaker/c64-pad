@@ -68,6 +68,7 @@ test('Transfer gathers the import and export options', async ({ page }) => {
   await expect(dialog.getByRole('button')).toHaveText([
     /^Import Aseprite/,
     /^Import CharPad/,
+    /^Import Koala/,
     /^From project/,
     /^Export/,
     'Close',
@@ -80,4 +81,9 @@ test('Transfer gathers the import and export options', async ({ page }) => {
   const pickingCharpad = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: /^Import CharPad/ }).click()
   await pickingCharpad
+
+  await page.getByRole('button', { name: 'Transfer' }).click()
+  const pickingKoala = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: /^Import Koala/ }).click()
+  await pickingKoala
 })

@@ -271,6 +271,25 @@ What can't be imported, with the reason given in the dialog:
 - maps bigger than 1024 × 1024;
 - files from CharPad 1.x (versions 1 to 4): save them again in a newer CharPad.
 
+### From Koala
+
+**Transfer → Import Koala** reads a Koala Painter picture (`.kla` or `.koa`,
+10003 bytes, or 10001 without the load address). It **adds** a
+[multicolour bitmap](05-characters.md#multicolour-bitmap) charset and a
+40 × 25 screen map using it, both named after the file. Untick the map to
+import just the chars.
+
+Each different 8 × 8 cell of the picture becomes one char, in the order they
+first appear (top left first), and cells with the same pattern share it. A
+char's own colours are the ones most of its cells use; any cell that uses
+other colours keeps them as [cell colours](06-screens.md#cell-colours-bitmap-screens),
+and the dialog says how many. Exporting the screen as Koala gives back the
+same picture.
+
+A charset holds 256 chars, so a picture with **more than 256 different
+cells** can't be imported yet; the dialog shows how many it has. Packed
+(compressed) Koala files aren't read.
+
 ---
 
 Previous: [Getting started](01-getting-started.md) · Next:

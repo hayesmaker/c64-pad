@@ -3,12 +3,12 @@ import {
   CHARSET_BYTES,
   CHARSET_SIZE,
   CHAR_BYTES,
-  charCount,
   createCharset,
 } from '@/c64/charset'
 import { COLOR_NAMES } from '@/c64/palette'
-import type { Charmap } from '@/c64/charmap'
-import type { Charset, CharsetMode } from '@/c64/charset'
+import { failedImport } from '../charset-import'
+import type { CharsetMode } from '@/c64/charset'
+import type { CharsetImport } from '../charset-import'
 import type { CtmDisplayMode, CtmDoc } from './parse'
 
 export const DISPLAY_MODE_LABELS: Record<CtmDisplayMode, string> = {
@@ -27,41 +27,25 @@ const MODES: Record<CtmDisplayMode, CharsetMode> = {
   'bitmap-multicolor': 'bitmap',
 }
 
-/** What a CharPad project becomes, before it gets names and ids. */
-export interface CtmImport {
-  /** Why it can't be imported (nothing else is set then). */
-  error?: string
-  /** Changes on the way in, worth knowing. */
-  notes: Array<string>
-  mode: CharsetMode
-  /** Chars that come in (at most 256). */
-  chars: number
-  hasMap: boolean
-  build: (names: { charset: string; map: string }) => {
-    charset: Charset
-    map: Charmap | null
-  }
-}
-
 /** Checks a parsed .ctm and says how it maps onto a charset and screen map. */
-export function convertCtm(doc: CtmDoc): CtmImport {
+export function convertCtm(doc: CtmDoc): CharsetImport {
   const notes: Array<string> = []
   const mode = MODES[doc.displayMode]
   const { width, height, cells } = doc.map
   const hasMap = width > 0 && height > 0
+  const facts = [
+    DISPLAY_MODE_LABELS[doc.displayMode],
+    `${doc.charCount} chars, coloured ${doc.colouring === 'char' ? 'per char' : 'globally'}`,
+  ]
+  if (hasMap) facts.push(`Map of ${width}×${height} chars`)
   const base = {
+    facts,
     notes,
     mode,
     chars: Math.min(doc.charCount, CHARSET_SIZE),
-    hasMap,
+    map: hasMap ? { width, height } : null,
   }
-  const fail = (error: string): CtmImport => ({
-    ...base,
-    error,
-    build: () => {
-      throw new Error(error)
-    },
-  })
+  const fail = (error: string) => failedImport(base, error)
 
   if (width > MAX_MAP_SIZE || height > MAX_MAP_SIZE) {
     return fail(
@@ -161,11 +145,6 @@ function usedChars(doc: CtmDoc): Array<number> {
   const seen = new Set<number>()
   for (const c of doc.map.cells) if (c < limit) seen.add(c)
   return [...seen]
-}
-
-/** Usable chars in the charset's mode, for the preview. */
-export function shownChars(result: CtmImport): number {
-  return Math.min(result.chars, charCount(result.mode))
 }
 
 /** "level1.ctm" → "level1". */

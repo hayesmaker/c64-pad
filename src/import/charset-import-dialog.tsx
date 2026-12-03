@@ -16,58 +16,77 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { uniqueName } from '../aseprite/convert'
-import { CharpadError, parseCtm } from './parse'
-import {
-  DISPLAY_MODE_LABELS,
-  convertCtm,
-  ctmBaseName,
-  shownChars,
-} from './convert'
+import { uniqueName } from './aseprite/convert'
+import { ImportFileError, shownChars } from './charset-import'
+import type { Charset } from '@/c64/charset'
 import type { Project } from '@/c64/project'
-import type { CtmDoc } from './parse'
+import type { CharsetImport } from './charset-import'
 
-/** A picked file: parsed, or why it couldn't be read. */
-type CtmFile =
-  | { fileName: string; doc: CtmDoc; error?: undefined }
-  | { fileName: string; doc?: undefined; error: string }
+/** A file read for import: what it becomes, or why it can't be read. */
+export interface ReadFile {
+  /** Shown under the title, after the file name. */
+  description?: string
+  plan: CharsetImport
+}
+
+type Picked =
+  | { fileName: string; read: ReadFile; error?: undefined }
+  | { fileName: string; read?: undefined; error: string }
 
 /**
- * Importing a CharPad project: `pick()` opens the file picker (call it in a
- * tap), then the import dialog. Render `element` somewhere on the page.
+ * Importing a file as a charset and screen map: `pick()` opens the file
+ * picker (call it in a tap), then the import dialog. Render `element`
+ * somewhere on the page. `read` throws an ImportFileError when the file
+ * can't be used.
  */
-export function useCharpadImport({
+export function useCharsetFileImport({
+  id,
+  title,
+  accept,
+  baseName,
+  read,
   project,
   onImport,
 }: {
+  /** Marks the file input (`data-import`). */
+  id: string
+  title: string
+  /** File extensions, e.g. '.kla,.koa'. */
+  accept: string
+  /** The name for the new assets, from the file name. */
+  baseName: (fileName: string) => string
+  read: (bytes: Uint8Array) => ReadFile
   project: Project
   onImport: (change: (p: Project) => Project) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const [file, setFile] = useState<CtmFile | null>(null)
+  const [file, setFile] = useState<Picked | null>(null)
 
   const open = async (picked: File) => {
     const fileName = picked.name
     try {
-      const doc = parseCtm(new Uint8Array(await picked.arrayBuffer()))
-      setFile({ fileName, doc })
+      setFile({
+        fileName,
+        read: read(new Uint8Array(await picked.arrayBuffer())),
+      })
     } catch (e) {
       const message =
-        e instanceof CharpadError
+        e instanceof ImportFileError
           ? e.message
           : `Couldn't read the file (${(e as Error).message})`
       setFile({ fileName, error: message })
     }
   }
 
+  const close = () => setFile(null)
   const element = (
     <>
       <input
         ref={input}
         type="file"
-        data-import="charpad"
-        // Android's picker has no MIME type for .ctm: accept anything there.
-        accept={Capacitor.isNativePlatform() ? undefined : '.ctm'}
+        data-import={id}
+        // Android's picker has no MIME types for these: accept anything there.
+        accept={Capacitor.isNativePlatform() ? undefined : accept}
         className="hidden"
         onChange={(e) => {
           const picked = e.target.files?.[0]
@@ -76,12 +95,38 @@ export function useCharpadImport({
         }}
       />
       {file && (
-        <ImportCharpadDialog
-          file={file}
-          project={project}
-          onOpenChange={(isOpen) => !isOpen && setFile(null)}
-          onImport={onImport}
-        />
+        <Dialog open onOpenChange={(isOpen) => !isOpen && close()}>
+          <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription>
+                {file.fileName}
+                {file.read?.description && ` · ${file.read.description}`}
+              </DialogDescription>
+            </DialogHeader>
+            {file.read ? (
+              <ImportBody
+                base={baseName(file.fileName)}
+                plan={file.read.plan}
+                project={project}
+                onImport={(change) => {
+                  onImport(change)
+                  close()
+                }}
+                onCancel={close}
+              />
+            ) : (
+              <>
+                <CheckLine ok={false}>{file.error}</CheckLine>
+                <DialogFooter>
+                  <Button variant="outline" onClick={close}>
+                    Close
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
     </>
   )
@@ -90,81 +135,31 @@ export function useCharpadImport({
 }
 
 /**
- * Import a CharPad project (.ctm) as a new charset and a screen map using
- * it, in the file's display mode and colours. Nothing in the project is
- * replaced.
+ * What the file holds, a preview, and what it adds: a new charset and a
+ * screen map using it. Nothing in the project is replaced.
  */
-function ImportCharpadDialog({
-  file,
-  project,
-  onImport,
-  onOpenChange,
-}: {
-  file: CtmFile
-  project: Project
-  onImport: (change: (p: Project) => Project) => void
-  onOpenChange: (open: boolean) => void
-}) {
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Import CharPad project</DialogTitle>
-          <DialogDescription>
-            {file.fileName}
-            {file.doc && ` · CharPad file version ${file.doc.version}`}
-          </DialogDescription>
-        </DialogHeader>
-        {file.doc ? (
-          <ImportBody
-            fileName={file.fileName}
-            doc={file.doc}
-            project={project}
-            onImport={(change) => {
-              onImport(change)
-              onOpenChange(false)
-            }}
-            onCancel={() => onOpenChange(false)}
-          />
-        ) : (
-          <>
-            <CheckLine ok={false}>{file.error}</CheckLine>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Close
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 function ImportBody({
-  fileName,
-  doc,
+  base,
+  plan,
   project,
   onImport,
   onCancel,
 }: {
-  fileName: string
-  doc: CtmDoc
+  base: string
+  plan: CharsetImport
   project: Project
   onImport: (change: (p: Project) => Project) => void
   onCancel: () => void
 }) {
   const [addMap, setAddMap] = useState(true)
-  const result = useMemo(() => convertCtm(doc), [doc])
-  const base = ctmBaseName(fileName)
   const charsetName = uniqueName(base, project.charsets)
   const mapName = uniqueName(base, project.maps)
   const preview = useMemo(() => {
-    if (result.error) return null
-    const { charset, map } = result.build({ charset: '', map: '' })
+    if (plan.error) return null
+    const { charset, map } = plan.build({ charset: '', map: '' })
     return {
       charset,
-      sheet: renderCharsetSheet(charset, 16, shownChars(result)),
+      sheet: renderCharsetSheet(charset, 16, shownChars(plan)),
       screen:
         map &&
         renderCharmap(map, charset, {
@@ -174,15 +169,12 @@ function ImportBody({
           height: Math.min(map.height, SCREEN_HEIGHT),
         }),
     }
-  }, [result])
-
-  const { width, height } = doc.map
-  const registers = preview && registerLine(preview.charset)
+  }, [plan])
 
   const runImport = () => {
-    if (result.error) return
+    if (plan.error) return
     onImport((p) => {
-      const { charset, map } = result.build({
+      const { charset, map } = plan.build({
         charset: uniqueName(base, p.charsets),
         map: uniqueName(base, p.maps),
       })
@@ -196,31 +188,20 @@ function ImportBody({
     <div className="flex flex-col gap-5 text-sm">
       <ReportSection title="File">
         <ul className="flex flex-col gap-1">
-          <li>
-            <CheckLine ok>{DISPLAY_MODE_LABELS[doc.displayMode]}</CheckLine>
-          </li>
-          <li>
-            <CheckLine ok>
-              {doc.charCount} chars, coloured{' '}
-              {doc.colouring === 'char' ? 'per char' : 'globally'}
-            </CheckLine>
-          </li>
-          {result.hasMap && (
-            <li>
-              <CheckLine ok>
-                Map of {width}×{height} chars
-              </CheckLine>
+          {plan.facts.map((f) => (
+            <li key={f}>
+              <CheckLine ok>{f}</CheckLine>
             </li>
-          )}
-          {result.error && (
+          ))}
+          {plan.error && (
             <li>
-              <CheckLine ok={false}>{result.error}</CheckLine>
+              <CheckLine ok={false}>{plan.error}</CheckLine>
             </li>
           )}
         </ul>
-        {result.notes.length > 0 && (
+        {plan.notes.length > 0 && (
           <ul className="flex flex-col gap-1">
-            {result.notes.map((n) => (
+            {plan.notes.map((n) => (
               <li key={n}>
                 <Note>{n}</Note>
               </li>
@@ -232,7 +213,7 @@ function ImportBody({
       {preview && (
         <>
           <ReportSection title="Preview">
-            {registers && <p>{registers}</p>}
+            <p>{registerLine(preview.charset)}</p>
             <PaletteScope id={project.palette}>
               <IndexedCanvas
                 image={preview.sheet}
@@ -251,9 +232,9 @@ function ImportBody({
 
           <ReportSection title="Adds to the project">
             <CheckLine ok>
-              Charset “{charsetName}” ({result.chars} chars)
+              Charset “{charsetName}” ({plan.chars} chars)
             </CheckLine>
-            {result.hasMap && (
+            {plan.map && (
               <label className="flex items-center gap-2.5">
                 <input
                   type="checkbox"
@@ -261,7 +242,8 @@ function ImportBody({
                   checked={addMap}
                   onChange={(e) => setAddMap(e.target.checked)}
                 />
-                Screen map “{mapName}” ({width}×{height}) using it
+                Screen map “{mapName}” ({plan.map.width}×{plan.map.height})
+                using it
               </label>
             )}
             <p className="text-xs text-muted-foreground">
@@ -275,7 +257,7 @@ function ImportBody({
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button disabled={!!result.error} onClick={runImport}>
+        <Button disabled={!!plan.error} onClick={runImport}>
           Import
         </Button>
       </DialogFooter>
@@ -284,13 +266,7 @@ function ImportBody({
 }
 
 /** The colour registers the charset's mode uses, in words. */
-function registerLine(cs: {
-  mode: string
-  background: number
-  multicolor1: number
-  multicolor2: number
-  ecmBackgrounds: readonly [number, number, number]
-}) {
+function registerLine(cs: Charset) {
   const name = (c: number) => COLOR_NAMES[c]
   switch (cs.mode) {
     case 'multicolor':

@@ -15,7 +15,7 @@ into the rest as you need it.
    your way around, and saving
 2. [Projects](02-projects.md): My Projects, the Project Worksheet, colour
    palettes, and importing from Aseprite (charsets, screens and sprites),
-   CharPad (charsets and screens) or other projects
+   CharPad (charsets and screens), Koala pictures or other projects
 3. [Drawing on the grids](03-drawing-on-the-grids.md): tools, touch and
    stylus, zoom, undo, Zen mode, gamepads and small screens
 4. [Sprites](04-sprites.md): the Sprite Worksheet, multicolour, overlays and
