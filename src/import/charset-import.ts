@@ -16,7 +16,7 @@ export interface CharsetImport {
   /** Changes on the way in, worth knowing. */
   notes: Array<string>
   mode: CharsetMode
-  /** Chars that come in (at most 256). */
+  /** Chars that come in (at most 256; 1024 in a bitmap charset). */
   chars: number
   /** The map's size, or null when there's none. */
   map: { width: number; height: number } | null

@@ -113,7 +113,7 @@ See `PLAN.md` → _Decisions_ for the reasoning behind these.
 - [ ] Printable blank worksheets (sprite, character, screen): print stylesheet and/or PDF export rendered from the editor components
 - [x] Dark mode (follows the device setting; an in-app switch is later)
 - [ ] Optional: CharPad tiles/blocks layer
-- [x] CharPad `.ctm` import (versions 5-9, no tiles): a charset and a screen map using it, in the file's display mode, registers and colours (per char or global); materials → char attributes; multicolour bitmap → bitmap charset; hires bitmap → hires charset on the paper colour (C64-Pad has no hires bitmap mode); refuses tile projects and maps using chars past 255
+- [x] CharPad `.ctm` import (versions 5-9, no tiles): a charset and a screen map using it, in the file's display mode, registers and colours (per char or global); materials → char attributes; multicolour bitmap → bitmap charset; hires bitmap → hires charset on the paper colour (C64-Pad has no hires bitmap mode); refuses tile projects and maps using chars past 255 (past 1023 in multicolour bitmap files, which bring up to 1024 tiles)
 - [ ] CharPad import: projects with tiles (expand tiles into the map)
 - [ ] SpritePad `.spd` import
 - [x] Char attributes (CharPad's materials): a 0-15 value per char (0 = none) with editable names per charset (project format 3); set on the Character Worksheet under the charset, with a show/hide overlay there and on the Screen worksheet (map, char picker, Zen); exported as `-attributes.bin` (per char and per map cell), KickAss `_attributes` tables and `_attr_<name>` labels, and the high nibble of the `.ctm` char attribute byte; imported from Aseprite tile user data (text → next free number, named after it; “1”-“15” used as is). Copy / paste / swap / merge keep them
@@ -133,9 +133,9 @@ See `PLAN.md` → _Decisions_ for the reasoning behind these.
 - [x] PNG tracing paper (Sprite and Screen worksheets): load a reference image per sprite or map; crop, 1:1 / fit / stretch / custom size, 9-point anchor, nudge, opacity, over all or under empty cells, show/hide. Kept on the device (not in project files)
 - [x] Char tracing: the Character Worksheet shows the screen tracing under the selected char (where it's placed, or pinned with the Screen Worksheet's Pin tool); step through places, pin / unpin, opacity, over / under
 - [x] Multicolour bitmap mode (project format 4): a fourth charset mode where each char is a 4×8 tile with its own three colours (01 / 10 in screen RAM, 11 in colour RAM); the Screen Worksheet's Colour tool overrides them cell by cell. Exports screen RAM per char / cell and Koala `.kla` (the screen in view); Run uses a bitmap viewer stub that scrolls a cell at a time
-- [x] Koala `.kla` / `.koa` import: a bitmap charset (one char per different cell, colours most of its cells use) and a 40×25 map, cells that differ keeping cell colours; exports back to the same picture; refuses more than 256 different cells
+- [x] Koala `.kla` / `.koa` import: a bitmap charset (one char per different cell, colours most of its cells use) and a 40×25 map, cells that differ keeping cell colours; exports back to the same picture; more than 256 different cells make a big bitmap charset (up to 1000 tiles)
 - [x] Bitmap charsets of up to 1024 tiles (project format 5: map cells 16-bit, `$words` in `.c64pad`): pages of 256 in the sheet and picker, Add 256 / Trim empty; maps export tile numbers as lo/hi byte tables, CharPad `.ctm` version 8 multicolour bitmap; Run's bitmap stub reads a high-byte array with tiles up to 8 KB and the map from $6000
-- [ ] Bitmap follow-ups: Koala and CharPad imports of more than 256 different cells/chars; blocks from a selection carrying their cell colours; cell colours in the Navigator thumbnail; Aseprite import into a bitmap charset
+- [ ] Bitmap follow-ups: blocks from a selection carrying their cell colours; cell colours in the Navigator thumbnail; Aseprite import into a bitmap charset
 
 ### M10: Project palettes + Aseprite import
 

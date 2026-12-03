@@ -1,8 +1,8 @@
 import { MAX_MAP_SIZE, createCharmap } from '@/c64/charmap'
 import {
-  CHARSET_BYTES,
   CHARSET_SIZE,
   CHAR_BYTES,
+  MAX_BITMAP_TILES,
   createCharset,
 } from '@/c64/charset'
 import { COLOR_NAMES } from '@/c64/palette'
@@ -38,11 +38,13 @@ export function convertCtm(doc: CtmDoc): CharsetImport {
     `${doc.charCount} chars, coloured ${doc.colouring === 'char' ? 'per char' : 'globally'}`,
   ]
   if (hasMap) facts.push(`Map of ${width}×${height} chars`)
+  // A bitmap charset holds up to 1024 tiles; text modes 256 chars.
+  const capacity = mode === 'bitmap' ? MAX_BITMAP_TILES : CHARSET_SIZE
   const base = {
     facts,
     notes,
     mode,
-    chars: Math.min(doc.charCount, CHARSET_SIZE),
+    chars: Math.min(doc.charCount, capacity),
     map: hasMap ? { width, height } : null,
   }
   const fail = (error: string) => failedImport(base, error)
@@ -54,14 +56,21 @@ export function convertCtm(doc: CtmDoc): CharsetImport {
   }
   let highest = 0
   for (const c of cells) highest = Math.max(highest, c)
-  if (highest >= CHARSET_SIZE) {
+  if (highest >= capacity) {
     return fail(
-      `The map uses chars up to ${highest}; a charset holds 256 (0-255).`,
+      mode === 'bitmap'
+        ? `The map uses chars up to ${highest}; a bitmap charset holds ${capacity} (0-${capacity - 1}).`
+        : `The map uses chars up to ${highest}; a ${mode === 'hires' && doc.displayMode === 'bitmap-hires' ? 'hires' : 'text'} charset holds 256 (0-255).`,
     )
   }
-  if (doc.charCount > CHARSET_SIZE) {
+  if (doc.charCount > capacity) {
     notes.push(
-      `The file has ${doc.charCount} chars and the map uses only the first 256; chars 256-${doc.charCount - 1} are left out.`,
+      `The file has ${doc.charCount} chars and the map uses only the first ${capacity}; chars ${capacity}-${doc.charCount - 1} are left out.`,
+    )
+  }
+  if (mode === 'bitmap' && base.chars > CHARSET_SIZE) {
+    notes.push(
+      `The charset gets ${base.chars} tiles, more than 256: its maps export tile numbers as low and high bytes.`,
     )
   }
   if (!hasMap) notes.push('The file has no map, so only the charset comes in.')
@@ -90,12 +99,16 @@ export function convertCtm(doc: CtmDoc): CharsetImport {
     ...base,
     build: (names) => {
       const count = base.chars
-      const data = new Uint8Array(CHARSET_BYTES)
+      const size = Math.max(count, CHARSET_SIZE)
+      const data = new Uint8Array(size * CHAR_BYTES)
       data.set(doc.chars.subarray(0, count * CHAR_BYTES))
-      const blank = createCharset()
+      const blank = createCharset({
+        mode: mode === 'bitmap' ? 'bitmap' : 'hires',
+        data,
+      })
       const colors = blank.colors.slice()
       const screenColors = blank.screenColors.slice()
-      const attributes = new Uint8Array(CHARSET_SIZE)
+      const attributes = new Uint8Array(size)
       for (let i = 0; i < count; i++) {
         colors[i] =
           doc.displayMode === 'bitmap-hires'
@@ -127,7 +140,7 @@ export function convertCtm(doc: CtmDoc): CharsetImport {
             charsetId: charset.id,
             width,
             height,
-            cells: Uint8Array.from(cells),
+            cells: cells.slice(),
             blank: 0,
           })
         : null
@@ -138,6 +151,7 @@ export function convertCtm(doc: CtmDoc): CharsetImport {
 
 /** Chars the map uses (all the file's when there's no map). */
 function usedChars(doc: CtmDoc): Array<number> {
+  // Hires bitmap only: it comes in as hires chars, 256 of them.
   const limit = Math.min(doc.charCount, CHARSET_SIZE)
   if (doc.map.cells.length === 0) {
     return Array.from({ length: limit }, (_, i) => i)

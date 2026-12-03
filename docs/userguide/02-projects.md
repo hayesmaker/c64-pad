@@ -266,8 +266,11 @@ What can't be imported, with the reason given in the dialog:
 
 - projects that use CharPad's **tile system** (only a charset and a char map
   can come in);
-- maps that use chars past 255 (a charset holds 256). A file with more chars
-  whose map only uses the first 256 imports, leaving the rest out;
+- maps that use chars past 255 (a charset holds 256), or past 1023 for
+  multicolour bitmap files, which come in as a
+  [bitmap charset of up to 1024 tiles](05-characters.md#multicolour-bitmap).
+  A file with more chars whose map only uses the first 256 (1024) imports,
+  leaving the rest out;
 - maps bigger than 1024 × 1024;
 - files from CharPad 1.x (versions 1 to 4): save them again in a newer CharPad.
 
@@ -286,9 +289,12 @@ other colours keeps them as [cell colours](06-screens.md#cell-colours-bitmap-scr
 and the dialog says how many. Exporting the screen as Koala gives back the
 same picture.
 
-A charset holds 256 chars, so a picture with **more than 256 different
-cells** can't be imported yet; the dialog shows how many it has. Packed
-(compressed) Koala files aren't read.
+The dialog shows how many different cells the picture has. With more than
+256, the charset gets one tile for each (up to 1000, a whole screen of
+different cells): a [big bitmap charset](05-characters.md#multicolour-bitmap)
+whose maps export tile numbers as
+[low and high bytes](08-run-and-export.md#screen-maps). Packed (compressed)
+Koala files aren't read.
 
 ---
 

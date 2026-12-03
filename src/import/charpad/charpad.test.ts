@@ -270,6 +270,42 @@ describe('convertCtm', () => {
     expect(tooMany.error).toMatch(/up to 299/)
   })
 
+  it('brings up to 1024 multicolour bitmap chars in as tiles', () => {
+    const bitmap = (count: number, cell: number) =>
+      convertCtm(
+        parseCtm(
+          writeCtm({
+            version: 8,
+            mode: 4,
+            chars: Array.from({ length: count }, (_, i) =>
+              i === count - 1 ? B : A,
+            ),
+            colours: Array.from({ length: count }, (_, i) => [i & 15, 2, 3]),
+            map: { width: 2, height: 1, cells: [cell, 1] },
+          }),
+        ),
+      )
+    const plan = bitmap(600, 599)
+    expect(plan.error).toBeUndefined()
+    expect(plan.chars).toBe(600)
+    expect(plan.notes.join(' ')).toMatch(/600 tiles, more than 256/)
+    const { charset, map } = plan.build({ charset: 'cs', map: 'm' })
+    expect(charset.mode).toBe('bitmap')
+    expect(charset.colors).toHaveLength(600)
+    expect(charset.colors[599]).toBe(599 & 15)
+    expect([...charset.data.subarray(599 * 8, 600 * 8)]).toEqual(B)
+    expect([...map!.cells]).toEqual([599, 1])
+
+    const over = bitmap(1100, 500)
+    expect(over.error).toBeUndefined()
+    expect(over.chars).toBe(1024)
+    expect(over.notes[0]).toMatch(/first 1024; chars 1024-1099/)
+
+    expect(bitmap(1100, 1050).error).toMatch(
+      /up to 1050; a bitmap charset holds 1024/,
+    )
+  })
+
   it('names the import after the file', () => {
     expect(ctmBaseName('level 1.CTM')).toBe('level 1')
     expect(ctmBaseName('.ctm')).toBe('Imported')

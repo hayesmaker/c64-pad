@@ -63,11 +63,25 @@ describe('convertKoala', () => {
     expect(plan.build({ charset: '', map: '' }).map!.cellColors).toBeNull()
   })
 
-  it('refuses pictures with more than 256 different cells', () => {
-    const plan = convertKoala(parseKoala(koalaFile(300)))
-    expect(plan.facts).toContain('300 different cells')
-    expect(plan.error).toMatch(/charset holds 256/)
-    expect(() => plan.build({ charset: '', map: '' })).toThrow()
+  it('takes pictures with more than 256 different cells as a big charset', () => {
+    const file = koalaFile(1000)
+    const plan = convertKoala(parseKoala(file))
+    expect(plan.error).toBeUndefined()
+    expect(plan.facts).toContain('1000 different cells')
+    expect(plan.chars).toBe(1000)
+    expect(plan.notes.join(' ')).toMatch(/1000 tiles, more than 256/)
+    const { charset, map } = plan.build({ charset: 'cs', map: 'm' })
+    expect(charset.colors).toHaveLength(1000)
+    expect(map!.cells[999]).toBe(999)
+    expect(exportKoala(map!, charset)).toEqual(file)
+  })
+
+  it('keeps a charset of 256 tiles for pictures with fewer cells', () => {
+    const { charset } = convertKoala(parseKoala(koalaFile(10))).build({
+      charset: '',
+      map: '',
+    })
+    expect(charset.colors).toHaveLength(256)
   })
 
   it('names the import after the file', () => {

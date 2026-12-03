@@ -4,13 +4,8 @@ import {
   SCREEN_WIDTH,
   createCharmap,
 } from '@/c64/charmap'
-import {
-  CHARSET_BYTES,
-  CHARSET_SIZE,
-  CHAR_BYTES,
-  createCharset,
-} from '@/c64/charset'
-import { ImportFileError, failedImport } from '../charset-import'
+import { CHARSET_SIZE, CHAR_BYTES, createCharset } from '@/c64/charset'
+import { ImportFileError } from '../charset-import'
 import type { CharsetImport } from '../charset-import'
 
 /**
@@ -68,7 +63,7 @@ export function parseKoala(bytes: Uint8Array): KoalaPicture {
  */
 export function convertKoala(pic: KoalaPicture): CharsetImport {
   const shapes = new Map<string, number>()
-  const cells = new Uint8Array(CELLS)
+  const cells = new Uint16Array(CELLS)
   const order: Array<number> = [] // first cell of each char
   for (let i = 0; i < CELLS; i++) {
     const key = pic.bitmap
@@ -80,20 +75,21 @@ export function convertKoala(pic: KoalaPicture): CharsetImport {
       shapes.set(key, code)
       order.push(i)
     }
-    cells[i] = Math.min(code, 255)
+    cells[i] = code
   }
+  // At most 1000 different cells: always fits a bitmap charset (1024 tiles).
   const count = shapes.size
+  const size = Math.max(count, CHARSET_SIZE)
   const base = {
     facts: ['Multicolour bitmap, 40×25 cells', `${count} different cells`],
     notes: [] as Array<string>,
     mode: 'bitmap' as const,
-    chars: Math.min(count, CHARSET_SIZE),
+    chars: count,
     map: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
   }
   if (count > CHARSET_SIZE) {
-    return failedImport(
-      base,
-      "Too many different cells: a charset holds 256, so this picture can't come in yet.",
+    base.notes.push(
+      `The charset gets ${count} tiles, more than 256: its maps export tile numbers as low and high bytes.`,
     )
   }
 
@@ -130,8 +126,8 @@ export function convertKoala(pic: KoalaPicture): CharsetImport {
   return {
     ...base,
     build: (names) => {
-      const data = new Uint8Array(CHARSET_BYTES)
-      const blank = createCharset({ mode: 'bitmap' })
+      const data = new Uint8Array(size * CHAR_BYTES)
+      const blank = createCharset({ mode: 'bitmap', data })
       const colors = blank.colors.slice()
       const screenColors = blank.screenColors.slice()
       order.forEach((cell, code) => {
