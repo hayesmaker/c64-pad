@@ -86,7 +86,7 @@ it('clearBackground makes background pixels transparent', () => {
 describe('pinBrush', () => {
   const m = map('m', 4, 2, [0, 0, 0, 0, 0, 0, 0, 0])
   it('pins each char of a block brush to its cell', () => {
-    const brush = { width: 2, height: 2, cells: Uint8Array.of(1, 2, 0, 3) }
+    const brush = { width: 2, height: 2, cells: Uint16Array.of(1, 2, 0, 3) }
     const { prefs, pinned } = pinBrush(
       DEFAULT_CHAR_TRACING,
       m,
@@ -103,7 +103,7 @@ describe('pinBrush', () => {
     })
   })
   it('skips cells off the map and pins ECM codes by char', () => {
-    const brush = { width: 2, height: 1, cells: Uint8Array.of(65, 66) }
+    const brush = { width: 2, height: 1, cells: Uint16Array.of(65, 66) }
     const { pinned } = pinBrush(DEFAULT_CHAR_TRACING, m, brush, 3, 0, true)
     expect(pinned).toEqual([1])
   })

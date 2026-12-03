@@ -1,5 +1,5 @@
 import { createCharmap } from './charmap'
-import { charColor, charCount, createCharset } from './charset'
+import { charColor, charCount, codeCount, createCharset } from './charset'
 import { ModelError } from './errors'
 import { newId } from './ids'
 import { createSpriteSet } from './sprite-set'
@@ -10,7 +10,7 @@ import type { C64Color, PaletteId } from './palette'
 import type { SpriteSet } from './sprite-set'
 
 /** Bump when the stored shape changes; persistence migrates older versions. */
-export const PROJECT_VERSION = 4
+export const PROJECT_VERSION = 5
 
 /** The unit of saving and export: holds any number of sprite sets, charsets and maps. */
 export interface Project {
@@ -75,6 +75,33 @@ export function checkIntegrity(project: Project): void {
     if (!project.charsets.some((c) => c.id === map.charsetId)) {
       throw new ModelError(
         `Map ${map.name} uses missing charset ${map.charsetId}`,
+      )
+    }
+  }
+}
+
+/** The highest code in the map (its cells and its blank). */
+export function highestCode(map: Charmap): number {
+  let max = map.blank
+  for (const c of map.cells) if (c > max) max = c
+  return max
+}
+
+/** Whether every code in the map has a char in the charset. */
+export function mapFitsCharset(map: Charmap, cs: Charset): boolean {
+  return highestCode(map) < codeCount(cs)
+}
+
+/**
+ * Throws unless every map's codes fit its charset. Scans every cell, so it
+ * runs on load and when a map changes charset, not on every edit.
+ */
+export function checkMapCodes(project: Project): void {
+  for (const map of project.maps) {
+    const cs = project.charsets.find((c) => c.id === map.charsetId)
+    if (cs && !mapFitsCharset(map, cs)) {
+      throw new ModelError(
+        `Map ${map.name} uses char ${highestCode(map)}; charset ${cs.name} has ${codeCount(cs)}`,
       )
     }
   }
@@ -225,6 +252,7 @@ export function removeCharset(
     ),
   }
   checkIntegrity(updated)
+  checkMapCodes(updated)
   return updated
 }
 
@@ -235,7 +263,12 @@ export function setMapCharset(
   charsetId: string,
 ): Project {
   requireAsset(project, 'charsets', charsetId)
-  return updateAsset(project, 'maps', mapId, (m) => ({ ...m, charsetId }))
+  const updated = updateAsset(project, 'maps', mapId, (m) => ({
+    ...m,
+    charsetId,
+  }))
+  checkMapCodes(updated)
+  return updated
 }
 
 /** Copy an asset with a new id (and " copy" name) after the original. */
@@ -270,7 +303,7 @@ export function projectColors(project: Project): Array<C64Color> {
     if (cs.mode === 'ecm') cs.ecmBackgrounds.forEach((c) => used.add(c))
     if (cs.mode === 'bitmap')
       for (const v of cs.screenColors) used.add(v >> 4).add(v & 15)
-    for (let i = 0; i < charCount(cs.mode); i++) used.add(charColor(cs, i))
+    for (let i = 0; i < charCount(cs); i++) used.add(charColor(cs, i))
   }
   return [...used].sort((a, b) => a - b)
 }

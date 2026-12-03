@@ -33,7 +33,7 @@ describe('charmap', () => {
     expect(m.cells[999]).toBe(255)
     expect(setCell(m, 39, 24, 255)).toBe(m)
     expect(() => setCell(m, 40, 0, 1)).toThrow(RangeError)
-    expect(() => setCell(m, 0, 0, 256)).toThrow(RangeError)
+    expect(() => setCell(m, 0, 0, 1024)).toThrow(RangeError)
   })
 
   it('resizes keeping the top-left', () => {
@@ -74,7 +74,7 @@ describe('blank char and flood fill', () => {
     expect(map().blank).toBe(0)
     const grown = resizeCharmap(setMapBlank(m, 5), 3, 1)
     expect([...grown.cells]).toEqual([32, 32, 5])
-    expect(() => setMapBlank(m, 256)).toThrow(RangeError)
+    expect(() => setMapBlank(m, 1024)).toThrow(RangeError)
   })
 
   it('fills the connected area only', () => {

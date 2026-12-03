@@ -57,7 +57,7 @@ export interface CharmapView {
 
 /** First char with no pixels set, else 0. */
 function emptyChar(cs: Charset): number {
-  for (let i = 0; i < charCount(cs.mode); i++) {
+  for (let i = 0; i < charCount(cs); i++) {
     if (cs.data.subarray(i * 8, i * 8 + 8).every((b) => b === 0)) return i
   }
   return 0
@@ -146,7 +146,8 @@ export function mapViewerPrg(
 ) {
   if (cs.mode === 'bitmap') return bitmapMapViewerPrg(map, cs, start)
   return buildCharmapViewerPrg(cs, {
-    cells: map.cells,
+    // Text maps: codes are 0-255.
+    cells: Uint8Array.from(map.cells),
     width: map.width,
     height: map.height,
     fillCode: map.blank,

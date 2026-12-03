@@ -50,7 +50,7 @@ export function CharsetSheet({
   const PITCH = pitch
   const SCALE = (pitch - 1) / 8
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const count = charCount(charset.mode)
+  const count = charCount(charset)
   const scheme = useColorScheme()
   const rows = Math.ceil(count / COLUMNS)
   const width = COLUMNS * PITCH

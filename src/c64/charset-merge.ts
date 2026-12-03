@@ -29,7 +29,7 @@ export function isCharEmpty(cs: Charset, index: number): boolean {
 
 /** Chars with any pixels set, in order. */
 export function usedChars(cs: Charset): Array<number> {
-  return Array.from({ length: charCount(cs.mode) }, (_, i) => i).filter(
+  return Array.from({ length: charCount(cs) }, (_, i) => i).filter(
     (i) => !isCharEmpty(cs, i),
   )
 }
@@ -152,7 +152,7 @@ export function planCharMerge(
     return { ...base, error: "Bitmap charsets can't be merged yet" }
   }
 
-  const count = charCount(target.mode)
+  const count = charCount(target)
   const reserved = codesUsedBy(mapsUsingCharset(project, targetId))
   const free: Array<number> = []
   for (let i = 0; i < count; i++) {

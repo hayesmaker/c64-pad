@@ -91,7 +91,7 @@ describe('switchMapCharset', () => {
     // Every other cell draws exactly as before (unmatched ones blanked on
     // both sides; $00 is empty in both charsets).
     const unmatched = new Set(r2.unmatched)
-    const blankOut = (cells: Uint8Array) =>
+    const blankOut = (cells: Uint16Array) =>
       cells.map((c) => (unmatched.has(c) ? 0 : c))
     expect(
       renderCharmap({ ...r2.map, cells: blankOut(r2.map.cells) }, merged)

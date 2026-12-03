@@ -146,7 +146,7 @@ function BrushBox({
           </span>
           <span className="text-[11px] text-muted-foreground">
             {isSingle
-              ? `${code} · ${char < charCount(charset.mode) ? COLOR_NAMES[charColor(charset, char)] : ''}`
+              ? `${code} · ${char < charCount(charset) ? COLOR_NAMES[charColor(charset, char)] : ''}`
               : 'From a selection · tiles as you drag'}
           </span>
         </div>
@@ -175,7 +175,7 @@ export function CharIcon({
           charsetId: charset.id,
           width: 1,
           height: 1,
-          cells: Uint8Array.of(code),
+          cells: Uint16Array.of(code),
           blank: code,
           cellColors: null,
         },

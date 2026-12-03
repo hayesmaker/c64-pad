@@ -1,4 +1,4 @@
-import { CHAR_BYTES, charCount } from '@/c64/charset'
+import { CHAR_BYTES, charCount, codeCount } from '@/c64/charset'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '@/c64/charmap'
 import { cellColorsOf, renderCharmap } from '@/c64/render'
 import { asmLabel } from './sprites'
@@ -38,17 +38,18 @@ export function charsetRegisters(cs: Charset): {
  * in ECM only the 64 shapes the VIC can show (512 bytes).
  */
 export function exportCharsetBin(cs: Charset): Uint8Array {
-  return cs.data.slice(0, charCount(cs.mode) * CHAR_BYTES)
+  return cs.data.slice(0, charCount(cs) * CHAR_BYTES)
 }
 
 /**
  * Colour RAM value for each screen code 0-255 (a lookup table for drawing a
  * map): the char's colour, with bit 3 set for multicolour chars. In ECM a
- * code uses the colour of its shape (code & 63).
+ * code uses the colour of its shape (code & 63). A bitmap charset has one
+ * per tile.
  */
 export function exportCharColors(cs: Charset): Uint8Array {
-  const out = new Uint8Array(256)
-  for (let code = 0; code < 256; code++) {
+  const out = new Uint8Array(codeCount(cs))
+  for (let code = 0; code < out.length; code++) {
     out[code] = cs.colors[cs.mode === 'ecm' ? code & 63 : code] & 0x0f
   }
   return out
@@ -67,8 +68,8 @@ export function exportCharScreenColors(cs: Charset): Uint8Array {
  * colours; in ECM a code uses the attribute of its shape (code & 63).
  */
 export function exportCharAttributes(cs: Charset): Uint8Array {
-  const out = new Uint8Array(256)
-  for (let code = 0; code < 256; code++) {
+  const out = new Uint8Array(codeCount(cs))
+  for (let code = 0; code < out.length; code++) {
     out[code] = cs.attributes[cs.mode === 'ecm' ? code & 63 : code] & 0x0f
   }
   return out
@@ -77,7 +78,7 @@ export function exportCharAttributes(cs: Charset): Uint8Array {
 /** Whether any usable char has an attribute or any attribute is named. */
 export function hasAttributes(cs: Charset): boolean {
   return (
-    cs.attributes.subarray(0, charCount(cs.mode)).some((a) => a !== 0) ||
+    cs.attributes.subarray(0, charCount(cs)).some((a) => a !== 0) ||
     cs.attributeNames.some(Boolean)
   )
 }
@@ -85,7 +86,22 @@ export function hasAttributes(cs: Charset): boolean {
 /** Attribute per map cell, one byte each, row by row like the map. */
 export function exportMapAttributes(map: Charmap, cs: Charset): Uint8Array {
   const table = exportCharAttributes(cs)
-  return map.cells.map((code) => table[code])
+  return Uint8Array.from(map.cells, (code) => table[code])
+}
+
+/**
+ * The map's codes one byte each. Maps using tiles past 255 need two bytes
+ * per cell, which these exports don't write yet.
+ */
+function cellBytes(map: Charmap): Uint8Array {
+  return Uint8Array.from(map.cells, (code) => {
+    if (code > 255) {
+      throw new RangeError(
+        `Map ${map.name} uses tile ${code}; this export writes one byte per cell`,
+      )
+    }
+    return code
+  })
 }
 
 /** `.label`s for the named attributes (`<prefix>_attr_<name> = n`). */
@@ -289,7 +305,7 @@ export function mapBinsImport(
 
 /** Screen codes, one byte per cell, left to right then top to bottom. */
 export function exportMapBin(map: Charmap): Uint8Array {
-  return map.cells.slice()
+  return cellBytes(map)
 }
 
 /**
@@ -298,10 +314,10 @@ export function exportMapBin(map: Charmap): Uint8Array {
  */
 export function exportMapColors(map: Charmap, cs: Charset): Uint8Array {
   if (cs.mode === 'bitmap') {
-    return map.cells.map((_, i) => cellColorsOf(map, cs, i)[3])
+    return Uint8Array.from(map.cells, (_, i) => cellColorsOf(map, cs, i)[3])
   }
   const table = exportCharColors(cs)
-  return map.cells.map((code) => table[code])
+  return Uint8Array.from(map.cells, (code) => table[code])
 }
 
 /**
@@ -309,7 +325,7 @@ export function exportMapColors(map: Charmap, cs: Charset): Uint8Array {
  * nibble, of 10 in the low one), with the colours set on cells.
  */
 export function exportMapScreenRam(map: Charmap, cs: Charset): Uint8Array {
-  return map.cells.map((_, i) => {
+  return Uint8Array.from(map.cells, (_, i) => {
     const c = cellColorsOf(map, cs, i)
     return (c[1] << 4) | c[2]
   })
@@ -495,7 +511,7 @@ export function exportMapKickAss(
     `.label ${prefix}_height = ${map.height}`,
     '',
     `${prefix}_data:`,
-    ...byteLines(map.cells, perLine, rowNote),
+    ...byteLines(cellBytes(map), perLine, rowNote),
   ]
   if (colours) {
     lines.push(

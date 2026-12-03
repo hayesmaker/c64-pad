@@ -171,7 +171,7 @@ export function saveCharTracing(charsetId: string, prefs: CharTracingPrefs) {
 export function pinBrush(
   prefs: CharTracingPrefs,
   map: Charmap,
-  brush: { width: number; height: number; cells: Uint8Array },
+  brush: { width: number; height: number; cells: Uint16Array },
   x: number,
   y: number,
   ecm: boolean,

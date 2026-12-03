@@ -30,9 +30,7 @@ export function Readout({
     const off = x + 40 * y
     const char = charset.mode === 'ecm' ? decodeEcm(code).char : code
     const color =
-      char < charCount(charset.mode)
-        ? COLOR_NAMES[charColor(charset, char)]
-        : '—'
+      char < charCount(charset) ? COLOR_NAMES[charColor(charset, char)] : '—'
     items[0][1] = `x ${x}, y ${y}`
     items[1][1] = String(x + map.width * y)
     items[2][1] = onScreen

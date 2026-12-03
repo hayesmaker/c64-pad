@@ -22,7 +22,7 @@ export type MapHistory = ReturnType<typeof useAssetHistory<'maps'>>
 export const singleBrush = (code: number): Region => ({
   width: 1,
   height: 1,
-  cells: Uint8Array.of(code),
+  cells: Uint16Array.of(code),
 })
 
 /** Brush per map, kept while the app runs. */

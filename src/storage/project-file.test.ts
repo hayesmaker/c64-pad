@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { setAttributeName, setCharAttribute } from '@/c64/charset'
+import { createCharmap } from '@/c64/charmap'
+import {
+  createCharset,
+  setAttributeName,
+  setCharAttribute,
+} from '@/c64/charset'
+import { bytesToBase64 } from './bytes'
 import { PROJECT_VERSION, createProject } from '@/c64/project'
 import { setSpritePixel } from '@/c64/sprite'
 import { updateSprite } from '@/c64/sprite-set'
@@ -67,6 +73,55 @@ describe('.c64pad files', () => {
     expect([...v2.charsets[0].attributes].every((a) => a === 0)).toBe(true)
     expect(v2.charsets[0].attributeNames).toHaveLength(16)
     expect(v2.charsets[0].attributeNames.every((n) => n === '')).toBe(true)
+  })
+
+  it('round-trips a bitmap charset of more than 256 tiles and its map', () => {
+    const p = sampleProject()
+    const cs = createCharset({
+      name: 'Big',
+      mode: 'bitmap',
+      data: new Uint8Array(600 * 8).fill(0x55),
+    })
+    const map = createCharmap({
+      name: 'Wide',
+      charsetId: cs.id,
+      width: 3,
+      height: 1,
+      cells: Uint16Array.of(0, 300, 599),
+    })
+    const big = { ...p, charsets: [...p.charsets, cs], maps: [...p.maps, map] }
+    const text = exportProjectFile(big)
+    expect(text).toContain('"$words"')
+    const back = importProjectFile(text)
+    expect(back).toEqual(big)
+    expect(back.maps[1].cells).toBeInstanceOf(Uint16Array)
+    expect([...back.maps[1].cells]).toEqual([0, 300, 599])
+    expect(back.charsets[1].colors).toHaveLength(600)
+  })
+
+  it('widens v4 byte cells to 16 bits, keeping every value', () => {
+    const p = sampleProject()
+    const cells = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) % 256)
+    const json = JSON.parse(exportProjectFile(p))
+    json.version = 4
+    json.project.version = 4
+    json.project.maps[0].cells = { $bytes: bytesToBase64(cells) }
+    const v4 = importProjectFile(JSON.stringify(json))
+    expect(v4.version).toBe(PROJECT_VERSION)
+    expect(v4.maps[0].cells).toBeInstanceOf(Uint16Array)
+    expect([...v4.maps[0].cells]).toEqual([...cells])
+  })
+
+  it("rejects a map using chars its charset doesn't have", () => {
+    const p = sampleProject()
+    const json = JSON.parse(exportProjectFile(p))
+    const words = new Uint8Array(2000)
+    words[0] = 0x2c // 300
+    words[1] = 0x01
+    json.project.maps[0].cells = { $words: bytesToBase64(words) }
+    expect(() => importProjectFile(JSON.stringify(json))).toThrow(
+      /uses char 300/,
+    )
   })
 
   it('stores bytes as base64, not number arrays', () => {

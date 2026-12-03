@@ -123,8 +123,11 @@ export function bitmapMapViewerPrg(
   cs: Charset,
   start?: { x: number; y: number },
 ) {
+  if (map.cells.some((c) => c > 255)) {
+    throw new RangeError("Run doesn't show tiles past 255 yet")
+  }
   return buildBitmapViewerPrg(cs, {
-    cells: map.cells,
+    cells: Uint8Array.from(map.cells),
     screen: exportMapScreenRam(map, cs),
     colours: exportMapColors(map, cs),
     width: map.width,

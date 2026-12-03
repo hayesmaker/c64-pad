@@ -23,7 +23,7 @@ const now = new Date('2026-11-06T12:00:00Z')
 describe('project', () => {
   it('starts with a sprite set, a charset and a map using it', () => {
     const p = createProject({ name: 'Star Patrol' }, now)
-    expect(p.version).toBe(4)
+    expect(p.version).toBe(5)
     expect(p.palette).toBe('colodore')
     expect(p.dateDesigned).toBe('2026-11-06')
     expect([p.spriteSets.length, p.charsets.length, p.maps.length]).toEqual([
@@ -45,6 +45,31 @@ describe('project', () => {
       addAsset(p, 'maps', createCharmap({ charsetId: 'missing' })),
     ).toThrow(ModelError)
     expect(() => setMapCharset(p, p.maps[0].id, 'missing')).toThrow(ModelError)
+  })
+
+  it("won't point a map at a charset without its codes", () => {
+    let p = createProject()
+    const big = createCharset({
+      name: 'Big',
+      mode: 'bitmap',
+      data: new Uint8Array(500 * 8),
+    })
+    const wide = createCharmap({
+      name: 'Wide',
+      charsetId: big.id,
+      cells: Uint16Array.from({ length: 1000 }, (_, i) => i % 500),
+    })
+    p = addAsset(addAsset(p, 'charsets', big), 'maps', wide)
+    expect(() => setMapCharset(p, wide.id, p.charsets[0].id)).toThrow(
+      /uses char 499/,
+    )
+    expect(() =>
+      removeCharset(p, big.id, { reassignTo: p.charsets[0].id }),
+    ).toThrow(/uses char 499/)
+    // The text map fits the big charset.
+    expect(setMapCharset(p, p.maps[0].id, big.id).maps[0].charsetId).toBe(
+      big.id,
+    )
   })
 
   it('will not remove a charset in use unless maps are reassigned', () => {

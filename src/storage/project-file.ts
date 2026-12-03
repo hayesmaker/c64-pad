@@ -1,6 +1,6 @@
 import { createCharmap } from '@/c64/charmap'
 import { createCharset } from '@/c64/charset'
-import { PROJECT_VERSION, checkIntegrity } from '@/c64/project'
+import { PROJECT_VERSION, checkIntegrity, checkMapCodes } from '@/c64/project'
 import { createSprite } from '@/c64/sprite'
 import { createSpriteSet } from '@/c64/sprite-set'
 import { DEFAULT_PALETTE_ID, isPaletteId } from '@/c64/palette'
@@ -23,7 +23,11 @@ export function exportProjectFile(project: Project): string {
   return JSON.stringify(
     { format: PROJECT_FILE_FORMAT, version: project.version, project },
     (_key, value: unknown) =>
-      value instanceof Uint8Array ? { $bytes: bytesToBase64(value) } : value,
+      value instanceof Uint8Array
+        ? { $bytes: bytesToBase64(value) }
+        : value instanceof Uint16Array
+          ? { $words: bytesToBase64(wordsToBytes(value)) }
+          : value,
     2,
   )
 }
@@ -33,7 +37,11 @@ export function importProjectFile(text: string): Project {
   let parsed: unknown
   try {
     parsed = JSON.parse(text, (_key, value: unknown) =>
-      isBytes(value) ? base64ToBytes(value.$bytes) : value,
+      isBytes(value)
+        ? base64ToBytes(value.$bytes)
+        : isWords(value)
+          ? bytesToWords(base64ToBytes(value.$words))
+          : value,
     )
   } catch (e) {
     throw new ProjectFileError(
@@ -48,6 +56,30 @@ export function importProjectFile(text: string): Project {
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** Little-endian, two bytes per word. */
+function wordsToBytes(words: Uint16Array): Uint8Array {
+  const out = new Uint8Array(words.length * 2)
+  words.forEach((w, i) => {
+    out[i * 2] = w & 0xff
+    out[i * 2 + 1] = w >> 8
+  })
+  return out
+}
+
+function bytesToWords(bytes: Uint8Array): Uint16Array {
+  if (bytes.length % 2) throw new Error('Odd number of bytes in a word array')
+  const out = new Uint16Array(bytes.length / 2)
+  for (let i = 0; i < out.length; i++)
+    out[i] = bytes[i * 2] | (bytes[i * 2 + 1] << 8)
+  return out
+}
+
+function isWords(v: unknown): v is { $words: string } {
+  return (
+    isRecord(v) && typeof v.$words === 'string' && Object.keys(v).length === 1
+  )
 }
 
 function isBytes(v: unknown): v is { $bytes: string } {
@@ -76,6 +108,8 @@ export function migrateProject(raw: unknown): Project {
   // gives v2 charsets none (all 0, unnamed).
   // v3 → v4: bitmap mode. Charsets gained screen colours per char (the MC
   // colours by default) and maps colours per cell (none).
+  // v4 → v5: map cells are 16-bit (bitmap charsets can hold up to 1024
+  // tiles); createCharmap widens v4's byte cells, keeping every value.
   return validateProject(raw as unknown as Project)
 }
 
@@ -105,6 +139,7 @@ function validateProject(
       maps: p.maps.map((m) => createCharmap(m)),
     }
     checkIntegrity(project)
+    checkMapCodes(project)
     return project
   } catch (e) {
     if (e instanceof ProjectFileError) throw e

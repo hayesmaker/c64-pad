@@ -1,3 +1,4 @@
+import { MAX_BITMAP_TILES } from './charset'
 import { newId } from './ids'
 
 export const MAX_MAP_SIZE = 1024
@@ -6,8 +7,10 @@ export const SCREEN_WIDTH = 40
 export const SCREEN_HEIGHT = 25
 
 /**
- * A map of screen codes (0-255), any size; a 40×25 window of it is one C64
- * screen. Colours come from the charset (per-char colouring).
+ * A map of screen codes, any size; a 40×25 window of it is one C64 screen.
+ * Codes are 0-255, or tile numbers up to MAX_BITMAP_TILES - 1 with a big
+ * bitmap charset (the project checks they fit the map's charset). Colours
+ * come from the charset (per-char colouring).
  */
 export interface Charmap {
   readonly id: string
@@ -17,7 +20,7 @@ export interface Charmap {
   readonly width: number
   readonly height: number
   /** Row-major screen codes, width × height. */
-  readonly cells: Uint8Array
+  readonly cells: Uint16Array
   /** Screen code the eraser writes (and new cells get): $00 unless changed. */
   readonly blank: number
   /**
@@ -42,14 +45,21 @@ function checkSize(width: number, height: number) {
   }
 }
 
+/** Highest screen code / tile number a map can hold. */
+export const MAX_CODE = MAX_BITMAP_TILES - 1
+
 function checkCode(code: number) {
-  if (!Number.isInteger(code) || code < 0 || code > 255) {
-    throw new RangeError(`Screen code ${code} outside 0-255`)
+  if (!Number.isInteger(code) || code < 0 || code > MAX_CODE) {
+    throw new RangeError(`Screen code ${code} outside 0-${MAX_CODE}`)
   }
 }
 
 export function createCharmap(
-  init: Partial<Charmap> & Pick<Charmap, 'charsetId'>,
+  init: Omit<Partial<Charmap>, 'cells'> &
+    Pick<Charmap, 'charsetId'> & {
+      /** Any numbers: maps from before format 5 stored bytes. */
+      cells?: ArrayLike<number>
+    },
 ): Charmap {
   const width = init.width ?? SCREEN_WIDTH
   const height = init.height ?? SCREEN_HEIGHT
@@ -58,9 +68,9 @@ export function createCharmap(
     id: newId(),
     name: 'Map',
     notes: '',
-    cells: new Uint8Array(width * height).fill(init.blank ?? 0),
     blank: 0,
     ...init,
+    cells: toCells(init.cells, width * height, init.blank ?? 0),
     // Maps from before bitmap mode (format 3) have none.
     cellColors: init.cellColors ?? null,
     width,
@@ -80,8 +90,19 @@ export function createCharmap(
         throw new RangeError(`Cell colour ${c} outside 0-15`)
     }
   }
+  for (const c of map.cells) if (c > MAX_CODE) checkCode(c)
   checkCode(map.blank)
   return map
+}
+
+/** 16-bit cells: as given, converted (format 4 bytes), or all `fill`. */
+function toCells(
+  cells: ArrayLike<number> | undefined,
+  length: number,
+  fill: number,
+): Uint16Array {
+  if (!cells) return new Uint16Array(length).fill(fill)
+  return cells instanceof Uint16Array ? cells : Uint16Array.from(cells)
 }
 
 function checkCoords(map: Charmap, x: number, y: number) {
@@ -123,7 +144,7 @@ export function resizeCharmap(
 ): Charmap {
   checkSize(width, height)
   checkCode(fill)
-  const cells = new Uint8Array(width * height).fill(fill)
+  const cells = new Uint16Array(width * height).fill(fill)
   for (let y = 0; y < Math.min(height, map.height); y++) {
     const row = map.cells.subarray(
       y * map.width,
@@ -198,7 +219,7 @@ export function setCellColor(
 export interface Region {
   readonly width: number
   readonly height: number
-  readonly cells: Uint8Array
+  readonly cells: Uint16Array
 }
 
 /** Rectangle clipped to the map; empty sizes give an empty region. */
@@ -238,7 +259,7 @@ export function copyRegion(
   const { x0, y0, x1, y1 } = clip(map, x, y, w, h)
   const width = Math.max(0, x1 - x0)
   const height = Math.max(0, y1 - y0)
-  const cells = new Uint8Array(width * height)
+  const cells = new Uint16Array(width * height)
   for (let yy = 0; yy < height; yy++) {
     cells.set(
       map.cells.subarray(

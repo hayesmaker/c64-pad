@@ -6,6 +6,8 @@ import {
   charAttribute,
   charColor,
   charCount,
+  charsetSize,
+  codeCount,
   charPixelColors,
   charPixelMode,
   copyChar,
@@ -25,6 +27,7 @@ import {
   setCharsetRegisters,
   swapChars,
   petsciiData,
+  resizeCharset,
 } from './charset'
 
 describe('charset basics', () => {
@@ -39,8 +42,8 @@ describe('charset basics', () => {
   })
 
   it('limits ECM to 64 chars', () => {
-    expect(charCount('hires')).toBe(256)
-    expect(charCount('ecm')).toBe(64)
+    expect(charCount(createCharset())).toBe(256)
+    expect(charCount(createCharset({ mode: 'ecm' }))).toBe(64)
     const ecm = createCharset({ mode: 'ecm' })
     expect(() => getCharBytes(ecm, 64)).toThrow(RangeError)
     expect(() => getCharBytes(ecm, 63)).not.toThrow()
@@ -58,6 +61,59 @@ describe('charset basics', () => {
       RangeError,
     )
     expect(setCharsetRegisters(cs, { background: 0 }).background).toBe(0)
+  })
+})
+
+describe('big bitmap charsets', () => {
+  const big = (tiles: number) =>
+    createCharset({ mode: 'bitmap', data: new Uint8Array(tiles * 8) })
+
+  it('hold 256 to 1024 tiles, with arrays to match', () => {
+    const cs = big(600)
+    expect(charsetSize(cs)).toBe(600)
+    expect(charCount(cs)).toBe(600)
+    expect(codeCount(cs)).toBe(600)
+    expect(cs.colors).toHaveLength(600)
+    expect(cs.screenColors).toHaveLength(600)
+    expect(cs.attributes).toHaveLength(600)
+    expect(getCharBytes(cs, 599)).toHaveLength(8)
+    expect(() => getCharBytes(cs, 600)).toThrow(RangeError)
+    expect(() => big(1025)).toThrow(/256-1024 tiles/)
+    expect(() => big(100)).toThrow(RangeError)
+    expect(() =>
+      createCharset({ mode: 'hires', data: new Uint8Array(600 * 8) }),
+    ).toThrow(RangeError)
+    expect(() =>
+      createCharset({ ...big(300), colors: new Uint8Array(256) }),
+    ).toThrow(/colours must have 300/)
+  })
+
+  it('codes in ECM cover all 256, the char being code & 63', () => {
+    const ecm = createCharset({ mode: 'ecm' })
+    expect(charCount(ecm)).toBe(64)
+    expect(codeCount(ecm)).toBe(256)
+  })
+
+  it('grow and shrink, keeping the tiles that stay', () => {
+    const cs = setCharBytes(
+      big(256),
+      255,
+      Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8),
+    )
+    const grown = resizeCharset(cs, 400)
+    expect(charsetSize(grown)).toBe(400)
+    expect([...getCharBytes(grown, 255)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect([...getCharBytes(grown, 399)]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+    expect(grown.screenColors[399]).toBe((cs.multicolor1 << 4) | cs.multicolor2)
+    const back = resizeCharset(grown, 256)
+    expect(back).toEqual({ ...cs })
+    expect(resizeCharset(cs, 256)).toBe(cs)
+    expect(() => resizeCharset(createCharset(), 300)).toThrow(ModelError)
+  })
+
+  it("can't leave bitmap mode while holding more than 256 tiles", () => {
+    expect(() => setCharsetMode(big(300), 'hires')).toThrow(/300 tiles/)
+    expect(setCharsetMode(big(256), 'hires').mode).toBe('hires')
   })
 })
 

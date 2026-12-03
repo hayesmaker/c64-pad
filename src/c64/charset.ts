@@ -18,8 +18,11 @@ import type { PixelMode } from './bitmap'
 import type { C64Color } from './palette'
 
 export const CHAR_BYTES = byteLength(CHAR_SHAPE) // 8
+/** Chars in a text charset (and the fewest in a bitmap one). */
 export const CHARSET_SIZE = 256
 export const CHARSET_BYTES = CHAR_BYTES * CHARSET_SIZE // 2048
+/** Most tiles a bitmap charset can hold (8 KB of tile data). */
+export const MAX_BITMAP_TILES = 1024
 
 /**
  * Char attributes (CharPad's "materials"): a 0-15 value per char for game
@@ -50,7 +53,10 @@ export interface Charset {
   readonly name: string
   readonly notes: string
   readonly mode: CharsetMode
-  /** 256 chars × 8 bytes. */
+  /**
+   * 8 bytes per char: 256 chars, or in bitmap mode 256 to MAX_BITMAP_TILES
+   * tiles. The per-char arrays below have one entry per char.
+   */
   readonly data: Uint8Array
   /** Colour RAM value per char (colouring is per char, not per map cell). */
   readonly colors: Uint8Array
@@ -71,46 +77,90 @@ export interface Charset {
 }
 
 export function createCharset(init: Partial<Charset> = {}): Charset {
+  const size = init.data ? init.data.length / CHAR_BYTES : CHARSET_SIZE
   const charset: Charset = {
     id: newId(),
     name: 'Charset',
     notes: '',
     mode: 'hires',
-    data: new Uint8Array(CHARSET_BYTES),
-    colors: new Uint8Array(CHARSET_SIZE).fill(14), // light blue, the C64 default text colour
+    data: new Uint8Array(size * CHAR_BYTES),
+    colors: new Uint8Array(size).fill(14), // light blue, the C64 default text colour
     background: 6, // blue
     multicolor1: 11,
     multicolor2: 12,
     ecmBackgrounds: [2, 5, 7],
     ...init,
     // Projects from before attributes (format 2) have none.
-    attributes: init.attributes ?? new Uint8Array(CHARSET_SIZE),
+    attributes: init.attributes ?? new Uint8Array(size),
     // Projects from before bitmap mode (format 3): the default MC colours.
     screenColors:
       init.screenColors ??
-      new Uint8Array(CHARSET_SIZE).fill(
+      new Uint8Array(size).fill(
         ((init.multicolor1 ?? 11) << 4) | (init.multicolor2 ?? 12),
       ),
     attributeNames: normaliseNames(init.attributeNames),
   }
-  if (charset.data.length !== CHARSET_BYTES) {
-    throw new RangeError(`Charset data must be ${CHARSET_BYTES} bytes`)
-  }
-  if (charset.colors.length !== CHARSET_SIZE) {
-    throw new RangeError(`Charset colours must have ${CHARSET_SIZE} entries`)
+  checkSize(charset.mode, size)
+  for (const [label, array] of [
+    ['colours', charset.colors],
+    ['attributes', charset.attributes],
+    ['screen colours', charset.screenColors],
+  ] as const) {
+    if (array.length !== size) {
+      throw new RangeError(`Charset ${label} must have ${size} entries`)
+    }
   }
   charset.colors.forEach((c) => assertC64Color(c, 'Char colour'))
-  if (charset.attributes.length !== CHARSET_SIZE) {
-    throw new RangeError(`Charset attributes must have ${CHARSET_SIZE} entries`)
-  }
   charset.attributes.forEach((a) => assertAttribute(a))
-  if (charset.screenColors.length !== CHARSET_SIZE) {
-    throw new RangeError(
-      `Charset screen colours must have ${CHARSET_SIZE} entries`,
-    )
-  }
   checkRegisters(charset)
   return charset
+}
+
+/** Text charsets hold 256 chars; bitmap ones 256 to MAX_BITMAP_TILES. */
+function checkSize(mode: CharsetMode, size: number) {
+  const max = mode === 'bitmap' ? MAX_BITMAP_TILES : CHARSET_SIZE
+  if (!Number.isInteger(size) || size < CHARSET_SIZE || size > max) {
+    throw new RangeError(
+      mode === 'bitmap'
+        ? `A bitmap charset holds ${CHARSET_SIZE}-${MAX_BITMAP_TILES} tiles, not ${size}`
+        : `Charset data must be ${CHARSET_BYTES} bytes`,
+    )
+  }
+}
+
+/** Chars stored in the charset: 256, or more in a bitmap charset. */
+export function charsetSize(cs: Pick<Charset, 'colors'>): number {
+  return cs.colors.length
+}
+
+/**
+ * Bitmap charsets only: grow to `size` tiles (new ones blank, with the
+ * default colours) or shrink, dropping the tiles from `size` on. Check maps
+ * don't use them first.
+ */
+export function resizeCharset(cs: Charset, size: number): Charset {
+  if (cs.mode !== 'bitmap') {
+    throw new ModelError('Only bitmap charsets can change size')
+  }
+  checkSize(cs.mode, size)
+  const old = charsetSize(cs)
+  if (size === old) return cs
+  const grow = (a: Uint8Array, per: number, fill: number) => {
+    const out = new Uint8Array(size * per).fill(fill)
+    out.set(a.subarray(0, Math.min(old, size) * per))
+    return out
+  }
+  return {
+    ...cs,
+    data: grow(cs.data, CHAR_BYTES, 0),
+    colors: grow(cs.colors, 1, 14),
+    screenColors: grow(
+      cs.screenColors,
+      1,
+      (cs.multicolor1 << 4) | cs.multicolor2,
+    ),
+    attributes: grow(cs.attributes, 1, 0),
+  }
 }
 
 function normaliseNames(names: unknown): Array<string> {
@@ -137,13 +187,24 @@ function checkRegisters(cs: Charset) {
   cs.ecmBackgrounds.forEach((c) => assertC64Color(c, 'ECM background'))
 }
 
-/** Usable characters in the mode: 64 in ECM, otherwise 256. */
-export function charCount(mode: CharsetMode): number {
-  return mode === 'ecm' ? 64 : CHARSET_SIZE
+/**
+ * Usable chars: 64 in ECM, otherwise all the charset holds (256, or up to
+ * MAX_BITMAP_TILES in a bitmap charset).
+ */
+export function charCount(cs: Pick<Charset, 'mode' | 'colors'>): number {
+  return cs.mode === 'ecm' ? 64 : charsetSize(cs)
+}
+
+/**
+ * Screen codes a map using the charset may hold: in ECM all 256 (the top two
+ * bits pick the background), otherwise one per char.
+ */
+export function codeCount(cs: Pick<Charset, 'mode' | 'colors'>): number {
+  return cs.mode === 'ecm' ? CHARSET_SIZE : charsetSize(cs)
 }
 
 function checkIndex(cs: Charset, index: number) {
-  const n = charCount(cs.mode)
+  const n = charCount(cs)
   if (!Number.isInteger(index) || index < 0 || index >= n) {
     throw new RangeError(`Char ${index} outside 0-${n - 1} (${cs.mode})`)
   }
@@ -278,6 +339,11 @@ export function attributeLabel(cs: Charset, value: number): string {
  */
 export function setCharsetMode(cs: Charset, mode: CharsetMode): Charset {
   if (cs.mode === mode) return cs
+  if (charsetSize(cs) > CHARSET_SIZE) {
+    throw new ModelError(
+      `This charset has ${charsetSize(cs)} tiles; text modes hold ${CHARSET_SIZE}`,
+    )
+  }
   const touchesMc = mode === 'multicolor' || cs.mode === 'multicolor'
   const visible = (c: number) => {
     const low = c & 7

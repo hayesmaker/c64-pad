@@ -55,7 +55,7 @@ export function switchMapCharset(
       ecm: from.id !== to.id,
     }
   }
-  const toCount = charCount(to.mode)
+  const toCount = charCount(to)
   const looks = Array.from({ length: toCount }, (_, i) => key(charLook(to, i)))
   const first = new Map<string, number>()
   looks.forEach((k, i) => {

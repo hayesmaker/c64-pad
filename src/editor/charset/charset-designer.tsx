@@ -94,7 +94,7 @@ export function CharsetDesigner({
   const history = useAssetHistory(session, 'charsets', charset.id, charset)
   useUndoShortcuts(history)
   const { change } = history
-  const count = charCount(charset.mode)
+  const count = charCount(charset)
   const [selectedRaw, setSelected] = useState(
     () => getSelectedChar(charset.id) ?? 0,
   )

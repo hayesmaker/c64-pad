@@ -1,4 +1,3 @@
-import { charCount } from '@/c64/charset'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset, CharsetMode } from '@/c64/charset'
 
@@ -43,5 +42,5 @@ export function failedImport(
 
 /** Usable chars in the charset's mode, for the preview. */
 export function shownChars(plan: CharsetImport): number {
-  return Math.min(plan.chars, charCount(plan.mode))
+  return plan.mode === 'ecm' ? Math.min(plan.chars, 64) : plan.chars
 }

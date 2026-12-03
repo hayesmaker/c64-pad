@@ -24,7 +24,7 @@ export function renderCharsetSheet(
   columns = 16,
   limit = Infinity,
 ): IndexedImage {
-  const count = Math.min(charCount(cs.mode), limit)
+  const count = Math.min(charCount(cs), limit)
   const rows = Math.ceil(count / columns)
   const width = columns * 8
   const pixels = new Int8Array(width * rows * 8)
