@@ -484,7 +484,7 @@ export function CharsetDesigner({
       {runExport && (
         <RunExportDialog
           title={charset.name}
-          runSummary={`Shows all ${charset.mode === 'ecm' ? '256 screen codes (64 shapes on the 4 backgrounds)' : charset.mode === 'bitmap' ? '256 tiles' : '256 characters'} of “${charset.name}” as a 16 × 16 grid, in ${{ ecm: 'ECM', multicolor: 'multicolour', hires: 'hires', bitmap: 'multicolour bitmap' }[charset.mode]} mode with their own colours.`}
+          runSummary={`Shows all ${charset.mode === 'ecm' ? '256 screen codes (64 shapes on the 4 backgrounds)' : charset.mode === 'bitmap' ? `${charsetSize(charset)} tiles` : '256 characters'} of “${charset.name}” as a ${bigBitmap ? '32-wide grid (scroll with joystick port 2)' : '16 × 16 grid'}, in ${{ ecm: 'ECM', multicolor: 'multicolour', hires: 'hires', bitmap: 'multicolour bitmap' }[charset.mode]} mode with their own colours.`}
           onRun={() =>
             setRunning({
               prg: charsetViewerPrg(charset).prg,

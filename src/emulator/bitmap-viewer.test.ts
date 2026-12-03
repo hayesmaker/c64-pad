@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createCharmap, setCell, setCellColor } from '@/c64/charmap'
-import { createCharset, setCharBytes, setCharsetMode } from '@/c64/charset'
+import {
+  createCharset,
+  resizeCharset,
+  setCharBytes,
+  setCharsetMode,
+} from '@/c64/charset'
 import { BITMAP_VIEWER } from './bitmap-viewer'
 import { charsetViewerPrg, mapViewerPrg } from './charmap-viewer'
 
@@ -26,10 +31,47 @@ describe('bitmap viewer PRG', () => {
     expect([word(10), word(12)]).toEqual([40, 5]) // start
     expect([word(14), word(16)]).toEqual([n, 2 * n]) // array offsets
     expect([word(18), word(20)]).toEqual([0x0400, 0x2000])
+    expect([word(22), word(24)]).toEqual([BITMAP_VIEWER.MAP, 0]) // no high bytes
     expect(prg[at(BITMAP_VIEWER.TILES + 5 * 8)]).toBe(0x1b)
     expect(prg[at(BITMAP_VIEWER.MAP + n - 1)]).toBe(5)
     expect(prg[at(BITMAP_VIEWER.MAP + 2 * n - 1)]).toBe(0xbc) // default MC
     expect(prg[at(BITMAP_VIEWER.MAP + 3 * n - 1)]).toBe(2) // the cell's own
+  })
+
+  it('gives more than 256 tiles high bytes, with the map after 8 KB of tiles', () => {
+    let cs = resizeCharset(setCharsetMode(createCharset(), 'bitmap'), 700)
+    cs = setCharBytes(cs, 699, new Uint8Array(8).fill(0x2d))
+    let map = createCharmap({ charsetId: cs.id, width: 40, height: 25 })
+    map = setCell(map, 0, 0, 699)
+    map = setCell(map, 1, 0, 255)
+    map = setCell(map, 2, 0, 256)
+    const { prg } = mapViewerPrg(map, cs)
+    const n = 40 * 25
+    const big = BITMAP_VIEWER.BIG_MAP
+    expect(prg).toHaveLength(2 + big + 4 * n - BITMAP_VIEWER.LOAD)
+    const cfg = (o: number) => prg[at(BITMAP_VIEWER.CONFIG + o)]
+    const word = (o: number) => cfg(o) | (cfg(o + 1) << 8)
+    expect([word(14), word(16)]).toEqual([n, 2 * n])
+    expect([word(22), word(24)]).toEqual([big, 3 * n])
+    expect(prg[at(BITMAP_VIEWER.TILES + 699 * 8)]).toBe(0x2d)
+    // Low bytes, then (after screen and colour RAM) high bytes.
+    expect([0, 1, 2].map((i) => prg[at(big + i)])).toEqual([699 & 0xff, 255, 0])
+    expect([0, 1, 2].map((i) => prg[at(big + 3 * n + i)])).toEqual([2, 0, 1])
+  })
+
+  it('keeps fewer rows of a big map, as memory allows', () => {
+    const cs = resizeCharset(setCharsetMode(createCharset(), 'bitmap'), 300)
+    const map = createCharmap({ charsetId: cs.id, width: 200, height: 100 })
+    const { rows } = mapViewerPrg(map, cs)
+    expect(rows).toBe(Math.floor((0xd000 - 0x6000) / (4 * 200)))
+  })
+
+  it('shows a big bitmap charset 32 tiles wide', () => {
+    const cs = resizeCharset(setCharsetMode(createCharset(), 'bitmap'), 1024)
+    const { prg, rows } = charsetViewerPrg(cs)
+    const cfg = (o: number) => prg[at(BITMAP_VIEWER.CONFIG + o)]
+    expect([cfg(4), cfg(5)]).toEqual([32, 25])
+    expect(rows).toBe(32)
   })
 
   it('shows a bitmap charset as a centred 16 × 16 grid', () => {

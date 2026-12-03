@@ -62,6 +62,18 @@ own**, as well as the shared background. On the Screen Worksheet you paint
 with tiles just like chars, and can change the three colours cell by cell
 (see [Cell colours](06-screens.md#cell-colours-bitmap-screens)).
 
+A bitmap charset can hold more than 256 tiles: up to **1024**, enough for a
+whole picture where every cell is different. Under the mode buttons:
+
+- **Add 256** adds another page of empty tiles.
+- **Trim empty** drops the empty tiles at the end that no map uses.
+
+With more than 256 tiles, the sheet shows them a page of 256 at a time:
+tap **$000**, **$100**, **$200** or **$300** above it to change page (it
+follows the tile you select). Tile numbers then have three hex digits, as in
+**$12C**. The text modes hold 256 chars, so they're greyed out until you trim
+the charset back to 256.
+
 ## Pens and colours
 
 What the pens mean depends on the mode:

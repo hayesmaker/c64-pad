@@ -1,5 +1,11 @@
-import { CHAR_BYTES, charCount, codeCount } from '@/c64/charset'
-import { SCREEN_HEIGHT, SCREEN_WIDTH } from '@/c64/charmap'
+import {
+  CHARSET_SIZE,
+  CHAR_BYTES,
+  charCount,
+  charsetSize,
+  codeCount,
+} from '@/c64/charset'
+import { CELL_COLOR_NONE, SCREEN_HEIGHT, SCREEN_WIDTH } from '@/c64/charmap'
 import { cellColorsOf, renderCharmap } from '@/c64/render'
 import { asmLabel } from './sprites'
 import type { Charmap } from '@/c64/charmap'
@@ -90,18 +96,22 @@ export function exportMapAttributes(map: Charmap, cs: Charset): Uint8Array {
 }
 
 /**
- * The map's codes one byte each. Maps using tiles past 255 need two bytes
- * per cell, which these exports don't write yet.
+ * Whether maps using the charset need two bytes per cell: a bitmap charset
+ * of more than 256 tiles. Their tile numbers go in two tables, low bytes and
+ * high bytes (tile = lo + hi * 256).
  */
-function cellBytes(map: Charmap): Uint8Array {
-  return Uint8Array.from(map.cells, (code) => {
-    if (code > 255) {
-      throw new RangeError(
-        `Map ${map.name} uses tile ${code}; this export writes one byte per cell`,
-      )
-    }
-    return code
-  })
+export function wideTiles(cs: Charset): boolean {
+  return charsetSize(cs) > CHARSET_SIZE
+}
+
+/** The low byte of each cell's code (the code itself up to 255). */
+export function exportMapLow(map: Charmap): Uint8Array {
+  return Uint8Array.from(map.cells, (code) => code & 0xff)
+}
+
+/** The high byte of each cell's tile number (wide tiles only). */
+export function exportMapHigh(map: Charmap): Uint8Array {
+  return Uint8Array.from(map.cells, (code) => code >> 8)
 }
 
 /** `.label`s for the named attributes (`<prefix>_attr_<name> = n`). */
@@ -145,8 +155,15 @@ export function charsetBinsImport(cs: Charset, files: CharsetBins): string {
   if (files.chars) {
     lines.push(
       '',
-      `// Chars .bin: ${exportCharsetBin(cs).length} bytes; the VIC needs it on a $800 boundary`,
-      '.align $800',
+      ...(cs.mode === 'bitmap'
+        ? [
+            `// Chars .bin: ${exportCharsetBin(cs).length} bytes, 8 per tile; your code copies tiles into the bitmap`,
+            `// (tile n is at ${prefix}_chars + n * 8)`,
+          ]
+        : [
+            `// Chars .bin: ${exportCharsetBin(cs).length} bytes; the VIC needs it on a $800 boundary`,
+            '.align $800',
+          ]),
       ...importBinary(`${prefix}_chars`, files.chars),
     )
   }
@@ -172,7 +189,7 @@ export function charsetBinsImport(cs: Charset, files: CharsetBins): string {
       ...importBinary(`${prefix}_attributes`, files.attributes),
     )
   }
-  if (files.chars) {
+  if (files.chars && cs.mode !== 'bitmap') {
     lines.push(
       '',
       '// Point the VIC at the chars (bits 1-3 of $D018), within its 16K bank:',
@@ -208,7 +225,10 @@ export function charsetBinsImport(cs: Charset, files: CharsetBins): string {
 
 /** The .bin files of a map to `.import binary`, by file name. */
 export interface MapBins {
+  /** The codes; with wide tiles, their low bytes. */
   map?: string
+  /** Wide tiles only: the high bytes. */
+  mapHigh?: string
   colours?: string
   /** Bitmap only. */
   screen?: string
@@ -248,11 +268,25 @@ export function mapBinsImport(
       ...importBinary(`${prefix}_${name}`, fileName),
     )
   }
-  table(
-    'data',
-    files.map,
-    `// Map .bin: the ${bitmap ? 'tile number' : 'screen code'} of each cell`,
-  )
+  const wide = wideTiles(cs)
+  if (wide) {
+    table(
+      'lo',
+      files.map,
+      "// Map lo .bin: the low byte of each cell's tile number (tile = lo + hi * 256)",
+    )
+    table(
+      'hi',
+      files.mapHigh,
+      "// Map hi .bin: the high byte of each cell's tile number",
+    )
+  } else {
+    table(
+      'data',
+      files.map,
+      `// Map .bin: the ${bitmap ? 'tile number' : 'screen code'} of each cell`,
+    )
+  }
   table('colours', files.colours, '// Colours .bin: colour RAM of each cell')
   if (bitmap)
     table(
@@ -303,9 +337,12 @@ export function mapBinsImport(
   return lines.join('\n')
 }
 
-/** Screen codes, one byte per cell, left to right then top to bottom. */
+/**
+ * Screen codes, one byte per cell, left to right then top to bottom. With
+ * wide tiles, the low bytes (exportMapHigh has the rest).
+ */
 export function exportMapBin(map: Charmap): Uint8Array {
-  return cellBytes(map)
+  return exportMapLow(map)
 }
 
 /**
@@ -435,8 +472,14 @@ function charsetSource(cs: Charset, prefix: string): Array<string> {
   const data = exportCharsetBin(cs)
   lines.push(
     '',
-    `// ${data.length} bytes; the VIC needs it on a $800 boundary`,
-    '.align $800',
+    ...(cs.mode === 'bitmap'
+      ? [
+          `// ${data.length} bytes, 8 per tile; your code copies tiles into the bitmap`,
+        ]
+      : [
+          `// ${data.length} bytes; the VIC needs it on a $800 boundary`,
+          '.align $800',
+        ]),
     `${prefix}_chars:`,
     ...byteLines(data, CHAR_BYTES, (i) => `char ${hex2(i)}`),
     '',
@@ -506,12 +549,21 @@ export function exportMapKickAss(
   }
   const lines = [
     `// ${projectName} · made with C64-Pad`,
-    `// Map "${map.name}", ${map.width} x ${map.height} chars, one screen code per cell`,
+    wideTiles(cs)
+      ? `// Map "${map.name}", ${map.width} x ${map.height} cells; tile numbers in two tables, tile = lo + hi * 256`
+      : `// Map "${map.name}", ${map.width} x ${map.height} chars, one screen code per cell`,
     `.label ${prefix}_width = ${map.width}`,
     `.label ${prefix}_height = ${map.height}`,
     '',
-    `${prefix}_data:`,
-    ...byteLines(cellBytes(map), perLine, rowNote),
+    ...(wideTiles(cs)
+      ? [
+          `${prefix}_lo:`,
+          ...byteLines(exportMapLow(map), perLine, rowNote),
+          '',
+          `${prefix}_hi:`,
+          ...byteLines(exportMapHigh(map), perLine, rowNote),
+        ]
+      : [`${prefix}_data:`, ...byteLines(exportMapLow(map), perLine, rowNote)]),
   ]
   if (colours) {
     lines.push(
@@ -546,12 +598,15 @@ export function exportMapKickAss(
 /**
  * A CharPad project (.ctm version 7, as CharPad Free 2.86 saves and every
  * later CharPad reads): the charset with a colour per char, no tiles, and the
- * map as char numbers. Layout from batchpad's docs/charpad.md.
+ * map as char numbers. Layout from batchpad's docs/charpad.md. A bitmap
+ * charset of more than 256 tiles is saved as version 8 in CharPad's
+ * multicolour bitmap mode instead (see exportCharpadBitmapCtm).
  */
 export function exportCharpadCtm(
   map: Charmap,
   cs: Charset,
 ): { bytes: Uint8Array; warnings: Array<string> } {
+  if (wideTiles(cs)) return exportCharpadBitmapCtm(map, cs)
   const warnings: Array<string> = []
   const r = charsetRegisters(cs)
   const displayMode = { hires: 0, multicolor: 1, ecm: 2, bitmap: 1 }[cs.mode]
@@ -586,16 +641,26 @@ export function exportCharpadCtm(
   block([0xff, 0x00, ...cs.data])
   // Attribute per char: material (high nibble) and colour (low nibble).
   block([...colours].map((c, i) => (attributes[i] << 4) | c))
-  // Map: width, height (words), then a word per cell.
-  const cells: Array<number> = []
-  for (const code of map.cells) cells.push(code, 0)
-  block([
+  block(ctmMapBlock(map))
+  return { bytes: joinCtm(header, blocks), warnings }
+}
+
+/** Map block: width, height (words), then a word per cell. */
+function ctmMapBlock(map: Charmap): Array<number> {
+  const out = [
     map.width & 0xff,
     map.width >> 8,
     map.height & 0xff,
     map.height >> 8,
-    ...cells,
-  ])
+  ]
+  for (const code of map.cells) out.push(code & 0xff, code >> 8)
+  return out
+}
+
+function joinCtm(
+  header: Array<number>,
+  blocks: Array<Array<number>>,
+): Uint8Array {
   const total = header.length + blocks.reduce((n, b) => n + b.length, 0)
   const bytes = new Uint8Array(total)
   bytes.set(header)
@@ -604,7 +669,54 @@ export function exportCharpadCtm(
     bytes.set(b, at)
     at += b.length
   }
-  return { bytes, warnings }
+  return bytes
+}
+
+/**
+ * A bitmap charset of more than 256 tiles as a CharPad version 8 project in
+ * multicolour bitmap mode: every tile with its colour RAM (11) and screen RAM
+ * colours (10, 01), its material, and the map. The same layout C64-Pad's
+ * CharPad import reads.
+ */
+function exportCharpadBitmapCtm(
+  map: Charmap,
+  cs: Charset,
+): { bytes: Uint8Array; warnings: Array<string> } {
+  const warnings = [
+    'Saved as a CharPad 2.8+ project (file version 8) in multicolour bitmap mode, as CharPad keeps more than 256 tiles.',
+  ]
+  if (map.cellColors?.some((c) => c !== CELL_COLOR_NONE)) {
+    warnings.push(
+      "CharPad has no colours per cell: cells keep their tile's own colours.",
+    )
+  }
+  const size = charsetSize(cs)
+  const header = [
+    ...[0x43, 0x54, 0x4d], // "CTM"
+    8,
+    4, // display mode: multicolour bitmap
+    2, // colouring method: per char
+    0, // flags: tile system off
+    cs.background,
+    cs.multicolor1,
+    cs.multicolor2,
+    0,
+    // Global colours (unused: per char): colour RAM, 10, 01.
+    cs.colors[0],
+    cs.screenColors[0] & 15,
+    cs.screenColors[0] >> 4,
+  ]
+  const blocks: Array<Array<number>> = []
+  const block = (data: Array<number>) =>
+    blocks.push([0xda, 0xb0 | blocks.length, ...data])
+  block([(size - 1) & 0xff, (size - 1) >> 8, ...cs.data])
+  block([...cs.attributes])
+  const colours: Array<number> = []
+  for (let i = 0; i < size; i++)
+    colours.push(cs.colors[i], cs.screenColors[i] & 15, cs.screenColors[i] >> 4)
+  block(colours)
+  block(ctmMapBlock(map))
+  return { bytes: joinCtm(header, blocks), warnings }
 }
 
 /** The whole map as an image (8 × 8 px per cell). */

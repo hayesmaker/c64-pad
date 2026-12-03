@@ -1,14 +1,15 @@
 // C64-Pad multicolour bitmap viewer.
 //
 // Assembled once by scripts/build-stubs.sh; the app fills in the CONFIG
-// block, the tiles (the charset) at $4000 and the map at $4800
+// block, the tiles (the charset) from $4000 and the map at MAPAT
 // (src/emulator/bitmap-viewer.ts) to make a PRG for c64-ready.
 //
-// The map is three arrays of MAPW x rows bytes: tile per cell, then screen
-// RAM per cell (colours of 01 and 10), then colour RAM per cell (11). A
-// window of it is drawn into the bitmap at $2000, tile by tile; maps bigger
-// than the screen start at STARTX, STARTY and scroll a cell at a time with
-// joystick port 2.
+// The map is arrays of MAPW x rows bytes: tile per cell, then screen RAM per
+// cell (colours of 01 and 10), then colour RAM per cell (11), and with more
+// than 256 tiles the tile numbers' high bytes (HIOFF on from the tiles; 0
+// when there are none). A window of it is drawn into the bitmap at $2000,
+// tile by tile; maps bigger than the screen start at STARTX, STARTY and
+// scroll a cell at a time with joystick port 2.
 //
 // Keep these addresses in sync with src/emulator/bitmap-viewer.ts.
 
@@ -26,8 +27,9 @@
 .const COLOFF   = CONFIG + 16       // word: colour RAM array - MAP
 .const SCRAT    = CONFIG + 18       // word: screen address of the window
 .const BMPAT    = CONFIG + 20       // word: bitmap address of the window
-.const TILES    = $4000             // 2 KB: 8 bytes per tile
-.const MAP      = $4800             // the three arrays, up to $cfff
+.const MAPAT    = CONFIG + 22       // word: where the map's arrays start
+.const HIOFF    = CONFIG + 24       // word: high bytes array - MAPAT (0: none)
+.const TILES    = $4000             // up to 8 KB: 8 bytes per tile
 .const SCREEN   = $0400             // screen RAM; $d018 = $18
 .const BITMAP   = $2000
 
@@ -40,6 +42,7 @@
 .const tile     = $1c
 .const prod     = $1e
 .const bmprow   = $20
+.const hi       = $22               // the tile numbers' high bytes
 
 BasicUpstart2(start)
 
@@ -194,10 +197,10 @@ draw:   lda #0                      // prod = sy * MAPW (16 bit)
         sta prod + 1
         clc
         lda prod
-        adc #<MAP
+        adc MAPAT
         sta src
         lda prod + 1
-        adc #>MAP
+        adc MAPAT + 1
         sta src + 1
         clc                         // scr = src + SCROFF, col = src + COLOFF
         lda src
@@ -213,6 +216,22 @@ draw:   lda #0                      // prod = sy * MAPW (16 bit)
         lda src + 1
         adc COLOFF + 1
         sta col + 1
+        lda HIOFF                   // hi = src + HIOFF, or a row of zeros
+        ora HIOFF + 1
+        bne !+
+        lda #<zeros
+        sta hi
+        lda #>zeros
+        sta hi + 1
+        jmp !done+
+!:      clc
+        lda src
+        adc HIOFF
+        sta hi
+        lda src + 1
+        adc HIOFF + 1
+        sta hi + 1
+!done:
         lda SCRAT                   // dst = window on screen, dcol in $d800
         sta dst
         sta dcol
@@ -239,18 +258,24 @@ cell:   ldy column
         sta (dst), y
         lda (col), y
         sta (dcol), y
-        lda (src), y                // tile = TILES + code * 8
+        lda (hi), y                 // tile = TILES + hi * 2048 + lo * 8
+        asl
+        asl
+        asl
+        sta tile + 1
+        lda (src), y
         ldx #0
-        stx tile + 1
+        stx prod
         asl
-        rol tile + 1
+        rol prod
         asl
-        rol tile + 1
+        rol prod
         asl
-        rol tile + 1
+        rol prod
         sta tile
         lda tile + 1
         clc
+        adc prod
         adc #>TILES
         sta tile + 1
         ldy #7
@@ -311,7 +336,17 @@ nextrow:
         lda col + 1
         adc MAPW + 1
         sta col + 1
-        rts
+        lda HIOFF                   // no high bytes: stay on the zeros
+        ora HIOFF + 1
+        beq !+
+        clc
+        lda hi
+        adc MAPW
+        sta hi
+        lda hi + 1
+        adc MAPW + 1
+        sta hi + 1
+!:      rts
 
 sx:     .word 0
 sy:     .word 0
@@ -320,5 +355,6 @@ rows:   .byte 0
 column: .byte 0
 joy:    .byte 0
 delay:  .byte 0
+zeros:  .fill 40, 0                 // high bytes when there are none
 
 .assert "viewer code must end before CONFIG", * <= CONFIG, true

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { createCharmap, setCell } from '@/c64/charmap'
 import {
   createCharset,
+  resizeCharset,
   setAttributeName,
   setCharAttribute,
   setCharBytes,
+  setCharColor,
+  setCharScreenColor,
   setCharMulticolor,
   setCharsetMode,
   setCharsetRegisters,
@@ -19,10 +22,13 @@ import {
   exportMapAttributes,
   exportMapBin,
   exportMapColors,
+  exportMapHigh,
   exportMapKickAss,
   mapBinsImport,
   renderMapImage,
+  wideTiles,
 } from './chars'
+import { parseCtm } from '@/import/charpad/parse'
 
 const sample = () => {
   let cs = createCharset({ name: 'Level tiles' })
@@ -240,5 +246,70 @@ describe('char attributes', () => {
     const at = 12 + 4 + 2048 + 2
     expect(bytes[at + 1]).toBe((2 << 4) | exportCharColors(cs)[1])
     expect(bytes[at]).toBe(exportCharColors(cs)[0])
+  })
+})
+
+describe('bitmap charsets of more than 256 tiles', () => {
+  const wideSample = () => {
+    let cs = resizeCharset(
+      setCharsetMode(createCharset({ name: 'Picture' }), 'bitmap'),
+      600,
+    )
+    cs = setCharBytes(cs, 599, Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8))
+    cs = setCharAttribute(cs, 599, 4)
+    cs = setCharScreenColor(setCharScreenColor(cs, 599, 1, 2), 599, 2, 5)
+    cs = setCharColor(cs, 599, 7)
+    let map = createCharmap({
+      name: 'Title',
+      charsetId: cs.id,
+      width: 3,
+      height: 1,
+    })
+    map = setCell(setCell(map, 0, 0, 599), 1, 0, 255)
+    map = setCell(map, 2, 0, 256)
+    return { cs, map }
+  }
+
+  it('splits tile numbers into low and high bytes', () => {
+    const { cs, map } = wideSample()
+    expect(wideTiles(cs)).toBe(true)
+    expect(wideTiles(setCharsetMode(createCharset(), 'bitmap'))).toBe(false)
+    expect([...exportMapBin(map)]).toEqual([599 & 0xff, 255, 0])
+    expect([...exportMapHigh(map)]).toEqual([2, 0, 1])
+    expect(exportCharsetBin(cs)).toHaveLength(600 * 8)
+    expect(exportCharColors(cs)).toHaveLength(600)
+    expect(exportMapColors(map, cs)[0]).toBe(7)
+  })
+
+  it('writes map_lo and map_hi tables in KickAss source and .bin imports', () => {
+    const { cs, map } = wideSample()
+    const asm = exportMapKickAss(map, cs, { projectName: 'P' })
+    expect(asm).toContain('tile = lo + hi * 256')
+    expect(asm).toContain('title_lo:\n    .byte $57,$ff,$00')
+    expect(asm).toContain('title_hi:\n    .byte $02,$00,$01')
+    expect(asm).not.toContain('title_data:')
+    expect(asm).not.toContain('.align $800')
+    const bins = mapBinsImport(map, cs, { map: 'lo.bin', mapHigh: 'hi.bin' })
+    expect(bins).toContain('title_lo:\n    .import binary "lo.bin"')
+    expect(bins).toContain('title_hi:\n    .import binary "hi.bin"')
+  })
+
+  it('saves CharPad version 8 multicolour bitmap that reads back', () => {
+    const { cs, map } = wideSample()
+    const { bytes, warnings } = exportCharpadCtm(map, cs)
+    expect(warnings[0]).toMatch(/version 8/)
+    const doc = parseCtm(bytes)
+    expect(doc).toMatchObject({
+      version: 8,
+      displayMode: 'bitmap-multicolor',
+      colouring: 'char',
+      charCount: 600,
+    })
+    expect([...doc.map.cells]).toEqual([599, 255, 256])
+    expect(doc.colours.ram[599]).toBe(7)
+    expect(doc.colours.screenHigh[599]).toBe(2)
+    expect(doc.colours.screenLow[599]).toBe(5)
+    expect(doc.materials[599]).toBe(4)
+    expect([...doc.chars.subarray(599 * 8)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 })

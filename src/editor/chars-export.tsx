@@ -13,11 +13,13 @@ import {
   exportMapAttributes,
   exportMapBin,
   exportMapColors,
+  exportMapHigh,
   exportMapKickAss,
   exportMapScreenRam,
   hasAttributes,
   mapBinsImport,
   renderMapImage,
+  wideTiles,
 } from '@/export/chars'
 import { IndexedCanvas } from '@/components/c64/indexed-canvas'
 import { Field } from '@/components/worksheet/field'
@@ -169,15 +171,15 @@ export function CharsetExportPanel({
     )
   }, [format, asmStyle, charset, project, fileName, bitmap])
   const charsBin = exportCharsetBin(charset)
+  const tables = exportCharColors(charset).length
+  const lastTile = tables - 1
   const about: Record<Format, string> = {
     chars: `The charset as the VIC reads it, 8 bytes per char${charset.mode === 'ecm' ? ' (ECM: the 64 shapes)' : ''}. Load it on a $800 boundary.`,
     colours: bitmap
-      ? 'Colour RAM value (the colour of 11) for each tile 0-255: a lookup table for filling $D800.'
+      ? `Colour RAM value (the colour of 11) for each tile 0-${lastTile}: a lookup table for filling $D800.`
       : 'Colour RAM value for each screen code 0-255 (multicolour chars have bit 3 set): a lookup table for filling $D800.',
-    screen:
-      'Screen RAM value for each tile 0-255: the colour of 01 in the high nibble, of 10 in the low one.',
-    attributes:
-      'Attribute (0-15, 0 = none) for each screen code 0-255: a lookup table for game code (solid, ladder, …).',
+    screen: `Screen RAM value for each tile 0-${lastTile}: the colour of 01 in the high nibble, of 10 in the low one.`,
+    attributes: `Attribute (0-15, 0 = none) for each ${bitmap ? 'tile' : 'screen code'} 0-${lastTile}: a lookup table for game code (solid, ladder, …).`,
     asm:
       asmStyle === 'bytes'
         ? `KickAssembler source: register values, the charset and its colours${hasAttributes(charset) ? ', attributes and attribute names' : ''}.`
@@ -193,17 +195,17 @@ export function CharsetExportPanel({
     colours: {
       extension: '-colours.bin',
       data: () => exportCharColors(charset),
-      size: bytes(256),
+      size: bytes(tables),
     },
     screen: {
       extension: '-screen.bin',
       data: () => exportCharScreenColors(charset),
-      size: bytes(256),
+      size: bytes(tables),
     },
     attributes: {
       extension: '-attributes.bin',
       data: () => exportCharAttributes(charset),
-      size: bytes(256),
+      size: bytes(tables),
     },
     asm: {
       extension: '.asm',
@@ -273,6 +275,9 @@ export function CharsetExportPanel({
 type AsmStyle = 'bytes' | 'bins'
 
 const CHARS_EXTENSION = '-chars.bin'
+/** A map's tile numbers when its charset has more than 256 tiles. */
+const MAP_LO = '-map-lo.bin'
+const MAP_HI = '-map-hi.bin'
 
 const charsetFileName = (project: Project, charset: Charset) =>
   `${safeFileName(project.name)}-${safeFileName(charset.name)}`
@@ -325,6 +330,7 @@ export function MapExportPanel({
 }) {
   type Format =
     | 'map'
+    | 'mapHigh'
     | 'colours'
     | 'screen'
     | 'koala'
@@ -335,6 +341,7 @@ export function MapExportPanel({
   const [format, setFormat] = useState<Format>('map')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bytes')
   const bitmap = charset.mode === 'bitmap'
+  const wide = wideTiles(charset)
   const big = map.width > 40 || map.height > 25
   const [withColours, setWithColours] = useState(true)
   const [withCharset, setWithCharset] = useState(true)
@@ -366,7 +373,8 @@ export function MapExportPanel({
       })
     const file = (ext: string) => `${fileName}${ext}`
     const source = mapBinsImport(map, charset, {
-      map: file('-map.bin'),
+      map: file(wide ? MAP_LO : '-map.bin'),
+      mapHigh: wide ? file(MAP_HI) : undefined,
       colours: withColours ? file('-colours.bin') : undefined,
       screen: withColours && bitmap ? file('-screen.bin') : undefined,
       attributes: withAttributes ? file('-attributes.bin') : undefined,
@@ -385,6 +393,7 @@ export function MapExportPanel({
     project,
     fileName,
     bitmap,
+    wide,
     withColours,
     withAttributes,
     withCharset,
@@ -395,9 +404,12 @@ export function MapExportPanel({
   )
   const cells = map.width * map.height
   const about: Record<Format, string> = {
-    map: bitmap
-      ? `Tile (char) numbers, one byte per cell, row by row (${map.width} per row).`
-      : `Screen codes, one byte per cell, row by row (${map.width} per row).`,
+    map: wide
+      ? `The low byte of each cell's tile number, row by row (${map.width} per row). The charset has more than 256 tiles: save Map hi too; tile = lo + hi × 256.`
+      : bitmap
+        ? `Tile (char) numbers, one byte per cell, row by row (${map.width} per row).`
+        : `Screen codes, one byte per cell, row by row (${map.width} per row).`,
+    mapHigh: `The high byte of each cell's tile number (0-3), row by row like Map lo; tile = lo + hi × 256.`,
     colours: bitmap
       ? 'Colour RAM (the colour of 11) for every cell, its own or its tile’s. Copy a screen’s worth to $D800.'
       : 'Colour RAM for every cell, from each char’s colour. Copy a screen’s worth to $D800.',
@@ -410,13 +422,20 @@ export function MapExportPanel({
       asmStyle === 'bytes'
         ? 'KickAssembler source: the map’s size and rows, with its colour RAM, attributes and charset if you like.'
         : 'KickAssembler source that imports the .bin files (save each from its tab, and the charset’s Chars .bin) with their labels and examples.',
-    ctm: 'A CharPad project (.ctm version 7) with the charset, a colour and material (attribute) per char and this map. Opens in CharPad 2.8 and later.',
+    ctm: wide
+      ? 'A CharPad project (.ctm version 8, multicolour bitmap) with every tile, its colours and material (attribute), and this map.'
+      : 'A CharPad project (.ctm version 7) with the charset, a colour and material (attribute) per char and this map. Opens in CharPad 2.8 and later.',
     png: 'An image of the whole map.',
   }
   const outputs: Record<Format, Output | null> = {
     map: {
-      extension: '-map.bin',
+      extension: wide ? MAP_LO : '-map.bin',
       data: () => exportMapBin(map),
+      size: bytes(cells),
+    },
+    mapHigh: {
+      extension: MAP_HI,
+      data: () => exportMapHigh(map),
       size: bytes(cells),
     },
     colours: {
@@ -464,7 +483,11 @@ export function MapExportPanel({
         label="Format"
         value={format}
         options={[
-          { value: 'map', label: bitmap ? 'Map' : 'Map .bin' },
+          {
+            value: 'map',
+            label: wide ? 'Map lo' : bitmap ? 'Map' : 'Map .bin',
+          },
+          ...(wide ? [{ value: 'mapHigh' as const, label: 'Map hi' }] : []),
           { value: 'colours', label: 'Colours' },
           ...(bitmap
             ? [
@@ -515,6 +538,7 @@ export function MapExportPanel({
         </>
       )}
       {(format === 'map' ||
+        format === 'mapHigh' ||
         format === 'colours' ||
         format === 'screen' ||
         format === 'attributes') && (

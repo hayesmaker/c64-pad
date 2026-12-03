@@ -1,6 +1,7 @@
 import { base64ToBytes } from '@/storage/bytes'
 import { exportMapColors, exportMapScreenRam } from '@/export/chars'
 import { bitmapViewerPrg } from './stubs/bitmap-viewer.gen'
+import { CHARSET_SIZE, charsetSize } from '@/c64/charset'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
 import type { C64Color } from '@/c64/palette'
@@ -9,12 +10,15 @@ import type { C64Color } from '@/c64/palette'
 export const BITMAP_VIEWER = {
   LOAD: 0x0801,
   CONFIG: 0x0c00,
+  /** Up to 8 KB of tiles. */
   TILES: 0x4000,
+  /** The map after 256 tiles (2 KB), or after 1024 (8 KB). */
   MAP: 0x4800,
+  BIG_MAP: 0x6000,
   SCREEN: 0x0400,
   BITMAP: 0x2000,
-  /** The map's three arrays may fill $4800-$cfff. */
-  MAP_MAX_BYTES: 0xd000 - 0x4800,
+  /** The map's arrays may fill up to $cfff. */
+  MAP_END: 0xd000,
 } as const
 
 const SCREEN_W = 40
@@ -34,11 +38,13 @@ const OFFSET = {
   colourOffset: 16,
   screenAt: 18,
   bitmapAt: 20,
+  mapAt: 22,
+  highOffset: 24,
 } as const
 
 export interface BitmapView {
   /** Tile (char) per cell, row by row. */
-  cells: Uint8Array
+  cells: Uint16Array
   /** Screen RAM per cell (01 high nibble, 10 low). */
   screen: Uint8Array
   /** Colour RAM per cell (11). */
@@ -65,9 +71,14 @@ export function buildBitmapViewerPrg(
   view: BitmapView,
 ): { prg: Uint8Array; rows: number; firstRow: number } {
   const { width } = view
+  // More than 256 tiles: tile numbers need a high byte, in a fourth array,
+  // and the tiles take up to 8 KB, so the map starts later.
+  const big = charsetSize(cs) > CHARSET_SIZE
+  const mapAt = big ? BITMAP_VIEWER.BIG_MAP : BITMAP_VIEWER.MAP
+  const arrays = big ? 4 : 3
   const rows = Math.min(
     view.height,
-    Math.floor(BITMAP_VIEWER.MAP_MAX_BYTES / (3 * width)),
+    Math.floor((BITMAP_VIEWER.MAP_END - mapAt) / (arrays * width)),
   )
   if (rows < 1) throw new RangeError('The map is too wide for the viewer')
   const startY = clamp(view.start?.y ?? 0, view.height - 1)
@@ -78,7 +89,7 @@ export function buildBitmapViewerPrg(
   const n = width * rows
 
   const stub = base64ToBytes(bitmapViewerPrg)
-  const end = BITMAP_VIEWER.MAP + 3 * n
+  const end = mapAt + arrays * n
   const prg = new Uint8Array(2 + end - BITMAP_VIEWER.LOAD)
   prg.set(stub)
   const at = (address: number) => 2 + address - BITMAP_VIEWER.LOAD
@@ -107,13 +118,24 @@ export function buildBitmapViewerPrg(
   word(OFFSET.colourOffset, 2 * n)
   word(OFFSET.screenAt, BITMAP_VIEWER.SCREEN + offY * SCREEN_W + offX)
   word(OFFSET.bitmapAt, BITMAP_VIEWER.BITMAP + offY * 320 + offX * 8)
+  word(OFFSET.mapAt, mapAt)
+  word(OFFSET.highOffset, big ? 3 * n : 0)
 
-  const window = (a: Uint8Array) =>
+  const window = <T extends Uint8Array | Uint16Array>(a: T) =>
     a.subarray(firstRow * width, (firstRow + rows) * width)
+  const cells = window(view.cells)
   prg.set(cs.data, at(BITMAP_VIEWER.TILES))
-  prg.set(window(view.cells), at(BITMAP_VIEWER.MAP))
-  prg.set(window(view.screen), at(BITMAP_VIEWER.MAP + n))
-  prg.set(window(view.colours), at(BITMAP_VIEWER.MAP + 2 * n))
+  prg.set(
+    cells.map((c) => c & 0xff),
+    at(mapAt),
+  )
+  prg.set(window(view.screen), at(mapAt + n))
+  prg.set(window(view.colours), at(mapAt + 2 * n))
+  if (big)
+    prg.set(
+      cells.map((c) => c >> 8),
+      at(mapAt + 3 * n),
+    )
   return { prg, rows, firstRow }
 }
 
@@ -123,11 +145,8 @@ export function bitmapMapViewerPrg(
   cs: Charset,
   start?: { x: number; y: number },
 ) {
-  if (map.cells.some((c) => c > 255)) {
-    throw new RangeError("Run doesn't show tiles past 255 yet")
-  }
   return buildBitmapViewerPrg(cs, {
-    cells: Uint8Array.from(map.cells),
+    cells: map.cells,
     screen: exportMapScreenRam(map, cs),
     colours: exportMapColors(map, cs),
     width: map.width,
@@ -136,14 +155,27 @@ export function bitmapMapViewerPrg(
   })
 }
 
-/** Run a bitmap charset: all 256 tiles as a 16 × 16 grid in the middle. */
+/**
+ * Run a bitmap charset: its tiles as a grid in the middle, 16 wide for 256
+ * and 32 wide for more (scrolling when it's taller than the screen).
+ */
 export function bitmapCharsetViewerPrg(cs: Charset) {
+  const size = charsetSize(cs)
+  const width = size > CHARSET_SIZE ? 32 : 16
+  const height = Math.ceil(size / width)
+  const cells = Uint16Array.from({ length: width * height }, (_, i) =>
+    Math.min(i, size - 1),
+  )
   return buildBitmapViewerPrg(cs, {
-    cells: Uint8Array.from({ length: 256 }, (_, i) => i),
-    screen: cs.screenColors.slice(),
-    colours: cs.colors.map((c) => c & 15),
-    width: 16,
-    height: 16,
+    cells,
+    screen: Uint8Array.from(cells, (t, i) =>
+      i < size ? cs.screenColors[t] : 0,
+    ),
+    colours: Uint8Array.from(cells, (t, i) =>
+      i < size ? cs.colors[t] & 15 : 0,
+    ),
+    width,
+    height,
     centre: true,
   })
 }

@@ -20,7 +20,7 @@ What you see depends on where you started:
 | From                    | The C64 shows                                                                                                                                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Sprite Worksheet**    | The selected sprite large in the middle (with its overlay, if it has one), and the set's other sprites along the bottom. If an animation is selected, it plays, at its speed and in its play mode. |
-| **Character Worksheet** | All 256 chars (or screen codes in ECM, or tiles in bitmap mode) as a 16 × 16 grid, in the charset's mode and colours.                                                                              |
+| **Character Worksheet** | All 256 chars (or screen codes in ECM, or tiles in bitmap mode) as a 16 × 16 grid, in the charset's mode and colours. A bitmap charset of more than 256 tiles is 32 tiles wide, and scrolls.       |
 | **Screen Worksheet**    | The map on the C64 screen. A bigger map starts on the part you're looking at on the worksheet, and scrolls with the **arrow keys** or the **on-screen joystick** (joystick port 2).                |
 
 In the emulator window:
@@ -70,16 +70,20 @@ left out of the `.spd`, and the dialog tells you what.
 | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Chars .bin** | The charset as the VIC-II reads it, 8 bytes per char (2048 bytes; 512 in ECM). Load it on a $800 boundary.                |
 | **Colours**    | 256 bytes: the colour RAM value for each screen code, a lookup table for filling $D800. Multicolour chars have bit 3 set. |
-| **Screen**     | Bitmap charsets only: 256 bytes of screen RAM per tile (01's colour in the high nibble, 10's in the low).                 |
+| **Screen**     | Bitmap charsets only: a byte of screen RAM per tile (01's colour in the high nibble, 10's in the low).                    |
 | **Attributes** | 256 bytes: each screen code's [attribute](05-characters.md#char-attributes) (0 to 15), for game code.                     |
-| **KickAss**    | KickAssembler source (see below).                                                                                         |
-| **PNG**        | An image of the whole charset, 16 chars per row, at the scale you choose.                                                 |
+
+A bitmap charset of more than 256 tiles gives 8 bytes per tile in
+**Chars .bin**, and a byte per tile in **Colours**, **Screen** and
+**Attributes**.
+| **KickAss** | KickAssembler source (see below). |
+| **PNG** | An image of the whole charset, 16 chars per row, at the scale you choose. |
 
 ### Screen maps
 
 | Format         | What you get                                                                                                                                      |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Map .bin**   | One byte per cell, row by row (width × height bytes).                                                                                             |
+| **Map .bin**   | One byte per cell, row by row (width × height bytes). With more than 256 tiles: **Map lo** and **Map hi** (see below).                            |
 | **Colours**    | Colour RAM for every cell, from each char's colour. Copy a screen's worth to $D800.                                                               |
 | **Screen**     | Bitmap maps only: screen RAM for every cell, including cells with their own colours.                                                              |
 | **Koala**      | Bitmap maps only: a Koala Painter picture (`.kla`, 10003 bytes). On a big map, it's the screen in view.                                           |
@@ -87,6 +91,14 @@ left out of the `.spd`, and the dialog tells you what.
 | **KickAss**    | KickAssembler source with the map's size and rows. Tick to include **Colour RAM per cell**, **Attributes per cell** and the **charset**.          |
 | **CharPad**    | A CharPad project (`.ctm` version 7) with the charset, each char's colour and material (attribute), and this map. Opens in CharPad 2.8 and later. |
 | **PNG**        | An image of the whole map.                                                                                                                        |
+
+A map whose bitmap charset has **more than 256 tiles** needs more than a
+byte per cell, so its tile numbers come as two tables of a byte per cell:
+**Map lo** (`-map-lo.bin`, the low bytes) and **Map hi** (`-map-hi.bin`,
+0 to 3). The tile is `lo + hi × 256`. KickAss source has them as
+`<map>_lo` and `<map>_hi`, and **CharPad** saves a `.ctm` version 8 in
+CharPad's multicolour bitmap mode, keeping every tile and its colours.
+Maps with 256 tiles or fewer stay one byte per cell.
 
 ### KickAssembler code
 

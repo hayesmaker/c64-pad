@@ -60,4 +60,15 @@ test('a bitmap charset grows past 256 tiles, in pages, and maps paint them', asy
   await page.mouse.click(box.x + 4.5 * cw, box.y + 2.5 * ch)
   await page.mouse.move(box.x + 4.5 * cw, box.y + 2.5 * ch)
   await expect(page.getByText(/^\$12C · /)).toBeVisible()
+
+  // The map exports its tile numbers as low and high bytes.
+  await page.getByRole('button', { name: 'Run & export' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Export files' }).click()
+  await dialog.getByRole('button', { name: 'Map lo' }).click()
+  await expect(dialog).toContainText('-map-lo.bin · 1000 bytes')
+  await dialog.getByRole('button', { name: 'Map hi' }).click()
+  await expect(dialog).toContainText('-map-hi.bin · 1000 bytes')
+  await dialog.getByRole('button', { name: 'KickAss' }).click()
+  await expect(dialog).toContainText('_hi:')
 })
