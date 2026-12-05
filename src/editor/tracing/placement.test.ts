@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TRACING,
   clampCrop,
+  followShift,
   placeTracing,
   sizeCheck,
 } from './placement'
@@ -82,5 +83,28 @@ describe('crop and size check', () => {
       wider: 2,
       taller: -220,
     })
+  })
+})
+
+describe('followShift', () => {
+  const image = { width: 100, height: 60 }
+  const from = { width: 320, height: 200 }
+  const to = { width: 640, height: 400 } // a screen added left and above
+  it('keeps the image over the same content, whatever the anchor', () => {
+    for (const anchor of [0, 4, 8]) {
+      const s = { ...DEFAULT_TRACING, anchor, nudge: { x: 3, y: -2 } }
+      const before = placeTracing(image, from, s).target
+      const after = placeTracing(
+        image,
+        to,
+        followShift(s, image, from, to, 320, 200),
+      ).target
+      expect([after.x, after.y]).toEqual([before.x + 320, before.y + 200])
+    }
+  })
+  it('undoes itself', () => {
+    const s = { ...DEFAULT_TRACING, anchor: 5, nudge: { x: 7, y: 1 } }
+    const there = followShift(s, image, from, to, 320, 200)
+    expect(followShift(there, image, to, from, -320, -200)).toEqual(s)
   })
 })

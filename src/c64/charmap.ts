@@ -135,35 +135,42 @@ export function setCell(
   return { ...map, cells }
 }
 
-/** Resize keeping the top-left content; new cells get `fill` (the blank char). */
+/**
+ * Resize with the old content's top-left cell landing at `at` in the new map
+ * (negative cuts columns or rows off the start). New cells get `fill` (the
+ * blank char) and no cell colours. Default: content stays at the top left.
+ */
 export function resizeCharmap(
   map: Charmap,
   width: number,
   height: number,
-  fill = map.blank,
+  {
+    at = { x: 0, y: 0 },
+    fill = map.blank,
+  }: { at?: { x: number; y: number }; fill?: number } = {},
 ): Charmap {
   checkSize(width, height)
   checkCode(fill)
-  const cells = new Uint16Array(width * height).fill(fill)
-  for (let y = 0; y < Math.min(height, map.height); y++) {
-    const row = map.cells.subarray(
-      y * map.width,
-      y * map.width + Math.min(width, map.width),
-    )
-    cells.set(row, y * width)
+  if (!Number.isInteger(at.x) || !Number.isInteger(at.y)) {
+    throw new RangeError(`Offset ${at.x}, ${at.y} is not whole cells`)
   }
-  let cellColors: Uint8Array | null = null
-  if (map.cellColors) {
-    cellColors = new Uint8Array(width * height * 3).fill(CELL_COLOR_NONE)
-    for (let y = 0; y < Math.min(height, map.height); y++) {
-      cellColors.set(
-        map.cellColors.subarray(
-          y * map.width * 3,
-          (y * map.width + Math.min(width, map.width)) * 3,
-        ),
-        y * width * 3,
-      )
-    }
+  // Old columns sx0..sx1-1 land at at.x + sx; the same for rows.
+  const sx0 = Math.max(0, -at.x)
+  const sx1 = Math.min(map.width, width - at.x)
+  const sy0 = Math.max(0, -at.y)
+  const sy1 = Math.min(map.height, height - at.y)
+  const cells = new Uint16Array(width * height).fill(fill)
+  const cellColors = map.cellColors
+    ? new Uint8Array(width * height * 3).fill(CELL_COLOR_NONE)
+    : null
+  for (let sy = sy0; sy < sy1 && sx0 < sx1; sy++) {
+    const from = sy * map.width
+    const to = (sy + at.y) * width + at.x
+    cells.set(map.cells.subarray(from + sx0, from + sx1), to + sx0)
+    cellColors?.set(
+      map.cellColors!.subarray((from + sx0) * 3, (from + sx1) * 3),
+      (to + sx0) * 3,
+    )
   }
   return { ...map, width, height, cells, cellColors }
 }

@@ -106,6 +106,30 @@ export function placeTracing(
   }
 }
 
+/**
+ * Settings that keep the image's top left over the same content after the
+ * target changes size with its content moved by (dx, dy) C64 pixels: adding
+ * cells at the start of a map. Sizes that follow the target still rescale.
+ */
+export function followShift(
+  settings: TracingSettings,
+  image: { width: number; height: number },
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+  dx: number,
+  dy: number,
+): TracingSettings {
+  const before = placeTracing(image, from, settings).target
+  const after = placeTracing(image, to, settings).target
+  return {
+    ...settings,
+    nudge: {
+      x: Math.round(settings.nudge.x + before.x + dx - after.x),
+      y: Math.round(settings.nudge.y + before.y + dy - after.y),
+    },
+  }
+}
+
 /** How the cropped image compares with the target, for the size check. */
 export function sizeCheck(
   image: { width: number; height: number },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Maximize2, MonitorPlay, PanelLeft, Redo2, Undo2 } from 'lucide-react'
-import { copyRegion, fillRect, resizeCharmap, setMapBlank } from '@/c64/charmap'
+import { copyRegion, fillRect, setMapBlank } from '@/c64/charmap'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
 import { Breadcrumbs } from '@/components/worksheet/breadcrumbs'
 import { EdgeTabs } from '@/components/worksheet/edge-tabs'
@@ -26,7 +26,10 @@ import {
   loadCharTracing,
   pinBrush,
   saveCharTracing,
+  shiftMapPins,
 } from '../tracing/char-tracing'
+import { followShift } from '../tracing/placement'
+import { resizeMap, useMapShift } from './map-shift'
 import { hex } from '../hex'
 import { showToast } from '@/components/toast'
 import { RunExportDialog } from '../run-export-dialog'
@@ -152,6 +155,26 @@ export function MapDesigner({
   // Where Run starts: the C64 screen (40 × 25) at the same place in its
   // scroll range as the view is in its own. So the first or last screen
   // when scrolled to an edge, and holding (or held by) what's in view.
+  // Cells added or cut at the start (or that undone): pins, tracing paper
+  // and the view move with the content.
+  useMapShift(map, ({ dx, dy }, from) => {
+    shiftMapPins(map.id, dx, dy, map.width, map.height)
+    const image = trace.tracing
+    if (image) {
+      trace.update((s) =>
+        followShift(
+          s,
+          image,
+          { width: from.width * 8, height: from.height * 8 },
+          { width: map.width * 8, height: map.height * 8 },
+          dx * 8,
+          dy * 8,
+        ),
+      )
+    }
+    setView((v) => ({ ...v, x: v.x - dx * size, y: v.y - dy * size }))
+    edit.setSelection(null)
+  })
   const viewStart = {
     x: runStart(-view.x, bounds.frameW, size, map.width, 40),
     y: runStart(-view.y, bounds.frameH, size, map.height, 25),
@@ -550,8 +573,8 @@ export function MapDesigner({
         <ResizeDialog
           map={map}
           onClose={() => setResizing(false)}
-          onResize={(w, h) => {
-            history.change((m) => resizeCharmap(m, w, h))
+          onResize={(w, h, at) => {
+            history.change((m) => resizeMap(m, w, h, at))
             edit.setSelection(null)
             setView(DEFAULT_VIEW)
           }}

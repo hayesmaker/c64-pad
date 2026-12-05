@@ -83,3 +83,66 @@ export function ScreenPresets({
     </div>
   )
 }
+
+const ANCHORS = [
+  'Top left',
+  'Top',
+  'Top right',
+  'Left',
+  'Centre',
+  'Right',
+  'Bottom left',
+  'Bottom',
+  'Bottom right',
+]
+
+/**
+ * Where the content stays when the map is resized, 0-8 from the top left:
+ * new cells (or cut ones) go on the other sides.
+ */
+export function ContentAnchor({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (anchor: number) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted-foreground">Content stays at</span>
+      <div
+        role="group"
+        aria-label="Content stays at"
+        className="grid w-fit grid-cols-3 gap-1"
+      >
+        {ANCHORS.map((name, i) => {
+          const on = i === value
+          return (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={on}
+              aria-label={name}
+              title={name}
+              onClick={() => onChange(i)}
+              className={cn(
+                'flex size-9 items-center justify-center rounded-md border',
+                on
+                  ? 'border-primary bg-accent ring-1 ring-primary ring-inset'
+                  : 'border-rule-soft hover:bg-muted',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'rounded-sm',
+                  on ? 'size-4 bg-primary' : 'size-1.5 bg-muted-foreground',
+                )}
+              />
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

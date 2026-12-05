@@ -170,6 +170,64 @@ export function saveCharTracing(charsetId: string, prefs: CharTracingPrefs) {
 }
 
 /**
+ * Pins on map `mapId` moved by (dx, dy) cells, as the map's content was:
+ * pins that land off the map (width × height) are dropped. The same prefs
+ * when none move.
+ */
+export function shiftPins(
+  prefs: CharTracingPrefs,
+  mapId: string,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+): CharTracingPrefs {
+  let moved = false
+  const pins: Record<number, CharTraceSpot> = {}
+  for (const [char, spot] of Object.entries(prefs.pins)) {
+    if (spot.mapId !== mapId) {
+      pins[Number(char)] = spot
+      continue
+    }
+    moved = true
+    const x = spot.x + dx
+    const y = spot.y + dy
+    if (x >= 0 && y >= 0 && x < width && y < height) {
+      pins[Number(char)] = { mapId, x, y }
+    }
+  }
+  return moved ? { ...prefs, pins } : prefs
+}
+
+/**
+ * Move a map's pins in every charset's prefs on this device (a map keeps
+ * its pins from charsets it used before).
+ */
+export function shiftMapPins(
+  mapId: string,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+) {
+  try {
+    const prefix = key('')
+    const ids: Array<string> = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(prefix)) ids.push(k.slice(prefix.length))
+    }
+    for (const id of ids) {
+      const prefs = loadCharTracing(id)
+      const next = shiftPins(prefs, mapId, dx, dy, width, height)
+      if (next !== prefs) saveCharTracing(id, next)
+    }
+  } catch {
+    // Blocked storage: no pins to move.
+  }
+}
+
+/**
  * Pin the chars of a brush (one char or a block) to the map cells it
  * covers when stamped at (x, y). Blank Char cells and cells off the map are
  * left out. Returns the new prefs and how many chars were pinned.

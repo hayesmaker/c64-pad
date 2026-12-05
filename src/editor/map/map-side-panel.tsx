@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Expand, Plus, X } from 'lucide-react'
-import { MAX_MAP_SIZE, resizeCharmap } from '@/c64/charmap'
+import { MAX_MAP_SIZE } from '@/c64/charmap'
 import { switchMapCharset } from '@/c64/charset-match'
 import { Note } from '@/components/report'
 import { Field } from '@/components/worksheet/field'
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select'
 import { hex } from '../hex'
 import { describeScreens } from './map-size'
+import { resizeMap } from './map-shift'
 import type { CharsetSwitch } from '@/c64/charset-match'
 import type { Charmap } from '@/c64/charmap'
 import type { Project } from '@/c64/project'
@@ -90,31 +91,66 @@ export function MapSettings({
           {describeScreens(map.width, map.height)} · add a screen
         </span>
         <div className="grid grid-cols-2 gap-1.5">
-          <Button
-            variant="outline"
-            disabled={map.width + 40 > MAX_MAP_SIZE}
-            onClick={() =>
-              onChange((m) => resizeCharmap(m, m.width + 40, m.height))
-            }
-            title="Add a screen to the right (+40 columns)"
-          >
-            <Plus aria-hidden="true" /> Right →
-          </Button>
-          <Button
-            variant="outline"
-            disabled={map.height + 25 > MAX_MAP_SIZE}
-            onClick={() =>
-              onChange((m) => resizeCharmap(m, m.width, m.height + 25))
-            }
-            title="Add a screen below (+25 rows)"
-          >
-            <Plus aria-hidden="true" /> Below ↓
-          </Button>
+          {ADD_SCREEN.map(({ label, title, cols, rows, start }) => (
+            <Button
+              key={label}
+              variant="outline"
+              disabled={
+                map.width + cols > MAX_MAP_SIZE ||
+                map.height + rows > MAX_MAP_SIZE
+              }
+              onClick={() =>
+                onChange((m) =>
+                  resizeMap(
+                    m,
+                    m.width + cols,
+                    m.height + rows,
+                    start ? { x: cols, y: rows } : undefined,
+                  ),
+                )
+              }
+              title={title}
+            >
+              <Plus aria-hidden="true" /> {label}
+            </Button>
+          ))}
         </div>
       </div>
     </>
   )
 }
+
+/** "Add a screen" buttons; at the start, the content moves along. */
+const ADD_SCREEN = [
+  {
+    label: '← Left',
+    title: 'Add a screen to the left (+40 columns, content moves right)',
+    cols: 40,
+    rows: 0,
+    start: true,
+  },
+  {
+    label: 'Right →',
+    title: 'Add a screen to the right (+40 columns)',
+    cols: 40,
+    rows: 0,
+    start: false,
+  },
+  {
+    label: '↑ Above',
+    title: 'Add a screen above (+25 rows, content moves down)',
+    cols: 0,
+    rows: 25,
+    start: true,
+  },
+  {
+    label: 'Below ↓',
+    title: 'Add a screen below (+25 rows)',
+    cols: 0,
+    rows: 25,
+    start: false,
+  },
+]
 
 /**
  * What to do with a finished selection: a bar floating over the map's

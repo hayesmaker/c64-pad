@@ -88,6 +88,9 @@ describe('cell colours', () => {
     expect(big.cellColors?.[(4 * 6 + 5) * 3]).toBe(CELL_COLOR_NONE)
     const small = resizeCharmap(map, 2, 2)
     expect(small.cellColors).toHaveLength(2 * 2 * 3)
+    const shifted = resizeCharmap(map, 5, 3, { at: { x: 1, y: -1 } })
+    expect(getCellColor(shifted, 3, 0, 1)).toBe(9)
+    expect(getCellColor(shifted, 0, 0, 1)).toBeNull()
   })
 
   it('draws, exports and makes a Koala picture with them', () => {
