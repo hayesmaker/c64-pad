@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createCharmap } from '@/c64/charmap'
-import { anchorOffset, resizeMap, shiftBetween } from './map-shift'
+import {
+  anchorOffset,
+  dropMapRows,
+  resizeMap,
+  rowDropBetween,
+  shiftBetween,
+} from './map-shift'
 
 describe('anchorOffset', () => {
   const from = { width: 40, height: 25 }
@@ -26,5 +32,23 @@ describe('shiftBetween', () => {
     const right = resizeMap(map, 80, 25)
     expect(shiftBetween(map, right)).toBeNull()
     expect(shiftBetween(left, right)).toBeNull()
+  })
+})
+
+describe('rowDropBetween', () => {
+  it('knows rows were dropped, and undone', () => {
+    const map = createCharmap({ charsetId: 'cs', width: 40, height: 25 })
+    const dropped = dropMapRows(map, 10, 2)
+    expect(rowDropBetween(map, dropped)).toEqual({
+      y: 10,
+      count: 2,
+      undo: false,
+    })
+    expect(rowDropBetween(dropped, map)).toEqual({
+      y: 10,
+      count: 2,
+      undo: true,
+    })
+    expect(rowDropBetween(map, resizeMap(map, 40, 50))).toBeNull()
   })
 })

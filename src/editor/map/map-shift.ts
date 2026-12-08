@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { resizeCharmap } from '@/c64/charmap'
+import { dropRows, resizeCharmap } from '@/c64/charmap'
 import type { Charmap } from '@/c64/charmap'
 
 /**
@@ -36,20 +36,57 @@ export function shiftBetween(
   return null
 }
 
-/** Calls `onShift` when the shown map's content moves (resize, undo, redo). */
+/** Row drops, kept like `shifts` so pins can follow through undo and redo. */
+const drops = new WeakMap<
+  Charmap,
+  { from: Charmap; y: number; count: number }
+>()
+
+export interface RowDrop {
+  y: number
+  count: number
+  /** Going back: the dropped rows' places are made again (undo). */
+  undo: boolean
+}
+
+/** Drop rows y..y + count - 1; the rows above move down (see dropRows). */
+export function dropMapRows(map: Charmap, y: number, count: number): Charmap {
+  const next = dropRows(map, y, count)
+  drops.set(next, { from: map, y, count })
+  return next
+}
+
+/** The row drop going from `prev` to `next`, either way. */
+export function rowDropBetween(prev: Charmap, next: Charmap): RowDrop | null {
+  const forward = drops.get(next)
+  if (forward?.from === prev) return { ...pick(forward), undo: false }
+  const back = drops.get(prev)
+  if (back?.from === next) return { ...pick(back), undo: true }
+  return null
+}
+
+const pick = ({ y, count }: { y: number; count: number }) => ({ y, count })
+
+/**
+ * Calls `onShift` when the shown map's content moves (resize, undo, redo),
+ * and `onDrop` when rows are dropped (or that undone or redone).
+ */
 export function useMapShift(
   map: Charmap,
   onShift: (shift: { dx: number; dy: number }, from: Charmap) => void,
+  onDrop?: (drop: RowDrop) => void,
 ) {
   const last = useRef(map)
-  const handler = useRef(onShift)
-  handler.current = onShift
+  const handlers = useRef({ onShift, onDrop })
+  handlers.current = { onShift, onDrop }
   useEffect(() => {
     const prev = last.current
     last.current = map
     if (prev === map) return
     const shift = shiftBetween(prev, map)
-    if (shift) handler.current(shift, prev)
+    if (shift) handlers.current.onShift(shift, prev)
+    const drop = rowDropBetween(prev, map)
+    if (drop) handlers.current.onDrop?.(drop)
   }, [map])
 }
 

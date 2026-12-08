@@ -3,6 +3,7 @@ import {
   copyRegion,
   createCharmap,
   decodeEcm,
+  dropRows,
   encodeEcm,
   fillRect,
   floodFillMap,
@@ -107,5 +108,42 @@ describe('blank char and flood fill', () => {
     expect(getCell(filled, 3, 0)).toBe(0)
     expect(getCell(filled, 2, 1)).toBe(9)
     expect(floodFillMap(filled, 0, 0, 1)).toBe(filled)
+  })
+})
+
+describe('dropRows', () => {
+  const rows = (blank = 0) =>
+    createCharmap({
+      charsetId: 'cs',
+      width: 2,
+      height: 4,
+      blank,
+      cells: [1, 1, 2, 2, 3, 3, 4, 4],
+    })
+
+  it('moves the rows above down and blanks the top', () => {
+    expect([...dropRows(rows(), 2).cells]).toEqual([0, 0, 1, 1, 2, 2, 4, 4])
+    expect([...dropRows(rows(9), 0).cells]).toEqual([9, 9, 2, 2, 3, 3, 4, 4])
+    expect([...dropRows(rows(), 3).cells]).toEqual([0, 0, 1, 1, 2, 2, 3, 3])
+    expect([...dropRows(rows(), 1, 2).cells]).toEqual([0, 0, 0, 0, 1, 1, 4, 4])
+  })
+
+  it('moves cell colours along', () => {
+    const m = {
+      ...rows(),
+      cellColors: Uint8Array.from({ length: 24 }, (_, i) => i % 16),
+    }
+    const next = dropRows(m, 1)
+    expect([...next.cellColors!.subarray(0, 6)]).toEqual(Array(6).fill(0xff))
+    expect([...next.cellColors!.subarray(6, 12)]).toEqual([0, 1, 2, 3, 4, 5])
+    expect([...next.cellColors!.subarray(12)]).toEqual([
+      ...m.cellColors.subarray(12),
+    ])
+  })
+
+  it('refuses rows off the map', () => {
+    expect(() => dropRows(rows(), 4)).toThrow(RangeError)
+    expect(() => dropRows(rows(), 3, 2)).toThrow(RangeError)
+    expect(() => dropRows(rows(), 0, 0)).toThrow(RangeError)
   })
 })

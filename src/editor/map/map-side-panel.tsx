@@ -160,13 +160,17 @@ export function SelectionActions({
   selection,
   onUseAsBrush,
   onClear,
+  onDropRows,
   onDeselect,
 }: {
   selection: CellRect
   onUseAsBrush: () => void
   onClear: () => void
+  /** Take out the selection's rows; the rows above move down. */
+  onDropRows: () => void
   onDeselect: () => void
 }) {
+  const rows = selection.height
   return (
     <div
       role="toolbar"
@@ -186,6 +190,15 @@ export function SelectionActions({
         onClick={onClear}
       >
         Clear area
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="whitespace-nowrap"
+        onClick={onDropRows}
+        title={`Take out ${rows === 1 ? `row ${selection.y}` : `rows ${selection.y}-${selection.y + rows - 1}`}, whole width: the rows above move down and blank rows fill the top`}
+      >
+        {rows === 1 ? 'Drop row' : `Drop ${rows} rows`}
       </Button>
       <Button
         size="icon"

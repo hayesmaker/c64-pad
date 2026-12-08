@@ -24,12 +24,13 @@ import { setSelectedChar } from '../charset/selected-char'
 import {
   charOfCode,
   loadCharTracing,
+  dropMapPinRows,
   pinBrush,
   saveCharTracing,
   shiftMapPins,
 } from '../tracing/char-tracing'
 import { followShift } from '../tracing/placement'
-import { resizeMap, useMapShift } from './map-shift'
+import { dropMapRows, resizeMap, useMapShift } from './map-shift'
 import { hex } from '../hex'
 import { showToast } from '@/components/toast'
 import { RunExportDialog } from '../run-export-dialog'
@@ -157,24 +158,31 @@ export function MapDesigner({
   // when scrolled to an edge, and holding (or held by) what's in view.
   // Cells added or cut at the start (or that undone): pins, tracing paper
   // and the view move with the content.
-  useMapShift(map, ({ dx, dy }, from) => {
-    shiftMapPins(map.id, dx, dy, map.width, map.height)
-    const image = trace.tracing
-    if (image) {
-      trace.update((s) =>
-        followShift(
-          s,
-          image,
-          { width: from.width * 8, height: from.height * 8 },
-          { width: map.width * 8, height: map.height * 8 },
-          dx * 8,
-          dy * 8,
-        ),
-      )
-    }
-    setView((v) => ({ ...v, x: v.x - dx * size, y: v.y - dy * size }))
-    edit.setSelection(null)
-  })
+  useMapShift(
+    map,
+    ({ dx, dy }, from) => {
+      shiftMapPins(map.id, dx, dy, map.width, map.height)
+      const image = trace.tracing
+      if (image) {
+        trace.update((s) =>
+          followShift(
+            s,
+            image,
+            { width: from.width * 8, height: from.height * 8 },
+            { width: map.width * 8, height: map.height * 8 },
+            dx * 8,
+            dy * 8,
+          ),
+        )
+      }
+      setView((v) => ({ ...v, x: v.x - dx * size, y: v.y - dy * size }))
+      edit.setSelection(null)
+    },
+    ({ y, count, undo }) => {
+      dropMapPinRows(map.id, y, count, undo)
+      edit.setSelection(null)
+    },
+  )
   const viewStart = {
     x: runStart(-view.x, bounds.frameW, size, map.width, 40),
     y: runStart(-view.y, bounds.frameH, size, map.height, 25),
@@ -227,6 +235,10 @@ export function MapDesigner({
               m.blank,
             ),
           )
+          edit.setSelection(null)
+        }}
+        onDropRows={() => {
+          history.change((m) => dropMapRows(m, selection.y, selection.height))
           edit.setSelection(null)
         }}
         onDeselect={() => edit.setSelection(null)}

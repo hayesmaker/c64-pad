@@ -4,6 +4,7 @@ import {
   DEFAULT_CHAR_TRACING,
   charSpots,
   clearBackground,
+  dropPinRows,
   loadCharTracing,
   pinBrush,
   saveCharTracing,
@@ -181,5 +182,31 @@ describe('stored prefs', () => {
     expect(loadCharTracing('cs').pins).toEqual({
       2: { mapId: 'm', x: 0, y: 0 },
     })
+  })
+})
+
+describe('dropPinRows', () => {
+  const prefs = {
+    ...DEFAULT_CHAR_TRACING,
+    pins: {
+      1: { mapId: 'm', x: 0, y: 2 },
+      2: { mapId: 'm', x: 0, y: 5 },
+      3: { mapId: 'm', x: 0, y: 9 },
+      4: { mapId: 'o', x: 0, y: 2 },
+    },
+  }
+  it('moves pins above down, drops those on the rows, and undoes', () => {
+    const dropped = dropPinRows(prefs, 'm', 5, 2)
+    expect(dropped.pins).toEqual({
+      1: { mapId: 'm', x: 0, y: 4 },
+      3: { mapId: 'm', x: 0, y: 9 },
+      4: { mapId: 'o', x: 0, y: 2 },
+    })
+    expect(dropPinRows(dropped, 'm', 5, 2, true).pins).toEqual({
+      1: { mapId: 'm', x: 0, y: 2 },
+      3: { mapId: 'm', x: 0, y: 9 },
+      4: { mapId: 'o', x: 0, y: 2 },
+    })
+    expect(dropPinRows(prefs, 'x', 5, 2)).toBe(prefs)
   })
 })

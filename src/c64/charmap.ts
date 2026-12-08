@@ -136,6 +136,39 @@ export function setCell(
 }
 
 /**
+ * Rows y..y + count - 1 taken out: the rows above move down to fill the gap
+ * and `count` new rows at the top get the blank char and no cell colours.
+ * The map keeps its size.
+ */
+export function dropRows(map: Charmap, y: number, count = 1): Charmap {
+  if (
+    !Number.isInteger(y) ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    y < 0 ||
+    y + count > map.height
+  ) {
+    throw new RangeError(
+      `Rows ${y}-${y + count - 1} outside 0-${map.height - 1}`,
+    )
+  }
+  const w = map.width
+  const cells = new Uint16Array(map.cells.length).fill(map.blank)
+  cells.set(map.cells.subarray(0, y * w), count * w)
+  cells.set(map.cells.subarray((y + count) * w), (y + count) * w)
+  let cellColors: Uint8Array | null = null
+  if (map.cellColors) {
+    cellColors = new Uint8Array(map.cellColors.length).fill(CELL_COLOR_NONE)
+    cellColors.set(map.cellColors.subarray(0, y * w * 3), count * w * 3)
+    cellColors.set(
+      map.cellColors.subarray((y + count) * w * 3),
+      (y + count) * w * 3,
+    )
+  }
+  return { ...map, cells, cellColors }
+}
+
+/**
  * Resize with the old content's top-left cell landing at `at` in the new map
  * (negative cuts columns or rows off the start). New cells get `fill` (the
  * blank char) and no cell colours. Default: content stays at the top left.

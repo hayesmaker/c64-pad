@@ -200,6 +200,66 @@ export function shiftPins(
 }
 
 /**
+ * Pins on map `mapId` after rows y..y + count - 1 were dropped (the rows
+ * above moved down by `count`): pins on dropped rows go. With `undo`, the
+ * other way: rows count..y + count - 1 move back up. The same prefs when
+ * none change.
+ */
+export function dropPinRows(
+  prefs: CharTracingPrefs,
+  mapId: string,
+  y: number,
+  count: number,
+  undo = false,
+): CharTracingPrefs {
+  let changed = false
+  const pins: Record<number, CharTraceSpot> = {}
+  for (const [char, spot] of Object.entries(prefs.pins)) {
+    let sy: number | null = spot.y
+    if (spot.mapId === mapId) {
+      if (!undo)
+        sy = spot.y < y ? spot.y + count : spot.y < y + count ? null : spot.y
+      else
+        sy =
+          spot.y < count ? null : spot.y < y + count ? spot.y - count : spot.y
+    }
+    if (sy !== spot.y) changed = true
+    if (sy !== null)
+      pins[Number(char)] = sy === spot.y ? spot : { ...spot, y: sy }
+  }
+  return changed ? { ...prefs, pins } : prefs
+}
+
+/** Every charset's prefs on this device, changed by `change` and saved. */
+function updateAllPrefs(change: (prefs: CharTracingPrefs) => CharTracingPrefs) {
+  try {
+    const prefix = key('')
+    const ids: Array<string> = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(prefix)) ids.push(k.slice(prefix.length))
+    }
+    for (const id of ids) {
+      const prefs = loadCharTracing(id)
+      const next = change(prefs)
+      if (next !== prefs) saveCharTracing(id, next)
+    }
+  } catch {
+    // Blocked storage: no pins to move.
+  }
+}
+
+/** dropPinRows for a map in every charset's prefs on this device. */
+export function dropMapPinRows(
+  mapId: string,
+  y: number,
+  count: number,
+  undo = false,
+) {
+  updateAllPrefs((prefs) => dropPinRows(prefs, mapId, y, count, undo))
+}
+
+/**
  * Move a map's pins in every charset's prefs on this device (a map keeps
  * its pins from charsets it used before).
  */
@@ -210,21 +270,7 @@ export function shiftMapPins(
   width: number,
   height: number,
 ) {
-  try {
-    const prefix = key('')
-    const ids: Array<string> = []
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)
-      if (k?.startsWith(prefix)) ids.push(k.slice(prefix.length))
-    }
-    for (const id of ids) {
-      const prefs = loadCharTracing(id)
-      const next = shiftPins(prefs, mapId, dx, dy, width, height)
-      if (next !== prefs) saveCharTracing(id, next)
-    }
-  } catch {
-    // Blocked storage: no pins to move.
-  }
+  updateAllPrefs((prefs) => shiftPins(prefs, mapId, dx, dy, width, height))
 }
 
 /**
