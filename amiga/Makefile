@@ -62,7 +62,7 @@ gen:
 	node tools/gen-palette.mjs
 	node tools/gen-chargen.mjs
 
-FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts*)
+FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts* ../src/editor/map/map-shift.ts)
 
 fixtures: tests/fixtures/index.txt
 

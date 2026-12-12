@@ -64,6 +64,7 @@ JNode *c64_project_new(const char *name, const char *iso_now);
 JNode *c64_sprite_create(JNode *init);
 JNode *c64_sprite_set_create(JNode *init);
 JNode *c64_charset_create(JNode *init);
+JNode *c64_charmap_create(JNode *init);
 
 /* String(v).trim().slice(0, max_units) (UTF-16 units), as a new node. */
 JNode *c64_trim_slice(const JNode *v, size_t max_units);

@@ -160,6 +160,20 @@ my open source web based emulator: "c64-ready".
    - Decided in 3b: the sheet runs along the bottom at full width, 32 chars a row (16 if that doesn't fit), with room for 256 entries. Bitmap tiles past 256 page with < and >. In ECM it shows all 256 screen codes (the 64 chars on each background), where the app shows only the 64 chars. No see-through stipple: chars always have a real background colour. Exports/imports stay in phase 5; chars-with-maps checks wait for phase 4.
    - 3b also brought: a Chars menu (Swap with..., Load PETSCII, Clear all), plus Edit > Copy/Paste for a char's pixels, colour and attribute.
 4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.
+   - 4a. Map core, tested against the app (no screen work): `core/charmap.c` from `c64/charmap.ts` (cells, fill rectangle, flood fill, copy/paste regions, drop rows, resize with the 9 anchors, blank char, bitmap cell colours, ECM codes), new/duplicate/rename/delete maps. A map edit script run by the app and the C code, compared byte for byte. Undo keeps only the changed run of a map's cells, as it does for a charset's bytes.
+     - Done (2026-12-12). Not copied from the app: a cell colour slot outside 1-3 is refused (the app writes it into the next cell).
+   - 4b. The worksheet screen:
+     - Map view with zoom and scrolling (scroll bars, cursor keys, Hand tool).
+     - The char sheet along the bottom (shared with the char page) picks the brush; ECM background row.
+     - Tools: paint, erase, fill, pick, select. Grid on/off. Blank char.
+     - Map menu: new (name, size, charset), duplicate, rename, delete, switch charset (matching chars), next/previous map.
+     - One undo step per stroke: begin on mouse down, commit on mouse up, so a big map isn't copied for every cell.
+   - 4c. Selection and brushes:
+     - Selection readout (size and position). Use as brush, clear area, drop rows.
+     - Edit > Copy/Paste of a region. Brushes tile on a grid from where the stroke started (as the app).
+     - Resize with an anchor (add and drop rows and columns). Navigator (a small whole-map view to move around).
+     - Bitmap cell colours (the Colour tool). Rulers.
+     - Speed check on the A1200: a big map (1024 wide) scrolls and paints.
 5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._

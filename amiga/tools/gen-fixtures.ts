@@ -1152,3 +1152,248 @@ names
   out.push(numberIds(exportProjectFile(p)))
   writeFileSync(join(outDir, 'charset-script.out'), out.join('\n') + '\n')
 }
+
+// ---- map editing (src/c64/charmap.ts, project.ts, editor/map/map-shift.ts)
+// map-script.txt / .out: as charset-script, with map commands.
+{
+  const cm = await import('@/c64/charmap')
+  const pr = await import('@/c64/project')
+  const { anchorOffset } = await import('@/editor/map/map-shift')
+  const { nextName } = await import('@/editor/project/asset-dialogs')
+  type Charmap = ReturnType<typeof cm.createCharmap>
+
+  const numberIds = (text: string) => {
+    const seen = new Map<string, number>()
+    return text.replace(
+      /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/g,
+      (_m, id: string) => {
+        if (!seen.has(id)) seen.set(id, seen.size + 1)
+        return `"${('#' + seen.get(id)).padEnd(36)}"`
+      },
+    )
+  }
+  const fnv = (text: string) => {
+    let h = 0x811c9dc5
+    for (const b of Buffer.from(text, 'utf8')) {
+      h = Math.imul(h ^ b, 0x01000193) >>> 0
+    }
+    return h.toString(16).padStart(8, '0')
+  }
+
+  const script = `
+names
+size 0
+highest 0
+fits 0
+cell 0 0 0 5
+cell 0 47 29 1023
+cell 0 48 0 1
+cell 0 0 30 1
+cell 0 -1 0 1
+cell 0 1 1 1024
+get 0 47 29
+get 0 48 0
+highest 0
+fits 0
+cell 0 47 29 7
+rect 0 2 3 5 4 9
+rect 0 40 25 20 20 11
+rect 0 -5 -5 7 7 12
+rect 0 60 60 2 2 13
+rect 0 0 0 2 2 1024
+flood 0 3 4 200
+flood 0 3 4 200
+flood 0 0 0 0
+flood 0 100 0 1
+flood 3 500 1 77
+flood 3 0 0 0
+paste 0 0 0 6 6 30 20
+paste 0 40 25 20 20 -3 -3
+paste 0 50 50 4 4 0 0
+paste 1 5 5 3 3 38 23
+drop 0 10 3
+drop 0 0 1
+drop 0 29 1
+drop 0 28 3
+drop 0 5 0
+drop 2 4 2
+drop 2 19 1
+resize 0 60 40 0
+resize 0 60 40 8
+resize 0 20 10 4
+resize 0 20 10 8
+resize 0 1 1 0
+resize 0 0 5 0
+resize 0 1025 5 0
+resize 2 80 30 4
+resize 2 50 10 2
+resize 2 64 20 6
+resize 3 1024 1024 0
+resize 3 1024 3 5
+blank 0 7
+blank 0 1024
+blank 0 7
+resize 0 5 5 0
+ccolor 0 1 1 3 5 2 2
+ccolor 0 1 1 1 -1 1 1
+get-cc 0 1 1 3
+get-cc 0 1 1 1
+ccolor 1 0 0 1 -1 40 25
+ccolor 2 3 3 1 6 4 4
+ccolor 2 3 3 2 -1 1 1
+ccolor 2 62 18 3 16 1 1
+ccolor 2 70 70 1 1 1 1
+get-cc 2 3 3 1
+get-cc 2 3 3 2
+get-cc 2 0 0 1
+get-cc 2 63 19 3
+map-add Level 2|40 25 0
+map-add -|10 10 3
+map-add -|1 1 2
+map-add  spaced  |5 5 1
+map-add   |5 5 1
+map-add -|1025 5 1
+map-add -|0 5 1
+map-add -|5 5 9
+names
+map-name 4 Renamed
+map-dup 2
+map-dup 7
+names
+map-remove 5
+map-remove 0
+map-remove 20
+names
+fits 1
+cell 1 0 0 300
+fits 1
+cell 1 0 0 0
+`
+    .trim()
+    .split('\n')
+  writeFileSync(join(outDir, 'map-script.txt'), script.join('\n') + '\n')
+
+  idCounter = 3000
+  let p = importProjectFile(fileText(fullText))
+  const out: Array<string> = []
+  for (const line of script) {
+    const [cmd, ...a] = line.split(' ')
+    const n = a.map(Number)
+    const m = () => {
+      const map = p.maps[n[0]]
+      if (!map) throw new RangeError('no map')
+      return map
+    }
+    const on = (f: (x: Charmap) => Charmap) =>
+      (p = pr.updateAsset(p, 'maps', m().id, f))
+    let result: string | null = null
+    try {
+      switch (cmd) {
+        case 'names':
+          result = p.maps.map((x) => x.name).join('|')
+          break
+        case 'size':
+          result = `${m().width} ${m().height}`
+          break
+        case 'highest':
+          result = String(pr.highestCode(m()))
+          break
+        case 'fits': {
+          const map = m()
+          const cs = p.charsets.find((c) => c.id === map.charsetId)!
+          result = pr.mapFitsCharset(map, cs) ? '1' : '0'
+          break
+        }
+        case 'get':
+          result = String(cm.getCell(m(), n[1], n[2]))
+          break
+        case 'cell':
+          on((x) => cm.setCell(x, n[1], n[2], n[3]))
+          break
+        case 'rect':
+          on((x) => cm.fillRect(x, n[1], n[2], n[3], n[4], n[5]))
+          break
+        case 'flood':
+          on((x) => cm.floodFillMap(x, n[1], n[2], n[3]))
+          break
+        case 'paste':
+          on((x) =>
+            cm.pasteRegion(
+              x,
+              cm.copyRegion(x, n[1], n[2], n[3], n[4]),
+              n[5],
+              n[6],
+            ),
+          )
+          break
+        case 'drop':
+          on((x) => cm.dropRows(x, n[1], n[2]))
+          break
+        case 'resize':
+          on((x) =>
+            cm.resizeCharmap(x, n[1], n[2], {
+              at: anchorOffset(n[3], x, { width: n[1], height: n[2] }),
+            }),
+          )
+          break
+        case 'blank':
+          on((x) => cm.setMapBlank(x, n[1]))
+          break
+        case 'ccolor':
+          on((x) =>
+            cm.setCellColor(
+              x,
+              n[1],
+              n[2],
+              n[3] as never,
+              n[4] < 0 ? null : n[4],
+              n[5],
+              n[6],
+            ),
+          )
+          break
+        case 'get-cc': {
+          const c = cm.getCellColor(m(), n[1], n[2], n[3] as never)
+          result = c === null ? '-1' : String(c)
+          break
+        }
+        case 'map-add': {
+          // map-add <name or ->|<width> <height> <charset index>
+          const rest = line.slice('map-add '.length)
+          const bar = rest.lastIndexOf('|')
+          const raw = rest.slice(0, bar)
+          const [w, h, c] = rest.slice(bar + 1).split(' ').map(Number)
+          const name = raw === '-' ? nextName('Map', p.maps) : raw.trim()
+          if (!name) throw new ModelError('no name')
+          const cs = p.charsets[c]
+          if (!cs) throw new RangeError('no charset')
+          p = pr.addAsset(
+            p,
+            'maps',
+            cm.createCharmap({ name, width: w, height: h, charsetId: cs.id }),
+          )
+          break
+        }
+        case 'map-name':
+          p = pr.renameAsset(p, 'maps', m().id, a.slice(1).join(' '))
+          break
+        case 'map-dup':
+          p = pr.duplicateAsset(p, 'maps', m().id)
+          break
+        case 'map-remove':
+          p = pr.removeMap(p, m().id)
+          break
+        default:
+          throw new Error(`unknown command ${cmd}`)
+      }
+    } catch (e) {
+      if (!(e instanceof ModelError || e instanceof RangeError)) throw e
+      result = 'error'
+    }
+    out.push(`=== ${line}`)
+    out.push(result ?? `file ${fnv(numberIds(exportProjectFile(p)))}`)
+  }
+  out.push('=== final')
+  out.push(numberIds(exportProjectFile(p)))
+  writeFileSync(join(outDir, 'map-script.out'), out.join('\n') + '\n')
+}

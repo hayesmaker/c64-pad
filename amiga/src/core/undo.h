@@ -6,8 +6,8 @@
  * A step holds copies of the part of the project that changed, before and
  * after: one sprite for a pen stroke, the whole asset for anything that
  * changes its structure. A whole-asset step keeps only the asset's fields
- * that changed, and of a byte table (a charset's pixels, colours) only the
- * changed run of bytes, so a pen stroke in an 8 KB charset costs a few
+ * that changed, and of a byte or word table (a charset's pixels, a map's
+ * cells) only the changed run, so a pen stroke in an 8 KB charset costs a few
  * bytes. Steps are found again by id, so they survive other edits around
  * them. Steps recorded with the same group while that group is
  * open replace the newest step's "after" instead of adding a step, so a whole

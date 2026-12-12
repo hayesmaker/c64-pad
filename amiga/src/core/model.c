@@ -638,6 +638,11 @@ bad:
   return NULL;
 }
 
+JNode *c64_charmap_create(JNode *init) {
+  Ctx c = {NULL, 0, MODEL_OK};
+  return create_charmap(&c, init);
+}
+
 static JNode *load_charmap(Ctx *c, JNode *raw) {
   if (!raw || raw->type != J_OBJECT) {
     j_free(raw);

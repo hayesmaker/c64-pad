@@ -9,6 +9,7 @@ void test_model(void);
 void test_text(void);
 void test_sprites(void);
 void test_charsets(void);
+void test_maps(void);
 
 int main(void) {
   test_palette();
@@ -17,6 +18,7 @@ int main(void) {
   test_text();
   test_sprites();
   test_charsets();
+  test_maps();
   if (test_failures) {
     fprintf(stderr, "%d of %d checks failed\n", test_failures, test_checks);
     return 1;

@@ -75,9 +75,17 @@ static int same_shape(const JNode *a, const JNode *b) {
   return 1;
 }
 
-static JNode *byte_run(const JNode *v, size_t off, size_t n) {
-  JNode *b = j_bytes(n);
-  if (b && n) memcpy(b->u.bytes.p, v->u.bytes.p + off, n);
+/* Byte and word tables: a step keeps only their changed run. */
+static int is_table(const JNode *v) { return v->type == J_BYTES || v->type == J_WORDS; }
+static size_t table_len(const JNode *v) { return v->type == J_BYTES ? v->u.bytes.n : v->u.words.n; }
+static size_t elem_size(const JNode *v) { return v->type == J_BYTES ? 1 : sizeof(uint16_t); }
+static unsigned char *table_data(const JNode *v) {
+  return v->type == J_BYTES ? v->u.bytes.p : (unsigned char *)v->u.words.p;
+}
+
+static JNode *table_run(const JNode *v, size_t off, size_t n) {
+  JNode *b = v->type == J_BYTES ? j_bytes(n) : j_words(n);
+  if (b && n) memcpy(table_data(b), table_data(v) + off * elem_size(v), n * elem_size(v));
   return b;
 }
 
@@ -100,14 +108,15 @@ static int diff_fields(const JNode *a, const JNode *b, UndoPatch **out, int *cou
     q->key = malloc(a->u.obj.keys[i].len + 1);
     if (!q->key) goto oom;
     memcpy(q->key, a->u.obj.keys[i].s, a->u.obj.keys[i].len + 1);
-    if (va->type == J_BYTES && vb->type == J_BYTES && va->u.bytes.n == vb->u.bytes.n) {
-      size_t lo = 0, hi = va->u.bytes.n;
-      while (lo < hi && va->u.bytes.p[lo] == vb->u.bytes.p[lo]) lo++;
-      while (hi > lo && va->u.bytes.p[hi - 1] == vb->u.bytes.p[hi - 1]) hi--;
+    if (is_table(va) && va->type == vb->type && table_len(va) == table_len(vb)) {
+      size_t lo = 0, hi = table_len(va), es = elem_size(va);
+      const unsigned char *da = table_data(va), *db = table_data(vb);
+      while (lo < hi && memcmp(da + lo * es, db + lo * es, es) == 0) lo++;
+      while (hi > lo && memcmp(da + (hi - 1) * es, db + (hi - 1) * es, es) == 0) hi--;
       q->range = 1;
       q->off = lo;
-      q->before = byte_run(va, lo, hi - lo);
-      q->after = byte_run(vb, lo, hi - lo);
+      q->before = table_run(va, lo, hi - lo);
+      q->after = table_run(vb, lo, hi - lo);
     } else {
       q->before = j_clone(va);
       q->after = j_clone(vb);
@@ -131,7 +140,8 @@ static int apply_patches(JNode *asset, const UndoStep *s, int to_before) {
     const UndoPatch *q = &s->patches[i];
     const JNode *v = j_get(asset, q->key);
     if (!v) return -1;
-    if (q->range && (v->type != J_BYTES || q->off + q->before->u.bytes.n > v->u.bytes.n)) return -1;
+    if (q->range && (v->type != q->before->type || q->off + table_len(q->before) > table_len(v)))
+      return -1;
   }
   copies = calloc((size_t)s->n_patches + 1, sizeof *copies);
   if (!copies) return 0;
@@ -149,7 +159,9 @@ static int apply_patches(JNode *asset, const UndoStep *s, int to_before) {
     const UndoPatch *q = &s->patches[i];
     const JNode *state = to_before ? q->before : q->after;
     if (q->range) {
-      memcpy(j_get(asset, q->key)->u.bytes.p + q->off, state->u.bytes.p, state->u.bytes.n);
+      JNode *v = j_get(asset, q->key);
+      memcpy(table_data(v) + q->off * elem_size(v), table_data(state),
+             table_len(state) * elem_size(state));
     } else {
       j_set(asset, q->key, copies[i]); /* an existing key: cannot fail */
     }
