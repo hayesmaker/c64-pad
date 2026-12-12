@@ -5,8 +5,11 @@
  *
  * A step holds copies of the part of the project that changed, before and
  * after: one sprite for a pen stroke, the whole asset for anything that
- * changes its structure. Steps are found again by id, so they survive other
- * edits around them. Steps recorded with the same group while that group is
+ * changes its structure. A whole-asset step keeps only the asset's fields
+ * that changed, and of a byte table (a charset's pixels, colours) only the
+ * changed run of bytes, so a pen stroke in an 8 KB charset costs a few
+ * bytes. Steps are found again by id, so they survive other edits around
+ * them. Steps recorded with the same group while that group is
  * open replace the newest step's "after" instead of adding a step, so a whole
  * pen stroke or a burst of typing undoes in one go (src/c64/history.ts).
  *
@@ -23,9 +26,21 @@
 #define UNDO_DEFAULT_LIMIT 100 /* DEFAULT_HISTORY_LIMIT */
 #define UNDO_ID_MAX 64
 
+/* One changed field of an asset: its whole value, or (range) the bytes
+   [off, off + n) of a byte table, before and after. */
+typedef struct UndoPatch {
+  char *key;
+  int range;
+  size_t off;
+  JNode *before, *after;
+} UndoPatch;
+
 typedef struct UndoStep {
   char sub_id[UNDO_ID_MAX]; /* a sprite's id, or "" for the whole asset */
-  JNode *before, *after;
+  JNode *before, *after;    /* the whole part, when not patched */
+  int patched;              /* the changes are in patches[] instead */
+  UndoPatch *patches;
+  int n_patches;
   size_t bytes;
   unsigned long seq; /* age, for trimming the oldest first */
 } UndoStep;

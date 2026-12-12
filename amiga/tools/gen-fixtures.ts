@@ -808,3 +808,347 @@ anim-add 1
   }
   writeFileSync(join(outDir, 'sprite-script.out'), out.join('\n') + '\n')
 }
+
+// ---- charset editing (src/c64/charset.ts, charset-match.ts, project.ts)
+// charset-script.txt: one command per line, run on the full project.
+// charset-script.out: "=== <command>" then the result: "file <hash>", the
+// FNV-1a hash of the whole project file (ids numbered #1, #2, ... in order
+// of appearance, as the C test does), "error" when the app refuses, or the
+// value a query command returns. "=== final" ends it with the whole file.
+{
+  const cs = await import('@/c64/charset')
+  const cm = await import('@/c64/charset-match')
+  const pr = await import('@/c64/project')
+  const bm = await import('@/c64/bitmap')
+  const { trimmedSize } = await import('@/editor/charset/bitmap-tiles')
+  const { nextName } = await import('@/editor/project/asset-dialogs')
+  const { setSlotColor } = await import('@/editor/charset/char-pens')
+  type Charset = ReturnType<typeof cs.createCharset>
+
+  const numberIds = (text: string) => {
+    const seen = new Map<string, number>()
+    return text.replace(
+      /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/g,
+      (_m, id: string) => {
+        if (!seen.has(id)) seen.set(id, seen.size + 1)
+        return `"${('#' + seen.get(id)).padEnd(36)}"`
+      },
+    )
+  }
+  const fnv = (text: string) => {
+    let h = 0x811c9dc5
+    for (const b of Buffer.from(text, 'utf8')) {
+      h = Math.imul(h ^ b, 0x01000193) >>> 0
+    }
+    return h.toString(16).padStart(8, '0')
+  }
+
+  const script = `
+count 0
+count 1
+count 2
+count 3
+pixel 0 5 3 4 1
+pixel 0 5 3 4 0
+pixel 0 5 7 7 1
+pixel 3 900 1 2 2
+fill 0 7 0 0 1
+fill 3 5 1 1 3
+fliph 1 9
+flipv 0 3
+shift 0 3 1 -2
+shift 3 1000 -1 1
+invert 2 10
+invert 2 70
+clear 0 1
+rotate 0 2
+rotate 3 2
+rotate 1 0
+rotate 1 1
+rotate 1 2
+rotate 1 3
+mcflag 1 3 1
+render 1 3 0
+mcflag 1 3 0
+render 1 3 0
+rotate 1 3
+mcflag 0 3 1
+slot 0 4 char 9
+slot 1 4 char 9
+slot 1 4 char 5
+slot 1 12 char 2
+slot 3 7 screen1 2
+slot 3 7 screen2 13
+slot 2 0 ecm2 9
+slot 2 0 ecm3 0
+slot 0 0 background 1
+slot 1 0 multicolor1 3
+slot 1 0 multicolor2 14
+slot 0 0 char 16
+attr 0 1 15
+attr 0 1 16
+attr 2 63 4
+attr 2 64 1
+attrname 0 5 Spikes
+attrname 0 0 x
+attrname 0 6   padded name  
+attrname 0 7 A very long attribute name over twenty-four
+attrname 0 8 emoji 😀😀😀😀😀😀😀😀😀😀😀
+attrname 0 3
+label 0 0
+label 0 3
+label 0 9
+label 0 5
+label 0 8
+copy 0 1 2
+copy 3 1000 5
+copy 2 0 64
+swap 1 0 255
+swap 2 0 70
+paste 0 10 4
+paste 1 11 200
+render 0 4 0
+render 1 3 0
+render 1 6 0
+render 2 5 2
+render 2 5 0
+render 3 7 0
+look 1 3
+look 1 6
+look 3 900
+mode 0 multicolor
+mode 0 multicolor
+render 0 4 0
+mode 0 bitmap
+mode 0 ecm
+mode 0 hires
+mode 1 bitmap
+mode 3 hires
+mode 2 multicolor
+trimmed 3
+trim 3
+count 3
+resize 3 512
+resize 3 1024
+resize 3 2000
+resize 3 300
+resize 3 1024
+resize 0 512
+fillall 0 upper
+render 0 1 0
+fillall 3 lower
+fillall 2 none
+cs-add blank -
+cs-add upper -
+cs-add lower My chars ✓
+cs-add blank
+cs-name 4 Renamed
+cs-add blank -
+cs-dup 0
+names
+count 7
+cs-remove 1
+cs-remove 5
+cs-remove 2
+cs-remove 2 2
+cs-remove 2 0
+names
+switchmap 0 3
+switchmap 0 0
+switchmap 1 0
+switchmap 3 1
+names
+cs-remove 2 0
+cs-remove 0 0
+cs-remove 1 0
+cs-remove 3 1
+names
+`
+    .trim()
+    .split('\n')
+  writeFileSync(join(outDir, 'charset-script.txt'), script.join('\n') + '\n')
+
+  idCounter = 2000
+  let p = importProjectFile(fileText(fullText))
+  const out: Array<string> = []
+  const slots: Record<string, string> = {
+    background: 'background',
+    multicolor1: 'multicolor1',
+    multicolor2: 'multicolor2',
+    char: 'char',
+    screen1: 'screen1',
+    screen2: 'screen2',
+    ecm1: 'ecm1',
+    ecm2: 'ecm2',
+    ecm3: 'ecm3',
+  }
+  for (const line of script) {
+    const [cmd, ...a] = line.split(' ')
+    const n = a.map(Number)
+    const c = () => p.charsets[n[0]]
+    const on = (f: (x: Charset) => Charset) =>
+      (p = pr.updateAsset(p, 'charsets', c().id, f))
+    const bytesOp = (
+      i: number,
+      f: (b: Uint8Array, m: 'hires' | 'multicolor') => Uint8Array,
+    ) =>
+      on((x) =>
+        cs.setCharBytes(x, i, f(cs.getCharBytes(x, i), cs.charPixelMode(x, i))),
+      )
+    let result: string | null = null
+    try {
+      switch (cmd) {
+        case 'names':
+          result = p.charsets.map((x) => x.name).join('|')
+          break
+        case 'count':
+          result = `${cs.charsetSize(c())} ${cs.charCount(c())} ${cs.codeCount(c())}`
+          break
+        case 'pixel':
+          on((x) => cs.setCharPixel(x, n[1], n[2], n[3], n[4]))
+          break
+        case 'fill':
+          bytesOp(n[1], (b, m) =>
+            bm.floodFill(b, bm.CHAR_SHAPE, m, n[2], n[3], n[4]),
+          )
+          break
+        case 'fliph':
+          on((x) => cs.flipCharHorizontal(x, n[1]))
+          break
+        case 'flipv':
+          on((x) => cs.flipCharVertical(x, n[1]))
+          break
+        case 'shift':
+          on((x) => cs.shiftChar(x, n[1], n[2], n[3]))
+          break
+        case 'invert':
+          on((x) => cs.invertChar(x, n[1]))
+          break
+        case 'clear':
+          on((x) => cs.clearChar(x, n[1]))
+          break
+        case 'rotate':
+          on((x) => cs.rotateCharClockwise(x, n[1]))
+          break
+        case 'mcflag':
+          on((x) => cs.setCharMulticolor(x, n[1], n[2] === 1))
+          break
+        case 'slot':
+          on((x) => setSlotColor(x, n[1], slots[a[2]] as never, n[3] as never))
+          break
+        case 'attr':
+          on((x) => cs.setCharAttribute(x, n[1], n[2]))
+          break
+        case 'attrname':
+          on((x) => cs.setAttributeName(x, n[1], a.slice(2).join(' ')))
+          break
+        case 'label':
+          result = cs.attributeLabel(c(), n[1])
+          break
+        case 'copy':
+          on((x) => cs.copyChar(x, n[1], n[2]))
+          break
+        case 'swap':
+          on((x) => cs.swapChars(x, n[1], n[2]))
+          break
+        case 'paste': {
+          // the charset panel's Copy then Paste
+          const from = c()
+          const clip = {
+            bytes: cs.getCharBytes(from, n[2]),
+            color: from.colors[n[2]],
+            attribute: from.attributes[n[2]],
+          }
+          on((x) => {
+            const next = cs.setCharBytes(x, n[1], clip.bytes)
+            const colors = next.colors.slice()
+            colors[n[1]] = clip.color
+            const attributes = next.attributes.slice()
+            attributes[n[1]] = clip.attribute
+            return { ...next, colors, attributes }
+          })
+          break
+        }
+        case 'render':
+          result = Array.from(cs.renderChar(c(), n[1], n[2])).join(',')
+          break
+        case 'look':
+          result = Array.from(cm.charLook(c(), n[1])).join(',')
+          break
+        case 'mode':
+          on((x) => cs.setCharsetMode(x, a[1] as never))
+          break
+        case 'trimmed':
+          result = String(trimmedSize(c(), pr.mapsUsingCharset(p, c().id)))
+          break
+        case 'trim':
+          on((x) =>
+            cs.resizeCharset(x, trimmedSize(x, pr.mapsUsingCharset(p, x.id))),
+          )
+          break
+        case 'resize':
+          on((x) => cs.resizeCharset(x, n[1]))
+          break
+        case 'fillall': {
+          const set = a[1] === 'none' ? null : (a[1] as 'upper')
+          on((x) => {
+            const data = new Uint8Array(x.data.length)
+            if (set) data.set(cs.petsciiData(set))
+            return { ...x, data }
+          })
+          break
+        }
+        case 'cs-add': {
+          const start = a[0] as 'blank'
+          const raw = a.slice(1).join(' ')
+          const name =
+            raw === '-' ? nextName('Charset', p.charsets) : raw.trim()
+          if (!name) throw new ModelError('no name')
+          p = pr.addAsset(
+            p,
+            'charsets',
+            cs.createCharset({
+              name,
+              ...(start === 'blank' ? {} : { data: cs.petsciiData(start) }),
+            }),
+          )
+          break
+        }
+        case 'cs-name':
+          p = pr.renameAsset(p, 'charsets', c().id, a.slice(1).join(' '))
+          break
+        case 'cs-dup':
+          p = pr.duplicateAsset(p, 'charsets', c().id)
+          break
+        case 'cs-remove': {
+          const id = c().id
+          if (a.length > 1) {
+            const to = p.charsets[n[1]]
+            if (!to) throw new RangeError('no charset')
+            p = pr.removeCharset(cm.switchMapsToCharset(p, id, to.id), id)
+          } else {
+            p = pr.removeCharset(p, id)
+          }
+          break
+        }
+        case 'switchmap': {
+          const map = p.maps[n[0]]
+          const from = p.charsets.find((x) => x.id === map.charsetId)!
+          const next = cm.switchMapCharset(map, from, p.charsets[n[1]]).map
+          p = { ...p, maps: p.maps.map((m) => (m === map ? next : m)) }
+          break
+        }
+        default:
+          throw new Error(`unknown command ${cmd}`)
+      }
+    } catch (e) {
+      if (!(e instanceof ModelError || e instanceof RangeError)) throw e
+      result = 'error'
+    }
+    out.push(`=== ${line}`)
+    out.push(result ?? `file ${fnv(numberIds(exportProjectFile(p)))}`)
+  }
+  out.push('=== final')
+  out.push(numberIds(exportProjectFile(p)))
+  writeFileSync(join(outDir, 'charset-script.out'), out.join('\n') + '\n')
+}

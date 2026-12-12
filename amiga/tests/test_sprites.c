@@ -15,7 +15,7 @@
 
 #define FIXTURES "tests/fixtures/"
 
-static char *slurp(const char *path, size_t *len) {
+char *slurp(const char *path, size_t *len) {
   FILE *f = fopen(path, "rb");
   char *buf;
   long n;
@@ -89,7 +89,7 @@ static void test_bitmap_ops(void) {
 /* ---- sprite-script */
 
 /* Replaces each distinct UUID with #1, #2, ... in order of appearance. */
-static void number_ids(char *s) {
+void number_uuids(char *s) {
   static char seen[256][37];
   int count = 0, i;
   char *p = s;
@@ -262,8 +262,8 @@ static void test_sprite_script(void) {
       cursor = block + strlen(block);
     }
     got = run_command(project, line);
-    number_ids(got);
-    number_ids(block);
+    number_uuids(got);
+    number_uuids(block);
     if (strcmp(got, block) != 0) {
       size_t i = 0;
       while (got[i] && got[i] == block[i]) i++;

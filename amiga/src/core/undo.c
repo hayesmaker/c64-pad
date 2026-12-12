@@ -40,11 +40,133 @@ void undo_init(Undo *u, size_t budget, int limit) {
   u->limit = limit > 0 ? limit : UNDO_DEFAULT_LIMIT;
 }
 
+/* ---- patches: the changed fields of a whole-asset step */
+
+static void free_patches(UndoPatch *p, int n) {
+  int i;
+  for (i = 0; i < n; i++) {
+    free(p[i].key);
+    j_free(p[i].before);
+    j_free(p[i].after);
+  }
+  free(p);
+}
+
+static size_t step_size(const UndoStep *s) {
+  size_t n = 0;
+  int i;
+  if (!s->patched) return j_mem_size(s->before) + j_mem_size(s->after);
+  for (i = 0; i < s->n_patches; i++) {
+    n += sizeof(UndoPatch) + strlen(s->patches[i].key) + 1 + j_mem_size(s->patches[i].before) +
+         j_mem_size(s->patches[i].after);
+  }
+  return n;
+}
+
+/* Objects with the same keys in the same order: a step can be patches. */
+static int same_shape(const JNode *a, const JNode *b) {
+  size_t i;
+  if (!a || !b || a->type != J_OBJECT || b->type != J_OBJECT || a->u.obj.n != b->u.obj.n) return 0;
+  for (i = 0; i < a->u.obj.n; i++) {
+    const JStr *ka = &a->u.obj.keys[i], *kb = &b->u.obj.keys[i];
+    if (ka->len != kb->len || memcmp(ka->s, kb->s, ka->len) != 0) return 0;
+    if (strlen(ka->s) != ka->len) return 0; /* a key with a NUL: keep it whole */
+  }
+  return 1;
+}
+
+static JNode *byte_run(const JNode *v, size_t off, size_t n) {
+  JNode *b = j_bytes(n);
+  if (b && n) memcpy(b->u.bytes.p, v->u.bytes.p + off, n);
+  return b;
+}
+
+/* The fields that differ between a and b (same_shape). 0: no memory. */
+static int diff_fields(const JNode *a, const JNode *b, UndoPatch **out, int *count) {
+  UndoPatch *p = NULL;
+  int n = 0;
+  size_t i;
+  *out = NULL;
+  *count = 0;
+  for (i = 0; i < a->u.obj.n; i++) {
+    const JNode *va = a->u.obj.vals[i], *vb = b->u.obj.vals[i];
+    UndoPatch *grown, *q;
+    if (j_equal(va, vb)) continue;
+    grown = realloc(p, (size_t)(n + 1) * sizeof(UndoPatch));
+    if (!grown) goto oom;
+    p = grown;
+    q = &p[n++];
+    memset(q, 0, sizeof *q);
+    q->key = malloc(a->u.obj.keys[i].len + 1);
+    if (!q->key) goto oom;
+    memcpy(q->key, a->u.obj.keys[i].s, a->u.obj.keys[i].len + 1);
+    if (va->type == J_BYTES && vb->type == J_BYTES && va->u.bytes.n == vb->u.bytes.n) {
+      size_t lo = 0, hi = va->u.bytes.n;
+      while (lo < hi && va->u.bytes.p[lo] == vb->u.bytes.p[lo]) lo++;
+      while (hi > lo && va->u.bytes.p[hi - 1] == vb->u.bytes.p[hi - 1]) hi--;
+      q->range = 1;
+      q->off = lo;
+      q->before = byte_run(va, lo, hi - lo);
+      q->after = byte_run(vb, lo, hi - lo);
+    } else {
+      q->before = j_clone(va);
+      q->after = j_clone(vb);
+    }
+    if (!q->before || !q->after) goto oom;
+  }
+  *out = p;
+  *count = n;
+  return 1;
+oom:
+  free_patches(p, n);
+  return 0;
+}
+
+/* Puts the step's before (or after) values into the asset. 1 done, 0 no
+   memory (nothing changed), -1 the asset no longer has those fields. */
+static int apply_patches(JNode *asset, const UndoStep *s, int to_before) {
+  JNode **copies;
+  int i;
+  for (i = 0; i < s->n_patches; i++) {
+    const UndoPatch *q = &s->patches[i];
+    const JNode *v = j_get(asset, q->key);
+    if (!v) return -1;
+    if (q->range && (v->type != J_BYTES || q->off + q->before->u.bytes.n > v->u.bytes.n)) return -1;
+  }
+  copies = calloc((size_t)s->n_patches + 1, sizeof *copies);
+  if (!copies) return 0;
+  for (i = 0; i < s->n_patches; i++) {
+    const UndoPatch *q = &s->patches[i];
+    if (q->range) continue;
+    copies[i] = j_clone(to_before ? q->before : q->after);
+    if (!copies[i]) {
+      while (i-- > 0) j_free(copies[i]);
+      free(copies);
+      return 0;
+    }
+  }
+  for (i = 0; i < s->n_patches; i++) {
+    const UndoPatch *q = &s->patches[i];
+    const JNode *state = to_before ? q->before : q->after;
+    if (q->range) {
+      memcpy(j_get(asset, q->key)->u.bytes.p + q->off, state->u.bytes.p, state->u.bytes.n);
+    } else {
+      j_set(asset, q->key, copies[i]); /* an existing key: cannot fail */
+    }
+  }
+  free(copies);
+  return 1;
+}
+
 static void free_step(Undo *u, UndoStep *s) {
   j_free(s->before);
   j_free(s->after);
+  free_patches(s->patches, s->n_patches);
   u->bytes -= s->bytes;
   s->before = s->after = NULL;
+  s->patches = NULL;
+  s->n_patches = 0;
+  s->patched = 0;
   s->bytes = 0;
 }
 
@@ -168,9 +290,7 @@ int undo_commit(Undo *u, const JNode *project, const char *group) {
     return 0;
   }
   h = get_hist(u, u->pending.kind, u->pending.asset_id);
-  after = j_clone(*slot);
-  if (!h || !after) {
-    j_free(after);
+  if (!h) {
     undo_cancel(u);
     return -1;
   }
@@ -178,10 +298,52 @@ int undo_commit(Undo *u, const JNode *project, const char *group) {
   if (group && h->group[0] && strcmp(h->group, group) == 0 && top && h->pos == h->n &&
       strcmp(top->sub_id, u->pending.sub_id) == 0) {
     /* the open group: the newest step now ends here */
-    u->bytes -= top->bytes;
-    j_free(top->after);
-    top->after = after;
-    top->bytes = j_mem_size(top->before) + j_mem_size(after);
+    if (top->patched) {
+      UndoPatch *p;
+      int n, r;
+      /* the state before the group: this change's before, less the group */
+      r = apply_patches(u->pending.before, top, 1);
+      if (r == 0) {
+        undo_cancel(u);
+        return -1;
+      }
+      if (r < 0 || !same_shape(u->pending.before, *slot)) {
+        /* cannot be patches any more: keep it whole */
+        after = j_clone(*slot);
+        if (r < 0 || !after) {
+          j_free(after);
+          undo_cancel(u);
+          return -1;
+        }
+        u->bytes -= top->bytes;
+        free_patches(top->patches, top->n_patches);
+        top->patches = NULL;
+        top->n_patches = 0;
+        top->patched = 0;
+        top->before = u->pending.before;
+        top->after = after;
+        u->pending.before = NULL;
+      } else {
+        if (!diff_fields(u->pending.before, *slot, &p, &n)) {
+          undo_cancel(u);
+          return -1;
+        }
+        u->bytes -= top->bytes;
+        free_patches(top->patches, top->n_patches);
+        top->patches = p;
+        top->n_patches = n;
+      }
+    } else {
+      after = j_clone(*slot);
+      if (!after) {
+        undo_cancel(u);
+        return -1;
+      }
+      u->bytes -= top->bytes;
+      j_free(top->after);
+      top->after = after;
+    }
+    top->bytes = step_size(top);
     u->bytes += top->bytes;
     undo_cancel(u);
     return 1;
@@ -191,19 +353,36 @@ int undo_commit(Undo *u, const JNode *project, const char *group) {
     int cap = h->cap ? h->cap * 2 : 16;
     UndoStep *grown = realloc(h->steps, (size_t)cap * sizeof(UndoStep));
     if (!grown) {
-      j_free(after);
       undo_cancel(u);
       return -1;
     }
     h->steps = grown;
     h->cap = cap;
   }
-  top = &h->steps[h->n++];
-  memset(top, 0, sizeof *top);
-  copy_id(top->sub_id, u->pending.sub_id);
-  top->before = u->pending.before;
-  top->after = after;
-  top->bytes = j_mem_size(top->before) + j_mem_size(after);
+  {
+    UndoStep step;
+    memset(&step, 0, sizeof step);
+    copy_id(step.sub_id, u->pending.sub_id);
+    if (!u->pending.sub_id[0] && same_shape(u->pending.before, *slot)) {
+      if (!diff_fields(u->pending.before, *slot, &step.patches, &step.n_patches)) {
+        undo_cancel(u);
+        return -1;
+      }
+      step.patched = 1;
+      j_free(u->pending.before);
+    } else {
+      step.after = j_clone(*slot);
+      if (!step.after) {
+        undo_cancel(u);
+        return -1;
+      }
+      step.before = u->pending.before;
+    }
+    u->pending.before = NULL;
+    top = &h->steps[h->n++];
+    *top = step;
+  }
+  top->bytes = step_size(top);
   top->seq = ++u->seq;
   u->bytes += top->bytes;
   h->pos = h->n;
@@ -237,12 +416,23 @@ int undo_can_redo(const Undo *u, const char *asset_id) {
 
 /* Puts a copy of `state` in the step's place; drops the history if the
    part is gone (it can no longer be found). */
-static int apply(Undo *u, JNode *project, UndoHistory *h, UndoStep *s, const JNode *state) {
+static int apply(Undo *u, JNode *project, UndoHistory *h, UndoStep *s, int to_before) {
+  const JNode *state = to_before ? s->before : s->after;
   JNode **slot = part_slot(project, h->kind, h->asset_id, s->sub_id);
   JNode *copy;
   if (!slot) {
     undo_forget(u, h->asset_id);
     return 0;
+  }
+  if (s->patched) {
+    int r = apply_patches(*slot, s, to_before);
+    if (r < 0) {
+      undo_forget(u, h->asset_id);
+      return 0;
+    }
+    if (r == 0) return 0;
+    h->group[0] = 0;
+    return 1;
   }
   copy = j_clone(state);
   if (!copy) return 0;
@@ -255,7 +445,7 @@ static int apply(Undo *u, JNode *project, UndoHistory *h, UndoStep *s, const JNo
 int undo_undo(Undo *u, JNode *project, const char *asset_id) {
   UndoHistory *h = find_hist(u, asset_id);
   if (!h || h->pos == 0) return 0;
-  if (!apply(u, project, h, &h->steps[h->pos - 1], h->steps[h->pos - 1].before)) return 0;
+  if (!apply(u, project, h, &h->steps[h->pos - 1], 1)) return 0;
   h->pos--;
   return 1;
 }
@@ -263,7 +453,7 @@ int undo_undo(Undo *u, JNode *project, const char *asset_id) {
 int undo_redo(Undo *u, JNode *project, const char *asset_id) {
   UndoHistory *h = find_hist(u, asset_id);
   if (!h || h->pos >= h->n) return 0;
-  if (!apply(u, project, h, &h->steps[h->pos], h->steps[h->pos].after)) return 0;
+  if (!apply(u, project, h, &h->steps[h->pos], 0)) return 0;
   h->pos++;
   return 1;
 }

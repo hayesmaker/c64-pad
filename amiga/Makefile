@@ -60,13 +60,14 @@ deploy: all
 
 gen:
 	node tools/gen-palette.mjs
+	node tools/gen-chargen.mjs
 
-FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/c64/*.ts ../src/storage/*.ts)
+FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts*)
 
 fixtures: tests/fixtures/index.txt
 
 tests/fixtures/index.txt: $(FIXTURE_DEPS)
-	cd .. && JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/gen-fixtures.ts
+	cd .. && JITI_JSX=1 JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/gen-fixtures.ts
 
 FILES_DIR ?= $(SHARED_DIR)/Projects
 

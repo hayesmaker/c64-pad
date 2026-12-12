@@ -276,6 +276,8 @@ bad:
   return NULL;
 }
 
+JNode *c64_trim_slice(const JNode *v, size_t max_units) { return trim_slice(v, max_units); }
+
 JNode *c64_sprite_create(JNode *init) {
   Ctx c = {NULL, 0, MODEL_OK};
   return create_sprite(&c, init);
@@ -519,6 +521,11 @@ bad:
   j_free(cs);
   j_free(init);
   return NULL;
+}
+
+JNode *c64_charset_create(JNode *init) {
+  Ctx c = {NULL, 0, MODEL_OK};
+  return create_charset(&c, init);
 }
 
 static JNode *load_charset(Ctx *c, JNode *raw) {

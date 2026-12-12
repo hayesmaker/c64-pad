@@ -63,6 +63,10 @@ JNode *c64_project_new(const char *name, const char *iso_now);
    spread over the defaults and freed. NULL when out of memory or invalid. */
 JNode *c64_sprite_create(JNode *init);
 JNode *c64_sprite_set_create(JNode *init);
+JNode *c64_charset_create(JNode *init);
+
+/* String(v).trim().slice(0, max_units) (UTF-16 units), as a new node. */
+JNode *c64_trim_slice(const JNode *v, size_t max_units);
 
 /* A string field's UTF-8 text ("" when missing or not a string). */
 const char *c64_text(const JNode *obj, const char *key, size_t *len);

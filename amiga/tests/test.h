@@ -28,4 +28,11 @@ extern int test_checks;
     }                                                                         \
   } while (0)
 
+#include <stddef.h>
+
+/* Shared by the fixture tests (test_sprites.c). */
+char *slurp(const char *path, size_t *len);
+/* Replaces each distinct UUID with #1, #2, ... in order of appearance. */
+void number_uuids(char *s);
+
 #endif
