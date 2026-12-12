@@ -103,8 +103,10 @@ static const char *const rail_names[RAIL_COUNT] = {
     "Clear the sprite",
 };
 
-/* where draw_rail put each tool, for its tooltip */
+/* where draw_rail put each tool, and draw_strip the add button, for
+   their tooltips */
 static WORD rail_top[RAIL_COUNT], rail_bottom[RAIL_COUNT];
+static WORD add_y0;
 
 /* ---- layout */
 
@@ -647,8 +649,8 @@ static void draw_strip(void) {
   }
   {
     WORD by = (WORD)(y + (L.thumb_h - L.lh) / 2);
-    WORD bx = draw_button(L.x1, by, add_label(), 0, H_ADD);
-    (void)bx;
+    draw_button(L.x1, by, add_label(), 0, H_ADD);
+    add_y0 = by;
   }
 }
 
@@ -760,7 +762,10 @@ static void create_name_gadget(void) {
    about 0.4s, its name in a box beside it. The screen under the box is
    kept and put back. */
 
-static int tip_hover = -1;   /* rail tool under the pointer, or -1 */
+/* the tip being waited for or shown: a rail tool (0..RAIL_COUNT-1),
+   TIP_ADD, or -1 */
+#define TIP_ADD RAIL_COUNT
+static int tip_hover = -1;
 static int tip_ticks;        /* INTUITICKS on it; negative after a click */
 static struct BitMap *tip_bm;
 static WORD tip_x, tip_y, tip_w, tip_h;
@@ -786,13 +791,20 @@ static void tip_forget(void) {
 
 static void tip_show(int r) {
   struct RastPort save;
-  const char *text = rail_names[r];
+  const char *text = r == TIP_ADD ? "Add a sprite (Right Amiga + +)" : rail_names[r];
   WORD lh = RP->TxHeight;
   tip_w = (WORD)(text_width(text) + 12);
   tip_h = (WORD)(lh + 6);
-  tip_x = (WORD)(L.rail_x + L.rail_w + 4);
-  tip_y = (WORD)((rail_top[r] + rail_bottom[r] + 1 - tip_h) / 2);
-  if (tip_x + tip_w > L.x1) tip_w = (WORD)(L.x1 - tip_x);
+  if (r == TIP_ADD) {
+    /* above the button, right edges lined up */
+    tip_x = (WORD)(L.x1 - tip_w + 1);
+    tip_y = (WORD)(add_y0 - tip_h - 3);
+    if (tip_x < L.x0) tip_x = L.x0;
+  } else {
+    tip_x = (WORD)(L.rail_x + L.rail_w + 4);
+    tip_y = (WORD)((rail_top[r] + rail_bottom[r] + 1 - tip_h) / 2);
+  }
+  if (tip_x + tip_w > L.x1 + 1) tip_w = (WORD)(L.x1 + 1 - tip_x);
   if (tip_w < 16) return;
   tip_bm = AllocBitMap((ULONG)tip_w, (ULONG)tip_h, RP->BitMap->Depth, 0, RP->BitMap);
   if (!tip_bm) return;
@@ -807,7 +819,7 @@ static void tip_show(int r) {
 /* The pointer moved: a new tool starts the wait over. */
 static void tip_track(WORD x, WORD y) {
   int h = SV.stroking ? -1 : hit_at(x, y);
-  int r = h >= H_RAIL && h < H_RAIL + RAIL_COUNT ? h - H_RAIL : -1;
+  int r = h >= H_RAIL && h < H_RAIL + RAIL_COUNT ? h - H_RAIL : h == H_ADD ? TIP_ADD : -1;
   if (r == tip_hover) return;
   tip_hide();
   tip_hover = r;
