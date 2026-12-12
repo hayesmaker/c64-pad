@@ -163,9 +163,9 @@ void draw_sheet(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1) {
 
 WORD draw_title(WORD x0, WORD x1, WORD y, const char *s) {
   WORD th = RP->TxHeight;
+  /* Normal weight: bold by overstrike filled in the letters of a hires
+     font with 1-pixel strokes. The capitals and double rule mark it. */
   draw_text(x0, y, PEN_TEXT, s);
-  /* Bold by overstrike: the worksheet's heavy title. */
-  draw_text((WORD)(x0 + 1), y, PEN_TEXT, s);
   draw_hline(x0, x1, (WORD)(y + th + 3), PEN_RULE);
   draw_hline(x0, x1, (WORD)(y + th + 5), PEN_RULE);
   return (WORD)(y + th + 9);
