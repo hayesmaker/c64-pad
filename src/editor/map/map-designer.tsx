@@ -478,7 +478,12 @@ export function MapDesigner({
             </>
           )}
         </div>
-        <Readout map={map} charset={charset} cell={edit.cursor} />
+        <Readout
+          map={map}
+          charset={charset}
+          cell={edit.cursor}
+          selection={edit.tool === 'select' ? selection : null}
+        />
       </div>
 
       {runExport && (

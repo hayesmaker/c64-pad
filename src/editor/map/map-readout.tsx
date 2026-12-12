@@ -5,20 +5,27 @@ import { cellColorsOf, cellPixelColors } from '@/c64/render'
 import { hex } from '../hex'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
+import type { CellRect } from './map-canvas'
 
 /** Where the cell lives in memory, as on the paper worksheet. */
 export function Readout({
   map,
   charset,
   cell,
+  selection,
 }: {
   map: Charmap
   charset: Charset
   cell: [number, number] | null
+  /** The select tool's rectangle, sized in chars while it is dragged. */
+  selection: CellRect | null
 }) {
   const items: Array<[string, string]> = [
     ['Cell', '—'],
-    ['Map byte · x + W·y', ''],
+    [
+      'Selection · W × H',
+      selection ? `${selection.width} × ${selection.height}` : '—',
+    ],
     ['Screen RAM · 1024 + x + 40·y', ''],
     ['Colour RAM · 55296 + x + 40·y', ''],
     ['Char · colour', ''],
@@ -32,7 +39,6 @@ export function Readout({
     const color =
       char < charCount(charset) ? COLOR_NAMES[charColor(charset, char)] : '—'
     items[0][1] = `x ${x}, y ${y}`
-    items[1][1] = String(x + map.width * y)
     items[2][1] = onScreen
       ? `${1024 + off} (${hex(1024 + off, 4)})`
       : 'not on screen 0'
