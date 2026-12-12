@@ -162,6 +162,7 @@ void draw_hline(WORD x0, WORD x1, WORD y, ULONG pen);
 void draw_sheet(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1);
 /* An uppercase title with the worksheet's double rule; returns y below. */
 WORD draw_title(WORD x0, WORD x1, WORD y, const char *latin1);
+void draw_stipple(WORD x0, WORD y0, WORD x1, WORD y1, ULONG pen_a, ULONG pen_b);
 WORD draw_button(WORD x1, WORD y, const char *label, int primary, int id);
 void add_hit(WORD x0, WORD y0, WORD x1, WORD y1, int id);
 int hit_at(WORD x, WORD y);

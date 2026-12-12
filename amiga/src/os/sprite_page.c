@@ -273,7 +273,9 @@ static void draw_cell(int hx, int y) {
     if (L.cw < 4) x0--;
     if (L.ch < 4) y0--;
   }
-  draw_fill(x0, y0, x1, y1, e >= 0 ? (ULONG)PEN_C64(e) : bg_pen());
+  if (e >= 0) draw_fill(x0, y0, x1, y1, (ULONG)PEN_C64(e));
+  else if (SV.bg < 0) draw_stipple(x0, y0, x1, y1, PEN_RULE_SOFT, PEN_PAPER);
+  else draw_fill(x0, y0, x1, y1, bg_pen());
   /* the layer not being edited: a dot, under or over the edited one */
   if (o >= 0 && (on_top || e < 0)) {
     WORD w = (WORD)(x1 - x0 + 1), h = (WORD)(y1 - y0 + 1);

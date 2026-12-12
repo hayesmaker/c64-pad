@@ -1,6 +1,7 @@
 /* Worksheet drawing: desk, paper sheet, double-ruled titles, edge tabs. */
 #include <graphics/rastport.h>
 #include <graphics/text.h>
+#include <graphics/gfxmacros.h>
 #include <proto/graphics.h>
 #include <string.h>
 
@@ -40,6 +41,23 @@ void draw_fill(WORD x0, WORD y0, WORD x1, WORD y1, ULONG pen) {
   if (x1 < x0 || y1 < y0) return;
   SetAPen(RP, pen);
   RectFill(RP, x0, y0, x1, y1);
+}
+
+/* A fine two-pen stipple: a texture no C64 colour has, so a see-through
+   cell never looks like a white or grey pixel. Rows go in pairs, so an
+   interlaced screen does not flicker. */
+void draw_stipple(WORD x0, WORD y0, WORD x1, WORD y1, ULONG pen_a, ULONG pen_b) {
+  static UWORD pattern[4] = {0xAAAA, 0xAAAA, 0x5555, 0x5555};
+  UBYTE mode = RP->DrawMode, bpen = RP->BgPen;
+  if (x1 < x0 || y1 < y0) return;
+  SetAPen(RP, pen_a);
+  SetBPen(RP, pen_b);
+  SetDrMd(RP, JAM2);
+  SetAfPt(RP, pattern, 2);
+  RectFill(RP, x0, y0, x1, y1);
+  SetAfPt(RP, NULL, 0);
+  SetDrMd(RP, mode);
+  SetBPen(RP, bpen);
 }
 
 void draw_hline(WORD x0, WORD x1, WORD y, ULONG pen) {
