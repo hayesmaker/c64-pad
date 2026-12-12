@@ -7,6 +7,8 @@
 #include <string.h>
 
 #include "../src/core/model.h"
+#include "../src/core/summary.h"
+#include "../src/core/text.h"
 #include "test.h"
 
 #define FIXTURES "tests/fixtures/"
@@ -126,6 +128,126 @@ static void check_refused(const char *name, int old) {
   free(msg);
 }
 
+/* ---- the projects page's summary must agree with a full load */
+
+static int full_loads;
+static int count_full_load(size_t len) {
+  (void)len;
+  full_loads++;
+  return 1;
+}
+
+/* Compares c64_project_summary() with what a full load gives. */
+static void check_summary_text(const char *what, const char *in, size_t len,
+                               int must_be_fast) {
+  ProjectSummary sum;
+  char err[256], serr[256];
+  JNode *p = NULL;
+  ModelStatus st = c64_project_load(in, len, &p, err, sizeof err), sst;
+  int before = full_loads;
+
+  sst = c64_project_summary(in, len, &sum, serr, sizeof serr, count_full_load);
+  if (must_be_fast && full_loads != before) {
+    fprintf(stderr, "%s: summary needed a full load\n", what);
+  }
+  CHECK(!must_be_fast || full_loads == before);
+  if (st != MODEL_OK) {
+    /* refused files: either refused the same way, or (damage deep inside)
+       left for opening to find */
+    if (sst != MODEL_OK) {
+      if (strcmp(err, serr) != 0) fprintf(stderr, "%s: %s / %s\n", what, err, serr);
+      CHECK(sst == st && strcmp(err, serr) == 0);
+    }
+    return;
+  }
+  if (sst != MODEL_OK) fprintf(stderr, "%s: summary refused: %s\n", what, serr);
+  CHECK(sst == MODEL_OK);
+  if (sst == MODEL_OK) {
+    char want[80];
+    size_t slen;
+    const char *s;
+    int same = 1;
+    s = c64_text(p, "name", &slen);
+    c64_to_latin1(s, slen, want, sizeof want, 1);
+    same &= strcmp(want, sum.name) == 0;
+    s = c64_text(p, "program", &slen);
+    c64_to_latin1(s, slen, want, 64, 1);
+    same &= strcmp(want, sum.program) == 0;
+    s = c64_text(p, "dateDesigned", &slen);
+    c64_to_latin1(s, slen, want, 12, 1);
+    same &= strcmp(want, sum.designed) == 0;
+    s = c64_text(p, "updatedAt", &slen);
+    c64_to_latin1(s, slen, want, 28, 1);
+    same &= strcmp(want, sum.updated) == 0;
+    same &= (size_t)sum.sprites == c64_count(p, "spriteSets");
+    same &= (size_t)sum.charsets == c64_count(p, "charsets");
+    same &= (size_t)sum.maps == c64_count(p, "maps");
+    if (!same) {
+      fprintf(stderr, "%s: summary [%s|%s|%s|%s|%ld %ld %ld] differs\n", what,
+              sum.name, sum.program, sum.designed, sum.updated, sum.sprites,
+              sum.charsets, sum.maps);
+    }
+    CHECK(same);
+  }
+  j_free(p);
+}
+
+static void check_summary(const char *name, const char *kind) {
+  size_t len;
+  char what[96], *text = fixture(name, ".in.c64pad", &len);
+  snprintf(what, sizeof what, "%s.in", name);
+  if (text) check_summary_text(what, text, len, 0);
+  free(text);
+  if (strcmp(kind, "ok") == 0) {
+    text = fixture(name, ".out.c64pad", &len);
+    snprintf(what, sizeof what, "%s.out", name);
+    /* the app's own files always take the fast path */
+    if (text) check_summary_text(what, text, len, 1);
+    free(text);
+  }
+}
+
+/* Hand-made variations on a real file. */
+static void check_summary_edits(void) {
+  static const struct {
+    const char *from, *to;
+  } edits[] = {
+      {"\"name\": \"", "\"n\\u0061me\": \""},          /* escaped key */
+      {"\"project\": {", "\"project\": {}, \"project\": {"}, /* repeated */
+      {"\"format\": \"c64pad-project\"", "\"format\": \"c64pad-projectx\""},
+      {"\"version\": 5,\n  \"project\"", "\"version\": 5,\n  \"project\""},
+      {"\"spriteSets\": [", "\"spriteSets\": 7, \"x\": ["},
+      {"\"program\": \"", "\"program\": null, \"p\": \""},
+      {"\n}", "\n} x"},
+  };
+  size_t len, i;
+  char *text = fixture("full", ".out.c64pad", &len);
+  CHECK(text != NULL);
+  if (!text) return;
+  for (i = 0; i < sizeof edits / sizeof edits[0]; i++) {
+    char *at = strstr(text, edits[i].from), *buf, what[32];
+    size_t fl = strlen(edits[i].from), tl = strlen(edits[i].to), n;
+    CHECK(at != NULL);
+    if (!at) continue;
+    buf = malloc(len + tl + 1);
+    n = (size_t)(at - text);
+    memcpy(buf, text, n);
+    memcpy(buf + n, edits[i].to, tl);
+    memcpy(buf + n + tl, at + fl, len - n - fl);
+    snprintf(what, sizeof what, "edit %lu", (unsigned long)i);
+    check_summary_text(what, buf, len - fl + tl, 0);
+    /* and every truncation of the edited file stays safe */
+    if (i == 0) {
+      size_t cut;
+      for (cut = 0; cut < len - fl + tl; cut += 97) {
+        check_summary_text("truncated", buf, cut, 0);
+      }
+    }
+    free(buf);
+  }
+  free(text);
+}
+
 /* Replaces each distinct UUID with #1, #2, ... in order of appearance. */
 static void number_ids(char *s) {
   char seen[32][37];
@@ -197,9 +319,11 @@ void test_model(void) {
     cases++;
     if (strcmp(kind, "ok") == 0) check_ok(name);
     else check_refused(name, strcmp(kind, "old") == 0);
+    check_summary(name, kind);
   }
   free(index);
   CHECK(cases > 30);
+  check_summary_edits();
   check_new_project();
   check_ids();
 }

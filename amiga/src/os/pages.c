@@ -42,29 +42,76 @@ static void set_status(const char *text);
 typedef struct Layout {
   WORD x0, y0, x1, y1; /* sheet interior */
   WORD content_y;      /* below the title row */
-  WORD label_w, field_h, col2_x;
-  WORD row1_y, row2_y, below_fields;
+  WORD label_w, field_h;
+  int narrow; /* fields stacked one per row (low resolution screens) */
+  /* the four fields: name, program, date designed, palette */
+  WORD lx[4], fx[4], fy[4], fw[4];
+  WORD swatch_x, swatch_y, swatch_h; /* the palette's 16 colours */
+  WORD below_fields;
   WORD status_y;
 } Layout;
 
 static Layout lay;
 
+enum { F_NAME, F_PROGRAM, F_DATE, F_PALETTE };
+static const char *const field_labels[2][4] = {
+    {"Name", "Program", "Date designed", "Palette"},
+    {"Name", "Program", "Designed", "Palette"},
+};
+
 static void compute_layout(void) {
-  WORD lh = line_height();
   struct RastPort *rp = app.win->RPort;
+  WORD date_w = (WORD)(text_width("0000-00-00") + 24);
+  WORD pal_w = (WORD)(text_width("Community Colors") + 36);
+  WORD half, i;
   draw_sheet(&lay.x0, &lay.y0, &lay.x1, &lay.y1);
   lay.content_y = (WORD)(lay.y0 + rp->TxHeight + 14);
   lay.status_y = (WORD)(lay.y1 - rp->TxHeight - 2);
   lay.field_h = (WORD)(rp->TxHeight + 6);
   lay.label_w = (WORD)(text_width("Date designed") + 8);
-  lay.col2_x = (WORD)(lay.x0 + (lay.x1 - lay.x0) / 2 + 4);
-  lay.row1_y = (WORD)(lay.content_y + 2);
-  lay.row2_y = (WORD)(lay.row1_y + lay.field_h + 4);
-  lay.below_fields = (WORD)(lay.row2_y + lay.field_h + 6);
-  (void)lh;
+  half = (WORD)((lay.x1 - lay.x0) / 2);
+  /* side by side needs room for a useful name field */
+  lay.narrow = half - lay.label_w - 12 < text_width("MMMMMMMMMMMM");
+
+  if (!lay.narrow) {
+    WORD col2 = (WORD)(lay.x0 + half + 4);
+    WORD row1 = (WORD)(lay.content_y + 2);
+    WORD row2 = (WORD)(row1 + lay.field_h + 4);
+    lay.lx[F_NAME] = lay.lx[F_DATE] = lay.x0;
+    lay.lx[F_PROGRAM] = lay.lx[F_PALETTE] = col2;
+    lay.fy[F_NAME] = lay.fy[F_PROGRAM] = row1;
+    lay.fy[F_DATE] = lay.fy[F_PALETTE] = row2;
+    lay.fw[F_NAME] = (WORD)(half - lay.label_w - 12);
+    lay.fw[F_PROGRAM] = (WORD)(lay.x1 - col2 - lay.label_w);
+    lay.fw[F_DATE] = date_w;
+    lay.fw[F_PALETTE] = pal_w;
+    lay.swatch_x = (WORD)(col2 + lay.label_w + pal_w + 8);
+    lay.swatch_y = (WORD)(row2 + 2);
+    lay.swatch_h = (WORD)(lay.field_h - 4);
+    lay.below_fields = (WORD)(row2 + lay.field_h + 6);
+  } else {
+    WORD avail;
+    lay.label_w = (WORD)(text_width("Designed") + 8);
+    avail = (WORD)(lay.x1 - lay.x0 - lay.label_w);
+    for (i = 0; i < 4; i++) {
+      lay.lx[i] = lay.x0;
+      lay.fy[i] = (WORD)(lay.content_y + 2 + i * (lay.field_h + 3));
+      lay.fw[i] = avail;
+    }
+    if (date_w < avail) lay.fw[F_DATE] = date_w;
+    if (pal_w < avail) lay.fw[F_PALETTE] = pal_w;
+    /* the colours go under the palette */
+    lay.swatch_x = (WORD)(lay.x0 + lay.label_w);
+    lay.swatch_y = (WORD)(lay.fy[F_PALETTE] + lay.field_h + 2);
+    lay.swatch_h = 5;
+    lay.below_fields = (WORD)(lay.swatch_y + lay.swatch_h + 6);
+  }
+  for (i = 0; i < 4; i++) lay.fx[i] = (WORD)(lay.lx[i] + lay.label_w);
 }
 
 /* ---- status line */
+
+#define LIST_HINT "Double-click a project to open it.  Right Amiga+N: new project."
 
 static void draw_status(void) {
   WORD y = lay.status_y, pw;
@@ -84,8 +131,9 @@ static void draw_status(void) {
   } else {
     draw_text_fit(lay.x0, y, (WORD)(lay.x1 - lay.x0), PEN_MUTED,
                   app.status[0] ? app.status
-                                : "Double-click a project to open it.  "
-                                  "Amiga+N: new project.");
+                                : text_width(LIST_HINT) <= lay.x1 - lay.x0
+                                    ? LIST_HINT
+                                    : "Double-click to open a project.");
   }
 }
 
@@ -111,32 +159,46 @@ static void draw_arrow(WORD x0, WORD y0, WORD x1, WORD y1, int up, int id) {
 }
 
 static void draw_list(void) {
-  WORD x0 = lay.x0, x1 = lay.x1, y, bx, lh = line_height();
-  WORD scroll_w = 14, cx_prog, cx_date, cx_assets, cx_upd, cx_end;
+  WORD x0 = lay.x0, x1 = lay.x1, y, bx, nx, lh = line_height();
+  WORD scroll_w = 14, cx_prog, cx_date, cx_assets, cx_upd, cx_end, room;
   WORD date_w = (WORD)(text_width("2026-12-12") + 12);
   WORD assets_w = (WORD)(text_width("SPR CHR MAP") + 12);
+  WORD name_min = text_width("MMMMMMMMMM");
+  int show_prog, show_date, show_assets;
   char drawer[PREFS_PATH_MAX + 16];
   int r;
 
   draw_title(x0, x1, lay.y0, "MY PROJECTS");
   y = lay.content_y;
   bx = draw_button(x1, y, "Open file...", 0, HIT_OPEN);
-  draw_button((WORD)(bx - 6), y, "New project", 1, HIT_NEW);
+  nx = draw_button((WORD)(bx - 6), y, "New project", 1, HIT_NEW);
   snprintf(drawer, sizeof drawer, "Drawer: %s", app.prefs.projects_dir);
-  draw_text_fit(x0, (WORD)(y + 3), (WORD)(bx - x0 - text_width("New project") - 40),
-                PEN_MUTED, drawer);
-  y = (WORD)(y + lh + 10);
+  room = (WORD)(nx - x0 - 12);
+  if (room >= text_width("Drawer: Work:Projects")) {
+    draw_text_fit(x0, (WORD)(y + 3), room, PEN_MUTED, drawer);
+    y = (WORD)(y + lh + 10);
+  } else { /* too narrow beside the buttons: its own line */
+    y = (WORD)(y + lh + 8);
+    draw_text_fit(x0, y, (WORD)(x1 - x0), PEN_MUTED, drawer);
+    y = (WORD)(y + lh + 4);
+  }
 
+  /* columns, dropped right to left (program first) when space runs out */
   cx_end = (WORD)(x1 - scroll_w - 4);
+  room = (WORD)(cx_end - x0);
+  show_date = show_assets = 1;
+  show_prog = room - 2 * date_w - assets_w >= 2 * name_min;
+  if (room - 2 * date_w - assets_w < name_min) show_date = 0;
+  if (!show_date && room - date_w - assets_w < name_min) show_assets = 0;
   cx_upd = (WORD)(cx_end - date_w);
-  cx_assets = (WORD)(cx_upd - assets_w);
-  cx_date = (WORD)(cx_assets - date_w);
-  cx_prog = (WORD)(x0 + (cx_date - x0) * 3 / 5);
+  cx_assets = show_assets ? (WORD)(cx_upd - assets_w) : cx_upd;
+  cx_date = show_date ? (WORD)(cx_assets - date_w) : cx_assets;
+  cx_prog = show_prog ? (WORD)(x0 + (cx_date - x0) * 3 / 5) : cx_date;
 
   draw_text((WORD)(x0 + 4), y, PEN_MUTED, "NAME");
-  draw_text(cx_prog, y, PEN_MUTED, "PROGRAM");
-  draw_text(cx_date, y, PEN_MUTED, "DESIGNED");
-  draw_text(cx_assets, y, PEN_MUTED, "SPR CHR MAP");
+  if (show_prog) draw_text(cx_prog, y, PEN_MUTED, "PROGRAM");
+  if (show_date) draw_text(cx_date, y, PEN_MUTED, "DESIGNED");
+  if (show_assets) draw_text(cx_assets, y, PEN_MUTED, "SPR CHR MAP");
   draw_text(cx_upd, y, PEN_MUTED, "UPDATED");
   y = (WORD)(y + lh);
   draw_hline(x0, x1, (WORD)(y - 2), PEN_RULE);
@@ -166,21 +228,27 @@ static void draw_list(void) {
     if (e->error[0]) {
       const char *file = (const char *)FilePart((STRPTR)e->path);
       WORD w = draw_text_fit((WORD)(x0 + 4), (WORD)(ry + 2),
-                             (WORD)(cx_prog - x0 - 8), PEN_TEXT, file);
+                             (WORD)((cx_end - x0) / 2 - 8), PEN_TEXT, file);
       draw_text_fit((WORD)(x0 + 12 + w), (WORD)(ry + 2),
                     (WORD)(cx_end - x0 - w - 16), PEN_MUTED, e->error);
     } else {
       draw_text_fit((WORD)(x0 + 4), (WORD)(ry + 2), (WORD)(cx_prog - x0 - 8),
-                    PEN_TEXT, e->name[0] ? e->name : "(untitled)");
-      draw_text_fit(cx_prog, (WORD)(ry + 2), (WORD)(cx_date - cx_prog - 8),
-                    PEN_MUTED, e->program);
-      draw_text_fit(cx_date, (WORD)(ry + 2), date_w, PEN_MUTED, e->designed);
-      snprintf(assets, sizeof assets, "%3ld %3ld %3ld", e->sprites, e->charsets,
-               e->maps);
-      draw_text(cx_assets, (WORD)(ry + 2), PEN_MUTED, assets);
+                    PEN_TEXT, e->sum.name[0] ? e->sum.name : "(untitled)");
+      if (show_prog) {
+        draw_text_fit(cx_prog, (WORD)(ry + 2), (WORD)(cx_date - cx_prog - 8),
+                      PEN_MUTED, e->sum.program);
+      }
+      if (show_date) {
+        draw_text_fit(cx_date, (WORD)(ry + 2), date_w, PEN_MUTED, e->sum.designed);
+      }
+      if (show_assets) {
+        snprintf(assets, sizeof assets, "%3ld %3ld %3ld", e->sum.sprites,
+                 e->sum.charsets, e->sum.maps);
+        draw_text(cx_assets, (WORD)(ry + 2), PEN_MUTED, assets);
+      }
       {
         char day[11];
-        strncpy(day, e->updated, 10);
+        strncpy(day, e->sum.updated, 10);
         day[10] = 0;
         draw_text(cx_upd, (WORD)(ry + 2), PEN_MUTED, day);
       }
@@ -247,9 +315,6 @@ static const char *string_of(struct Gadget *g) {
 static void create_gadgets(void) {
   struct NewGadget ng;
   struct Gadget *g;
-  WORD half = (WORD)((lay.x1 - lay.x0) / 2);
-  WORD fw1 = (WORD)(half - lay.label_w - 12);
-  WORD fw2 = (WORD)(lay.x1 - lay.col2_x - lay.label_w);
   int i, active = 0;
   const char *pid = c64_text(app.project, "palette", NULL);
 
@@ -269,28 +334,30 @@ static void create_gadgets(void) {
   ng.ng_VisualInfo = app.vi;
   ng.ng_Height = lay.field_h;
 
-  ng.ng_LeftEdge = (WORD)(lay.x0 + lay.label_w);
-  ng.ng_TopEdge = lay.row1_y;
-  ng.ng_Width = fw1;
+  ng.ng_LeftEdge = lay.fx[F_NAME];
+  ng.ng_TopEdge = lay.fy[F_NAME];
+  ng.ng_Width = lay.fw[F_NAME];
   ng.ng_GadgetID = GID_NAME;
   app.g_name = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
                                 (ULONG)field_seen[0], GTST_MaxChars, 200, TAG_END);
 
-  ng.ng_LeftEdge = (WORD)(lay.col2_x + lay.label_w);
-  ng.ng_Width = fw2;
+  ng.ng_LeftEdge = lay.fx[F_PROGRAM];
+  ng.ng_TopEdge = lay.fy[F_PROGRAM];
+  ng.ng_Width = lay.fw[F_PROGRAM];
   ng.ng_GadgetID = GID_PROGRAM;
   app.g_program = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
                                    (ULONG)field_seen[1], GTST_MaxChars, 200, TAG_END);
 
-  ng.ng_LeftEdge = (WORD)(lay.x0 + lay.label_w);
-  ng.ng_TopEdge = lay.row2_y;
-  ng.ng_Width = (WORD)(text_width("0000-00-00") + 24);
+  ng.ng_LeftEdge = lay.fx[F_DATE];
+  ng.ng_TopEdge = lay.fy[F_DATE];
+  ng.ng_Width = lay.fw[F_DATE];
   ng.ng_GadgetID = GID_DATE;
   app.g_date = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
                                 (ULONG)field_seen[2], GTST_MaxChars, 10, TAG_END);
 
-  ng.ng_LeftEdge = (WORD)(lay.col2_x + lay.label_w);
-  ng.ng_Width = (WORD)(text_width("Community Colors") + 36);
+  ng.ng_LeftEdge = lay.fx[F_PALETTE];
+  ng.ng_TopEdge = lay.fy[F_PALETTE];
+  ng.ng_Width = lay.fw[F_PALETTE];
   ng.ng_GadgetID = GID_PALETTE;
   app.g_palette = g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels,
                                    (ULONG)palette_labels, GTCY_Active, active, TAG_END);
@@ -374,7 +441,7 @@ static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *tit
   int rows = (y1 - y - lh - 4) / lh;
 
   snprintf(head, sizeof head, "%s (%lu)", title, (unsigned long)n);
-  draw_text(x0, y, PEN_TEXT, head);
+  draw_text_fit(x0, y, (WORD)(x1 - x0), PEN_TEXT, head);
   draw_hline(x0, x1, (WORD)(y + lh - 2), PEN_RULE_SOFT);
   y = (WORD)(y + lh + 2);
   for (i = 0; i < n; i++) {
@@ -409,8 +476,9 @@ static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *tit
       j_as_int(j_get(a, "height"), &h);
       snprintf(detail, sizeof detail, "%ldx%ld", w, h);
     }
+    if (x1 - x0 < text_width("MMMMMMMMMMMM")) detail[0] = 0; /* narrow: names only */
     {
-      WORD dw = text_width(detail);
+      WORD dw = detail[0] ? text_width(detail) : -8;
       draw_text_fit(x0, y, (WORD)(x1 - x0 - dw - 8), PEN_TEXT,
                     name[0] ? name : "(unnamed)");
       draw_text((WORD)(x1 - dw), y, PEN_MUTED, detail);
@@ -429,21 +497,19 @@ static void draw_project(void) {
   draw_title(x0, x1, lay.y0, "PROJECT");
   draw_button(x1, (WORD)(lay.y0 - 3), "Save as...", 0, HIT_SAVE_AS);
 
-  draw_text(x0, (WORD)(lay.row1_y + 3), PEN_MUTED, "Name");
-  draw_text(lay.col2_x, (WORD)(lay.row1_y + 3), PEN_MUTED, "Program");
-  draw_text(x0, (WORD)(lay.row2_y + 3), PEN_MUTED, "Date designed");
-  draw_text(lay.col2_x, (WORD)(lay.row2_y + 3), PEN_MUTED, "Palette");
+  for (i = 0; i < 4; i++) {
+    draw_text(lay.lx[i], (WORD)(lay.fy[i] + 3), PEN_MUTED, field_labels[lay.narrow][i]);
+  }
 
-  /* the palette's 16 colours, after the cycle gadget */
-  if (app.g_palette) {
-    WORD sx = (WORD)(app.g_palette->LeftEdge + app.g_palette->Width + 8);
-    WORD sw = (WORD)((x1 - sx) / 16);
+  /* the palette's 16 colours */
+  {
+    WORD sw = (WORD)((x1 - lay.swatch_x) / 16);
     if (sw > 10) sw = 10;
     if (sw >= 3) {
       for (i = 0; i < 16; i++) {
-        WORD bx = (WORD)(sx + i * sw);
-        draw_fill(bx, (WORD)(lay.row2_y + 2), (WORD)(bx + sw - 2),
-                  (WORD)(lay.row2_y + lay.field_h - 3), PEN_C64(i));
+        WORD bx = (WORD)(lay.swatch_x + i * sw);
+        draw_fill(bx, lay.swatch_y, (WORD)(bx + sw - 2),
+                  (WORD)(lay.swatch_y + lay.swatch_h - 1), PEN_C64(i));
       }
     }
   }
@@ -460,10 +526,11 @@ static void draw_project(void) {
   y = (WORD)(y + lh * 2 + 6);
 
   colw = (WORD)((x1 - x0 - 24) / 3);
-  draw_asset_column(x0, (WORD)(x0 + colw), y, lay.status_y, "SPRITE SETS",
-                    "spriteSets", HIT_SPRITES);
+  draw_asset_column(x0, (WORD)(x0 + colw), y, lay.status_y,
+                    lay.narrow ? "SPRITES" : "SPRITE SETS", "spriteSets", HIT_SPRITES);
   draw_asset_column((WORD)(x0 + colw + 12), (WORD)(x0 + colw * 2 + 12), y,
-                    lay.status_y, "CHARSETS", "charsets", HIT_CHARSETS);
+                    lay.status_y, lay.narrow ? "CHARS" : "CHARSETS", "charsets",
+                    HIT_CHARSETS);
   draw_asset_column((WORD)(x0 + colw * 2 + 24), x1, y, lay.status_y, "MAPS",
                     "maps", HIT_MAPS);
 }

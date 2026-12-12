@@ -8,6 +8,7 @@
 #include "core/json.h"
 #include "core/palette.h"
 #include "core/prefs.h"
+#include "core/summary.h"
 
 #define APP_NAME "C64-Pad"
 #define APP_VERSION "0.1.0"
@@ -33,20 +34,19 @@ enum {
 #define SCREEN_DEPTH 5
 
 #define PATH_MAX_LEN 256
-/* FFS/OFS names are at most 30 characters, ".c64pad" included. */
-#define FILE_BASE_MAX 23
+/* FFS/OFS names are at most 30 characters, and longer ones may be cut
+   short without an error. A project's own name stays short enough that
+   "<name>.c64pad.tmp", written while saving, fits too. */
+#define FFS_NAME_MAX 30
+#define FILE_BASE_MAX 19
 
 typedef enum PageId { PAGE_LIST, PAGE_PROJECT } PageId;
 
 /* A row on the projects page. Texts are Latin-1, ready to draw. */
 typedef struct Entry {
   char path[PATH_MAX_LEN];
-  char name[80];
-  char program[64];
-  char designed[12];
-  char updated[28]; /* updatedAt, which also sorts the list */
-  long sprites, charsets, maps;
-  char error[120]; /* non-empty: the file could not be opened */
+  ProjectSummary sum; /* name, program, dates and asset counts, Latin-1 */
+  char error[120];    /* non-empty: the file could not be opened */
 } Entry;
 
 typedef struct Hit {

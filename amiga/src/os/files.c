@@ -63,8 +63,17 @@ static int write_all(const char *path, const char *data, size_t len) {
 int file_write_safely(const char *path, const char *data, size_t len,
                       const char *replaces) {
   char tmp[PATH_MAX_LEN + 8];
+  size_t part;
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
-  if (!write_all(tmp, data, len)) return 0;
+  /* A name FFS would cut short could land on the file itself, which is
+     then deleted below: shorten the temporary name instead. Only names
+     chosen with Save as get this long; such a .tmp is never deleted. */
+  part = strlen((const char *)FilePart((STRPTR)tmp));
+  if (part > FFS_NAME_MAX) {
+    size_t keep = strlen(tmp) - part + (FFS_NAME_MAX - 4);
+    strcpy(tmp + keep, ".tmp");
+  }
+  if (Stricmp_like(tmp, path) == 0 || !write_all(tmp, data, len)) return 0;
   if (replaces && Stricmp_like(replaces, path) != 0 && file_exists(replaces)) {
     DeleteFile((STRPTR)replaces);
   }
@@ -177,40 +186,40 @@ void entries_free(void) {
 static int by_updated_desc(const void *a, const void *b) {
   const Entry *x = a, *y = b;
   if (x->error[0] != y->error[0]) return x->error[0] ? 1 : -1;
-  return strcmp(y->updated, x->updated);
+  return strcmp(y->sum.updated, x->sum.updated);
+}
+
+static int room_for_full_load(size_t len) {
+  return AvailMem(MEMF_ANY | MEMF_LARGEST) >= len * 2 + 65536;
 }
 
 static void summarise(Entry *e) {
-  size_t len, slen;
+  size_t len;
   char *text = file_read(e->path, &len);
-  const char *s;
-  JNode *p = NULL;
   if (!text) {
     strcpy(e->error, "Could not read the file");
     return;
   }
-  if (AvailMem(MEMF_ANY | MEMF_LARGEST) < len * 2 + 65536) {
-    free(text);
-    strcpy(e->error, "Not enough memory to read this project");
-    return;
-  }
-  if (c64_project_load(text, len, &p, e->error, sizeof e->error) != MODEL_OK) {
-    free(text);
-    return;
-  }
+  c64_project_summary(text, len, &e->sum, e->error, sizeof e->error, room_for_full_load);
   free(text);
-  s = c64_text(p, "name", &slen);
-  c64_to_latin1(s, slen, e->name, sizeof e->name, 1);
-  s = c64_text(p, "program", &slen);
-  c64_to_latin1(s, slen, e->program, sizeof e->program, 1);
-  s = c64_text(p, "dateDesigned", &slen);
-  c64_to_latin1(s, slen, e->designed, sizeof e->designed, 1);
-  s = c64_text(p, "updatedAt", &slen);
-  c64_to_latin1(s, slen, e->updated, sizeof e->updated, 1);
-  e->sprites = (long)c64_count(p, "spriteSets");
-  e->charsets = (long)c64_count(p, "charsets");
-  e->maps = (long)c64_count(p, "maps");
-  j_free(p);
+}
+
+/*
+ * Whether a file in the drawer is a project. FFS keeps 30 characters of a
+ * name, so a long name copied from elsewhere can lose the end of ".c64pad";
+ * such files are listed too, and saving one gives it a proper name.
+ */
+static int is_project_file(const char *name) {
+  size_t n = strlen(name), k;
+  if (ends_with(name, PROJECT_FILE_EXTENSION)) return 1;
+  if (n != FFS_NAME_MAX) return 0;
+  for (k = 2; k < sizeof PROJECT_FILE_EXTENSION - 1; k++) {
+    char cut[sizeof PROJECT_FILE_EXTENSION];
+    memcpy(cut, PROJECT_FILE_EXTENSION, k);
+    cut[k] = 0;
+    if (ends_with(name, cut)) return 1;
+  }
+  return 0;
 }
 
 void projects_scan(void) {
@@ -236,7 +245,7 @@ void projects_scan(void) {
         tmps = grown;
         strcpy(tmps[n_tmps++], name);
       }
-    } else if (ends_with(name, PROJECT_FILE_EXTENSION)) {
+    } else if (is_project_file(name)) {
       if (app.n_entries == cap) {
         int ncap = cap ? cap * 2 : 16;
         Entry *grown = realloc(app.entries, (size_t)ncap * sizeof(Entry));
