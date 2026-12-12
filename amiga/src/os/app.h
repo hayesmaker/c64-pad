@@ -70,11 +70,13 @@ enum {
   HIT_LIST_UP,
   HIT_LIST_DOWN,
   HIT_ROW = 100,     /* + row index on screen */
-  HIT_SPRITES = 200, /* + asset index */
+  HIT_SPRITES = 200, /* + row in the column, or ASSET_BACK / ASSET_MORE */
   HIT_CHARSETS = 300,
   HIT_MAPS = 400,
   HIT_SHEET = 500 /* 500-999: the worksheet pages' own */
 };
+#define ASSET_BACK 98 /* a column's "previous" and "more" rows */
+#define ASSET_MORE 99
 
 /* What the Sprite Worksheet is showing (the app keeps these per session). */
 typedef struct SpriteView {
@@ -152,6 +154,8 @@ typedef struct App {
   SpriteView sv;
   CharView cv;
   int rmb_trapped; /* the right button erases while over a grid */
+  /* the project page's asset columns: first item shown (sprites, chars, maps) */
+  int asset_first[3];
 } App;
 
 extern App app;

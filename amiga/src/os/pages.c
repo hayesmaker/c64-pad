@@ -449,27 +449,51 @@ static void wrap_text(WORD x0, WORD x1, WORD y, int max_lines, ULONG pen,
   }
 }
 
+/* Which of the columns (0 sprites, 1 chars, 2 maps) a hit base is. */
+static int column_of(int hit_base) { return (hit_base - HIT_SPRITES) / 100; }
+
+/* Rows that fit under a column's heading (all three alike), as last drawn. */
+static int last_rows;
+
+static int column_rows(WORD y, WORD y1) {
+  WORD lh = line_height();
+  last_rows = (y1 - y - lh - 4) / lh;
+  return last_rows;
+}
+
+/* Pages of a column: the first shows rows-1 items and "more", later
+   ones "previous", rows-2 items and "more" (the last may fit one more). */
+static int column_shown(int first, int rows, int n) {
+  int room = rows - (first > 0 ? 1 : 0);
+  if (rows < 3) return n - first < rows ? n - first : rows - 1;
+  return n - first <= room ? n - first : room - 1;
+}
+
 static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *title,
                               const char *list, int hit_base) {
   const JNode *items = j_get(app.project, list);
   WORD lh = line_height();
   size_t i, n = items ? items->u.arr.n : 0;
   char head[48], name[80], detail[48];
-  int rows = (y1 - y - lh - 4) / lh;
+  int rows = column_rows(y, y1), col = column_of(hit_base), *first = &app.asset_first[col];
+  int shown, row = 0;
 
+  if (*first >= (int)n || rows < 3) *first = 0;
+  shown = column_shown(*first, rows, (int)n);
   snprintf(head, sizeof head, "%s (%lu)", title, (unsigned long)n);
   draw_text_fit(x0, y, (WORD)(x1 - x0), PEN_TEXT, head);
   draw_hline(x0, x1, (WORD)(y + lh - 2), PEN_RULE_SOFT);
   y = (WORD)(y + lh + 2);
-  for (i = 0; i < n; i++) {
+  if (*first > 0) {
+    snprintf(detail, sizeof detail, "^ previous (%d)", *first);
+    draw_text(x0, y, PEN_PRIMARY, detail);
+    add_hit(x0, y, x1, (WORD)(y + lh - 1), hit_base + ASSET_BACK);
+    y = (WORD)(y + lh);
+  }
+  for (i = (size_t)*first; i < n && row < shown; i++, row++) {
     const JNode *a = items->u.arr.items[i];
     size_t len;
     const char *s;
-    if ((int)i == rows - 1 && n > (size_t)rows) {
-      snprintf(detail, sizeof detail, "+ %lu more", (unsigned long)(n - i));
-      draw_text(x0, y, PEN_MUTED, detail);
-      break;
-    }
     s = c64_text(a, "name", &len);
     c64_to_latin1(s, len, name, sizeof name, 1);
     detail[0] = 0;
@@ -500,8 +524,13 @@ static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *tit
                     name[0] ? name : "(unnamed)");
       draw_text((WORD)(x1 - dw), y, PEN_MUTED, detail);
     }
-    add_hit(x0, y, x1, (WORD)(y + lh - 1), hit_base + (int)i);
+    add_hit(x0, y, x1, (WORD)(y + lh - 1), hit_base + row);
     y = (WORD)(y + lh);
+  }
+  if (i < n) {
+    snprintf(detail, sizeof detail, "+ %lu more", (unsigned long)(n - i));
+    draw_text(x0, y, PEN_PRIMARY, detail);
+    add_hit(x0, y, x1, (WORD)(y + lh - 1), hit_base + ASSET_MORE);
   }
 }
 
@@ -629,10 +658,26 @@ static void show_list(void) {
   if (app.list_sel >= app.list_rows) list_select(app.list_sel);
 }
 
+static int asset_rows(void) { return last_rows; }
+
 static void asset_clicked(int hit) {
-  if (hit >= HIT_MAPS) set_status("The Screen Worksheet arrives in phase 4.");
-  else if (hit >= HIT_CHARSETS) open_charset(hit - HIT_CHARSETS);
-  else open_sprite_set(hit - HIT_SPRITES);
+  int base = hit >= HIT_MAPS ? HIT_MAPS : hit >= HIT_CHARSETS ? HIT_CHARSETS : HIT_SPRITES;
+  int col = column_of(base), row = hit - base, *first = &app.asset_first[col];
+  if (row == ASSET_MORE || row == ASSET_BACK) {
+    int rows = asset_rows();
+    if (row == ASSET_MORE) {
+      *first += column_shown(*first, rows, 1 << 30);
+    } else {
+      *first -= rows - 2;
+      if (*first < rows - 1) *first = 0;
+    }
+    page_draw();
+    return;
+  }
+  row += *first;
+  if (base == HIT_MAPS) set_status("The Screen Worksheet arrives in phase 4.");
+  else if (base == HIT_CHARSETS) open_charset(row);
+  else open_sprite_set(row);
 }
 
 void open_sprite_set(int index) {
@@ -858,6 +903,7 @@ void project_close(void) {
   undo_clear(&app.undo);
   sprite_view_reset();
   char_view_reset();
+  memset(app.asset_first, 0, sizeof app.asset_first);
   screen_set_palette(c64_palette_find(NULL));
   show_list();
 }
@@ -866,6 +912,7 @@ static void project_adopt(JNode *p, const char *path) {
   undo_clear(&app.undo);
   sprite_view_reset();
   char_view_reset();
+  memset(app.asset_first, 0, sizeof app.asset_first);
   app.project = p;
   strncpy(app.project_path, path, PATH_MAX_LEN - 1);
   app.project_path[PATH_MAX_LEN - 1] = 0;
