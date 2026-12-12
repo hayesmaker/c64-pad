@@ -84,19 +84,47 @@ static void run(void) {
   while (!app.quit && app.win) {
     struct Window *win = app.win;
     struct IntuiMessage *msg;
+    /* Mouse moves still queued behind one another are stale: only the last
+       is handled (strokes join the points up), so drawing never lags. */
+    int moved = 0;
+    WORD move_x = 0, move_y = 0;
     WaitPort(win->UserPort);
-    while (!app.quit && app.win == win &&
-           (msg = GT_GetIMsg(win->UserPort)) != NULL) {
-      ULONG cls = msg->Class, secs = msg->Seconds, micros = msg->Micros;
-      UWORD code = msg->Code, qual = msg->Qualifier;
-      WORD mx = msg->MouseX, my = msg->MouseY;
-      APTR iaddr = msg->IAddress;
+    while (!app.quit && app.win == win) {
+      ULONG cls, secs, micros;
+      UWORD code, qual;
+      WORD mx, my;
+      APTR iaddr;
+      msg = GT_GetIMsg(win->UserPort);
+      if (!msg) {
+        if (!moved) break;
+        moved = 0;
+        page_move(move_x, move_y);
+        continue;
+      }
+      cls = msg->Class;
+      secs = msg->Seconds;
+      micros = msg->Micros;
+      code = msg->Code;
+      qual = msg->Qualifier;
+      mx = msg->MouseX;
+      my = msg->MouseY;
+      iaddr = msg->IAddress;
       GT_ReplyIMsg(msg);
+      if (cls == IDCMP_MOUSEMOVE) {
+        moved = 1;
+        move_x = mx;
+        move_y = my;
+        continue;
+      }
+      if (moved && cls != IDCMP_INTUITICKS) {
+        moved = 0;
+        page_move(move_x, move_y);
+        if (app.quit || app.win != win) break;
+      }
 
       switch (cls) {
         case IDCMP_MENUPICK: menu_pick(code); break;
         case IDCMP_MOUSEBUTTONS: page_button(code, mx, my, secs, micros); break;
-        case IDCMP_MOUSEMOVE: page_move(mx, my); break;
         case IDCMP_RAWKEY:
           if (!(code & IECODE_UP_PREFIX)) page_key(code, qual);
           break;

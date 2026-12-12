@@ -17,6 +17,7 @@
  */
 #include <devices/inputevent.h>
 #include <graphics/gfx.h>
+#include <graphics/gfxmacros.h>
 #include <graphics/rastport.h>
 #include <intuition/intuition.h>
 #include <proto/exec.h>
@@ -240,25 +241,26 @@ static void layout(void) {
   clamp_view();
 }
 
-/* ---- the cell cache */
+/* ---- the cell cache, and the strip a row of cells is put together in
+   (so a row costs one blit to the window, not one per cell) */
 
-static struct BitMap *cache;
-static struct RastPort cache_rp;
+static struct BitMap *cache, *strip;
+static struct RastPort cache_rp, strip_rp;
 static long *cache_tag; /* the code in each slot, -1 for none */
 static int cache_slots;
-static WORD cache_w, cache_h;
+static WORD cache_w, cache_h, strip_w, strip_h;
 #define CACHE_COLS 16
 #define CACHE_BYTES 98304L
 
 static void cache_free(void) {
-  if (cache) {
-    WaitBlit();
-    FreeBitMap(cache);
-  }
-  cache = NULL;
+  if (cache || strip) WaitBlit();
+  if (cache) FreeBitMap(cache);
+  if (strip) FreeBitMap(strip);
+  cache = strip = NULL;
   free(cache_tag);
   cache_tag = NULL;
   cache_slots = 0;
+  strip_w = strip_h = 0;
 }
 
 static void cache_invalidate(void) {
@@ -266,12 +268,36 @@ static void cache_invalidate(void) {
   for (i = 0; i < cache_slots; i++) cache_tag[i] = -1;
 }
 
+static void strip_ensure(void) {
+  WORD w = (WORD)(L.cols * L.pitch_x), h = L.pitch_y;
+  if (strip && strip_w == w && strip_h == h) return;
+  if (strip) {
+    WaitBlit();
+    FreeBitMap(strip);
+  }
+  strip = AllocBitMap((ULONG)w, (ULONG)h, SCREEN_DEPTH, 0, RP->BitMap);
+  strip_w = strip ? w : 0;
+  strip_h = strip ? h : 0;
+  if (strip) {
+    InitRastPort(&strip_rp);
+    strip_rp.BitMap = strip;
+  }
+}
+
 /* A cache for the zoom shown, if there is memory for one. */
 static void cache_ensure(void) {
   long per, slots;
   int rows;
+  strip_ensure();
   if (cache && cache_w == L.cell_w && cache_h == L.cell_h && cache_slots >= 1) return;
-  cache_free();
+  if (cache) {
+    WaitBlit();
+    FreeBitMap(cache);
+    cache = NULL;
+  }
+  free(cache_tag);
+  cache_tag = NULL;
+  cache_slots = 0;
   per = (long)L.cell_w * L.cell_h * SCREEN_DEPTH / 8;
   slots = per > 0 ? CACHE_BYTES / per : 0;
   if (slots > MAX_BITMAP_TILES) slots = MAX_BITMAP_TILES;
@@ -295,6 +321,27 @@ static void cache_ensure(void) {
 }
 
 /* ---- drawing cells */
+
+/* What drawing cells needs, looked up once per drawing rather than per cell. */
+typedef struct {
+  JNode *map;
+  const JNode *cs;
+  const uint16_t *cells;
+  const uint8_t *cc;
+  long mw, mh, ncodes;
+} Ctx;
+
+static int ctx_get(Ctx *c) {
+  c->map = cur_map();
+  if (!c->map) return 0;
+  c->cs = cur_cs();
+  c->cells = c64_map_cells(c->map);
+  c->cc = c64_map_cell_colors(c->map);
+  c->mw = c64_map_width(c->map);
+  c->mh = c64_map_height(c->map);
+  c->ncodes = c->cs ? (long)c64_code_count(c->cs) : 0;
+  return c->cells != NULL;
+}
 
 /* The colours of a cell's 8x8 hires pixels: the char's own, or (bitmap)
    with the cell's own colours over them. */
@@ -334,42 +381,83 @@ static void fill_runs(struct RastPort *rp, const uint8_t *c, WORD x, WORD y, WOR
   }
 }
 
-/* Cell (cx, cy) of the map, if it is in view. */
-static void draw_cell(long cx, long cy) {
-  JNode *map = cur_map();
-  const JNode *cs = cur_cs();
-  const uint8_t *cc = c64_map_cell_colors(map), *own = NULL;
-  WORD x, y, sx = (WORD)(L.cell_w / 8), sy = (WORD)(L.cell_h / 8);
-  long code;
+/* draw_stipple's texture, into any rastport */
+static void stipple(struct RastPort *rp, WORD x0, WORD y0, WORD x1, WORD y1) {
+  static UWORD pattern[4] = {0xAAAA, 0xAAAA, 0x5555, 0x5555};
+  UBYTE mode = rp->DrawMode, bpen = rp->BgPen;
+  SetAPen(rp, PEN_RULE);
+  SetBPen(rp, PEN_PAPER);
+  SetDrMd(rp, JAM2);
+  SetAfPt(rp, pattern, 2);
+  RectFill(rp, x0, y0, x1, y1);
+  SetAfPt(rp, NULL, 0);
+  SetDrMd(rp, mode);
+  SetBPen(rp, bpen);
+}
+
+/* Cell (cx, cy) at (x, y): into the strip's bitmap bm, or with bm NULL
+   into the window. */
+static void put_cell(const Ctx *c, long cx, long cy, struct RastPort *rp, struct BitMap *bm, WORD x,
+                     WORD y) {
+  long code = c->cells[cy * c->mw + cx];
+  const uint8_t *own = NULL;
   uint8_t px[64];
-  if (!view_shown() || cx < MV.vx || cy < MV.vy || cx >= MV.vx + L.cols || cy >= MV.vy + L.rows) return;
-  code = c64_map_cell(map, cx, cy);
-  if (code < 0) return;
-  x = (WORD)(L.vx0 + (cx - MV.vx) * L.pitch_x);
-  y = (WORD)(L.vy0 + (cy - MV.vy) * L.pitch_y);
-  if (!cs || code >= code_count()) {
+  if (!c->cs || code >= c->ncodes) {
     /* a code the charset doesn't have */
-    draw_stipple(x, y, (WORD)(x + L.cell_w - 1), (WORD)(y + L.cell_h - 1), PEN_RULE, PEN_PAPER);
+    stipple(rp, x, y, (WORD)(x + L.cell_w - 1), (WORD)(y + L.cell_h - 1));
     return;
   }
-  if (cc) {
-    const uint8_t *o = cc + (cy * map_w() + cx) * 3;
+  if (c->cc) {
+    const uint8_t *o = c->cc + (cy * c->mw + cx) * 3;
     if (o[0] != CELL_COLOR_NONE || o[1] != CELL_COLOR_NONE || o[2] != CELL_COLOR_NONE) own = o;
   }
   if (!own && cache) {
     int slot = (int)(code % cache_slots);
     WORD bx = (WORD)((slot % CACHE_COLS) * L.cell_w), by = (WORD)((slot / CACHE_COLS) * L.cell_h);
     if (cache_tag[slot] != code) {
-      cell_pixels(cs, code, NULL, px);
-      fill_runs(&cache_rp, px, bx, by, sx, sy);
+      cell_pixels(c->cs, code, NULL, px);
+      fill_runs(&cache_rp, px, bx, by, (WORD)(L.cell_w / 8), (WORD)(L.cell_h / 8));
       cache_tag[slot] = code;
     }
-    BltBitMapRastPort(cache, bx, by, RP, x, y, L.cell_w, L.cell_h, 0xC0);
+    if (bm) BltBitMap(cache, bx, by, bm, x, y, L.cell_w, L.cell_h, 0xC0, 0xFF, NULL);
+    else BltBitMapRastPort(cache, bx, by, rp, x, y, L.cell_w, L.cell_h, 0xC0);
     return;
   }
-  cell_pixels(cs, code, own, px);
-  fill_runs(RP, px, x, y, sx, sy);
+  cell_pixels(c->cs, code, own, px);
+  fill_runs(rp, px, x, y, (WORD)(L.cell_w / 8), (WORD)(L.cell_h / 8));
 }
+
+/* The cells x0..x1, y0..y1 (ends exclusive) that are in view. A row of
+   more than one cell is put together in the strip (grid lines included)
+   and blitted to the window in one go. */
+static void draw_cells(long x0, long y0, long x1, long y1) {
+  Ctx c;
+  long cx, cy;
+  if (!view_shown() || !ctx_get(&c)) return;
+  if (x0 < MV.vx) x0 = MV.vx;
+  if (y0 < MV.vy) y0 = MV.vy;
+  if (x1 > MV.vx + L.cols) x1 = MV.vx + L.cols;
+  if (y1 > MV.vy + L.rows) y1 = MV.vy + L.rows;
+  if (x1 > c.mw) x1 = c.mw;
+  if (y1 > c.mh) y1 = c.mh;
+  if (x0 >= x1 || y0 >= y1) return;
+  for (cy = y0; cy < y1; cy++) {
+    WORD x = (WORD)(L.vx0 + (x0 - MV.vx) * L.pitch_x), y = (WORD)(L.vy0 + (cy - MV.vy) * L.pitch_y);
+    if (strip && x1 - x0 > 1) {
+      WORD w = (WORD)((x1 - x0) * L.pitch_x);
+      if (MV.grid) {
+        SetAPen(&strip_rp, PEN_GRID_MINOR);
+        RectFill(&strip_rp, 0, 0, (WORD)(w - 1), (WORD)(L.pitch_y - 1));
+      }
+      for (cx = x0; cx < x1; cx++) put_cell(&c, cx, cy, &strip_rp, strip, (WORD)((cx - x0) * L.pitch_x), 0);
+      BltBitMapRastPort(strip, 0, 0, RP, x, y, w, L.pitch_y, 0xC0);
+    } else {
+      for (cx = x0; cx < x1; cx++) put_cell(&c, cx, cy, RP, NULL, (WORD)(x + (cx - x0) * L.pitch_x), y);
+    }
+  }
+}
+
+static void draw_cell(long cx, long cy) { draw_cells(cx, cy, cx + 1, cy + 1); }
 
 /* The selection's outline, over the cells along its edges. */
 static void draw_sel_frame(void) {
@@ -393,15 +481,10 @@ static void draw_sel_frame(void) {
 
 /* Redraws the cells along a selection's edges (taking its outline away). */
 static void redraw_sel_edges(int x, int y, int w, int h) {
-  long i;
-  for (i = x; i < x + w; i++) {
-    draw_cell(i, y);
-    draw_cell(i, y + h - 1);
-  }
-  for (i = y; i < y + h; i++) {
-    draw_cell(x, i);
-    draw_cell(x + w - 1, i);
-  }
+  draw_cells(x, y, x + w, y + 1);
+  if (h > 1) draw_cells(x, y + h - 1, x + w, y + h);
+  draw_cells(x, y + 1, x + 1, y + h - 1);
+  if (w > 1) draw_cells(x + w - 1, y + 1, x + w, y + h - 1);
 }
 
 /* Scroll bars: a track with a knob, when the map is bigger than the view. */
@@ -440,7 +523,7 @@ static void draw_bars(void) {
 }
 
 static void draw_view(void) {
-  long cx, cy, mw = map_w(), mh = map_h();
+  long mw = map_w(), mh = map_h();
   WORD ex, ey;
   remove_hits(H_VIEWAREA, H_VIEWAREA);
   if (!view_shown()) return;
@@ -450,9 +533,7 @@ static void draw_view(void) {
   ey = (WORD)(L.vy0 + (mh - MV.vy < L.rows ? mh - MV.vy : L.rows) * L.pitch_y);
   draw_fill(L.vx0, L.vy0, L.vx1, L.vy1, PEN_RULE_SOFT);
   if (MV.grid) draw_fill(L.vx0, L.vy0, (WORD)(ex - 1), (WORD)(ey - 1), PEN_GRID_MINOR);
-  for (cy = MV.vy; cy < MV.vy + L.rows && cy < mh; cy++) {
-    for (cx = MV.vx; cx < MV.vx + L.cols && cx < mw; cx++) draw_cell(cx, cy);
-  }
+  draw_cells(MV.vx, MV.vy, MV.vx + L.cols, MV.vy + L.rows);
   draw_sel_frame();
   draw_bars();
   add_hit(L.vx0, L.vy0, (WORD)(ex - 1), (WORD)(ey - 1), H_VIEWAREA);
@@ -775,12 +856,46 @@ static void toggle_grid(void) {
   set_status(MV.grid ? "Grid on (G hides it)." : "Grid off (G shows it).");
 }
 
+/* Scrolling moves the cells still in view with one blit and draws only
+   the ones coming into view. */
 static void scroll_to(long vx, long vy) {
   int ox = MV.vx, oy = MV.vy;
+  long dx, dy, adx, ady, sc, sr, mw = map_w(), mh = map_h();
   MV.vx = (int)vx;
   MV.vy = (int)vy;
   clamp_view();
-  if (MV.vx != ox || MV.vy != oy) draw_view();
+  dx = MV.vx - ox;
+  dy = MV.vy - oy;
+  if (!dx && !dy) return;
+  if (!view_shown()) return;
+  /* the cells shown across and down (the same before and after: a map
+     wider than the view always fills it) */
+  sc = mw - MV.vx < L.cols ? mw - MV.vx : L.cols;
+  sr = mh - MV.vy < L.rows ? mh - MV.vy : L.rows;
+  adx = dx < 0 ? -dx : dx;
+  ady = dy < 0 ? -dy : dy;
+  if (adx >= sc || ady >= sr) {
+    draw_view();
+    return;
+  }
+  if (MV.has_sel) {
+    /* take the outline away where it was: it is clipped to the view */
+    int nx = MV.vx, ny = MV.vy;
+    MV.vx = ox;
+    MV.vy = oy;
+    redraw_sel_edges(MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h);
+    MV.vx = nx;
+    MV.vy = ny;
+  }
+  ClipBlit(RP, (WORD)(L.vx0 + (dx > 0 ? dx : 0) * L.pitch_x), (WORD)(L.vy0 + (dy > 0 ? dy : 0) * L.pitch_y), RP,
+           (WORD)(L.vx0 + (dx < 0 ? adx : 0) * L.pitch_x), (WORD)(L.vy0 + (dy < 0 ? ady : 0) * L.pitch_y),
+           (WORD)((sc - adx) * L.pitch_x), (WORD)((sr - ady) * L.pitch_y), 0xC0);
+  if (dx > 0) draw_cells(MV.vx + sc - dx, MV.vy, MV.vx + sc, MV.vy + sr);
+  else if (dx < 0) draw_cells(MV.vx, MV.vy, MV.vx + adx, MV.vy + sr);
+  if (dy > 0) draw_cells(MV.vx, MV.vy + sr - dy, MV.vx + sc, MV.vy + sr);
+  else if (dy < 0) draw_cells(MV.vx, MV.vy, MV.vx + sc, MV.vy + ady);
+  draw_sel_frame();
+  draw_bars();
 }
 
 static int paint_cell(int x, int y, void *ctx) {
