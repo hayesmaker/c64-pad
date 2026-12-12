@@ -1177,6 +1177,55 @@ static void add_overlay(void) {
   }
 }
 
+/* Sprites that can go over the selected one: not itself, nor one with an
+   overlay, nor one that is already an overlay. Returns how many. */
+static int overlay_choices(long *out, int max) {
+  JNode *set = cur_set();
+  size_t i, n = c64_sprite_count(set);
+  int k = 0;
+  for (i = 0; i < n && k < max; i++) {
+    if ((int)i == SV.sprite || c64_overlay_of(set, i) >= 0 || c64_overlay_base(set, i) >= 0) continue;
+    out[k++] = (long)i;
+  }
+  return k;
+}
+
+static void overlay_with(void) {
+  JNode *set = cur_set();
+  static char rows[64][48];
+  const char *items[64];
+  long index[64];
+  int n = overlay_choices(index, 64), i, pick, began;
+  char title[48];
+  if (c64_overlay_of(set, (size_t)SV.sprite) >= 0 || c64_overlay_base(set, (size_t)SV.sprite) >= 0) {
+    set_status("This sprite is already part of an overlay pair.");
+    return;
+  }
+  if (n == 0) {
+    set_status("No other sprite in this set can be an overlay.");
+    return;
+  }
+  for (i = 0; i < n; i++) {
+    const JNode *nm = j_get(c64_sprite_at(set, (size_t)index[i]), "name");
+    char name[40];
+    c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
+                  sizeof name, 1);
+    snprintf(rows[i], sizeof rows[i], "%ld \267 %s", index[i], name);
+    items[i] = rows[i];
+  }
+  snprintf(title, sizeof title, "Overlay on sprite %d", SV.sprite);
+  pick = choose_item(title, "Draw this sprite on top", items, n, 0, "Overlay");
+  if (pick < 0) return;
+  sync_name();
+  began = edit_begin(0);
+  if (c64_set_overlay(set, (size_t)SV.sprite, index[pick]) < 0) {
+    undo_cancel(&app.undo);
+    DisplayBeep(app.scr);
+    return;
+  }
+  if (edit_end(began, NULL)) redraw_all();
+}
+
 static void separate_overlay(void) {
   long base = c64_overlay_base(cur_set(), (size_t)SV.sprite);
   int began;
@@ -1711,6 +1760,7 @@ void sprite_page_menu(int id) {
     case M_SP_ADD: add_sprite(); break;
     case M_SP_DUP: structural(c64_duplicate_sprite, -1); break;
     case M_SP_OVERLAY: add_overlay(); break;
+    case M_SP_OVERLAY_WITH: overlay_with(); break;
     case M_SP_SEPARATE: separate_overlay(); break;
     case M_SP_LEFT: move_sprite(-1); break;
     case M_SP_RIGHT: move_sprite(1); break;
@@ -1746,6 +1796,10 @@ void sprite_menus_update(void) {
   menu_enable(MENU_EDIT, ITEM_PASTE, has && SV.has_clip);
   menu_enable(MENU_SPRITE, ITEM_SP_DUP, has);
   menu_enable(MENU_SPRITE, ITEM_SP_OVERLAY, has && !paired);
+  {
+    long tmp[1];
+    menu_enable(MENU_SPRITE, ITEM_SP_OVERLAY_WITH, has && !paired && overlay_choices(tmp, 1) > 0);
+  }
   menu_enable(MENU_SPRITE, ITEM_SP_SEPARATE, paired);
   menu_enable(MENU_SPRITE, ITEM_SP_LEFT, has && SV.sprite > 0);
   menu_enable(MENU_SPRITE, ITEM_SP_RIGHT, has && SV.sprite < n - 1);

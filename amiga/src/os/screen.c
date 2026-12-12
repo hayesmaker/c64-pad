@@ -67,6 +67,7 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Duplicate sprite", (STRPTR) "D", 0, 0, (APTR)M_SP_DUP},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Add hi-res overlay", NULL, 0, 0, (APTR)M_SP_OVERLAY},
+    {NM_ITEM, (STRPTR) "Overlay with sprite...", NULL, 0, 0, (APTR)M_SP_OVERLAY_WITH},
     {NM_ITEM, (STRPTR) "Separate overlay", NULL, 0, 0, (APTR)M_SP_SEPARATE},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Move left", (STRPTR) "[", 0, 0, (APTR)M_SP_LEFT},
