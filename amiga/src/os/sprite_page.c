@@ -90,11 +90,21 @@ static const char *const icons[RAIL_COUNT][7] = {
 };
 
 static const char *const rail_names[RAIL_COUNT] = {
-    "Draw (D)",          "Erase (E); the right button erases too", "Fill (F)",
-    "Flip horizontally (H)", "Flip vertically (V)", "Shift up (wraps)",
-    "Shift down (wraps)", "Shift left (wraps)", "Shift right (wraps)",
-    "Invert (I)",        "Clear sprite",
+    "Draw (D)",
+    "Erase (E, or the right button)",
+    "Fill (F)",
+    "Flip horizontally (H)",
+    "Flip vertically (V)",
+    "Shift up, wrapping (Shift+cursor up)",
+    "Shift down, wrapping (Shift+cursor down)",
+    "Shift left, wrapping (Shift+cursor left)",
+    "Shift right, wrapping (Shift+cursor right)",
+    "Invert (I)",
+    "Clear the sprite",
 };
+
+/* where draw_rail put each tool, for its tooltip */
+static WORD rail_top[RAIL_COUNT], rail_bottom[RAIL_COUNT];
 
 /* ---- layout */
 
@@ -565,6 +575,8 @@ static void draw_rail(void) {
       }
     }
     add_hit(x0, y, x1, y1, H_RAIL + i);
+    rail_top[i] = y;
+    rail_bottom[i] = y1;
     y = (WORD)(y1 + 2);
   }
 }
@@ -744,7 +756,72 @@ static void create_name_gadget(void) {
   AddGList(app.win, app.glist, (UWORD)~0, -1, NULL);
 }
 
+/* ---- tooltips on the tool rail: after the pointer rests on a tool for
+   about 0.4s, its name in a box beside it. The screen under the box is
+   kept and put back. */
+
+static int tip_hover = -1;   /* rail tool under the pointer, or -1 */
+static int tip_ticks;        /* INTUITICKS on it; negative after a click */
+static struct BitMap *tip_bm;
+static WORD tip_x, tip_y, tip_w, tip_h;
+
+static void tip_hide(void) {
+  struct RastPort save;
+  if (!tip_bm) return;
+  InitRastPort(&save);
+  save.BitMap = tip_bm;
+  ClipBlit(&save, 0, 0, RP, tip_x, tip_y, tip_w, tip_h, 0xC0);
+  WaitBlit();
+  FreeBitMap(tip_bm);
+  tip_bm = NULL;
+}
+
+/* A redraw is under way: the box is gone, and nothing to put back. */
+static void tip_forget(void) {
+  if (tip_bm) {
+    FreeBitMap(tip_bm);
+    tip_bm = NULL;
+  }
+}
+
+static void tip_show(int r) {
+  struct RastPort save;
+  const char *text = rail_names[r];
+  WORD lh = RP->TxHeight;
+  tip_w = (WORD)(text_width(text) + 12);
+  tip_h = (WORD)(lh + 6);
+  tip_x = (WORD)(L.rail_x + L.rail_w + 4);
+  tip_y = (WORD)((rail_top[r] + rail_bottom[r] + 1 - tip_h) / 2);
+  if (tip_x + tip_w > L.x1) tip_w = (WORD)(L.x1 - tip_x);
+  if (tip_w < 16) return;
+  tip_bm = AllocBitMap((ULONG)tip_w, (ULONG)tip_h, RP->BitMap->Depth, 0, RP->BitMap);
+  if (!tip_bm) return;
+  InitRastPort(&save);
+  save.BitMap = tip_bm;
+  ClipBlit(RP, tip_x, tip_y, &save, 0, 0, tip_w, tip_h, 0xC0);
+  WaitBlit();
+  draw_fill(tip_x, tip_y, (WORD)(tip_x + tip_w - 1), (WORD)(tip_y + tip_h - 1), PEN_TEXT);
+  draw_text_fit((WORD)(tip_x + 6), (WORD)(tip_y + 3), (WORD)(tip_w - 12), PEN_PAPER, text);
+}
+
+/* The pointer moved: a new tool starts the wait over. */
+static void tip_track(WORD x, WORD y) {
+  int h = SV.stroking ? -1 : hit_at(x, y);
+  int r = h >= H_RAIL && h < H_RAIL + RAIL_COUNT ? h - H_RAIL : -1;
+  if (r == tip_hover) return;
+  tip_hide();
+  tip_hover = r;
+  tip_ticks = 0;
+}
+
+/* A click or key: away with it, until the pointer moves to another tool. */
+static void tip_dismiss(void) {
+  tip_hide();
+  tip_ticks = -32000;
+}
+
 void sprite_page_draw(void) {
+  tip_forget();
   if (!cur_set()) return;
   layout();
   draw_left(); /* and the title row */
@@ -776,6 +853,8 @@ void sprite_page_show(void) {
 static void sync_name(void);
 
 void sprite_page_leave(void) {
+  tip_dismiss();
+  tip_hover = -1;
   sync_name();
   SV.stroking = 0;
   if (app.rmb_trapped && app.win) {
@@ -1194,6 +1273,7 @@ static void next_animation(int delta) {
 
 void sprite_page_button(UWORD code, WORD x, WORD y) {
   int hit;
+  if (code == SELECTDOWN || code == MENUDOWN) tip_dismiss();
   update_rmb_trap(x, y);
   switch (code) {
     case SELECTUP:
@@ -1277,10 +1357,12 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
 void sprite_page_move(WORD x, WORD y) {
   update_rmb_trap(x, y);
   stroke_move(x, y);
+  tip_track(x, y);
 }
 
 void sprite_page_key(UWORD raw, UWORD qual) {
   int shift = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
+  tip_dismiss();
   if (!cur_sprite()) return;
   switch (raw) {
     case 0x4f: /* left */
@@ -1302,6 +1384,7 @@ void sprite_page_key(UWORD raw, UWORD qual) {
 
 void sprite_page_vanilla(UWORD ch, UWORD qual) {
   (void)qual;
+  tip_dismiss();
   if (!cur_sprite()) return;
   switch (ch) {
     case 'd': set_tool(SP_TOOL_DRAW); break;
@@ -1345,6 +1428,7 @@ void sprite_page_gadget(struct Gadget *g, UWORD code) {
 
 void sprite_page_tick(void) {
   sync_name();
+  if (tip_hover >= 0 && !tip_bm && ++tip_ticks == 4) tip_show(tip_hover);
   if (SV.playing && SV.anim >= 0) {
     JNode *anims = c64_animations(cur_set());
     long speed = anims && (size_t)SV.anim < anims->u.arr.n
@@ -1361,6 +1445,7 @@ void sprite_page_tick(void) {
 }
 
 void sprite_page_menu(int id) {
+  tip_dismiss();
   if (!cur_set()) return;
   switch (id) {
     case M_UNDO: do_undo(0); break;
