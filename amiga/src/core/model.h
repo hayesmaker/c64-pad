@@ -59,6 +59,21 @@ char *c64_project_save(JNode *project, size_t *out_len);
  */
 JNode *c64_project_new(const char *name, const char *iso_now);
 
+/* A string field's UTF-8 text ("" when missing or not a string). */
+const char *c64_text(const JNode *obj, const char *key, size_t *len);
+/* Items in one of a project's lists ("spriteSets", "charsets", "maps"). */
+size_t c64_count(const JNode *project, const char *list);
+/* The charset a map uses, or NULL. */
+const JNode *c64_map_charset(const JNode *project, const JNode *map);
+
+/* Sets a project text field (name, program, notes, dateDesigned) in place.
+   Returns 1 if the text changed, 0 if not, -1 when out of memory. */
+int c64_project_set_text(JNode *project, const char *key, const char *utf8);
+/* Sets the display palette by id. Returns 1 if changed, -1 if unknown. */
+int c64_project_set_palette(JNode *project, const char *id);
+/* touchProject(): stamps updatedAt (an ISO time) when saving. */
+int c64_project_touch(JNode *project, const char *iso_now);
+
 /* crypto.randomUUID(): a v4 UUID. The platform seeds the generator. */
 void c64_seed_ids(uint32_t seed);
 void c64_new_id(char out[37]);

@@ -948,3 +948,56 @@ fail:
   j_free(p);
   return NULL;
 }
+
+/* ---- accessors and edits */
+
+const char *c64_text(const JNode *obj, const char *key, size_t *len) {
+  const JNode *v = j_get(obj, key);
+  if (!v || v->type != J_STRING) {
+    if (len) *len = 0;
+    return "";
+  }
+  if (len) *len = v->u.text.len;
+  return v->u.text.s;
+}
+
+size_t c64_count(const JNode *project, const char *list) {
+  const JNode *v = j_get(project, list);
+  return v && v->type == J_ARRAY ? v->u.arr.n : 0;
+}
+
+const JNode *c64_map_charset(const JNode *project, const JNode *map) {
+  const JNode *charsets = j_get(project, "charsets");
+  const JNode *id = j_get(map, "charsetId");
+  size_t i;
+  if (!charsets || charsets->type != J_ARRAY) return NULL;
+  for (i = 0; i < charsets->u.arr.n; i++) {
+    if (same_value(j_get(charsets->u.arr.items[i], "id"), id)) {
+      return charsets->u.arr.items[i];
+    }
+  }
+  return NULL;
+}
+
+int c64_project_set_text(JNode *project, const char *key, const char *utf8) {
+  size_t len;
+  const char *old = c64_text(project, key, &len);
+  if (j_get(project, key) && len == strlen(utf8) && memcmp(old, utf8, len) == 0) {
+    return 0;
+  }
+  return j_set(project, key, j_string(utf8)) ? 1 : -1;
+}
+
+int c64_project_set_palette(JNode *project, const char *id) {
+  int i;
+  for (i = 0; i < C64_PALETTE_COUNT; i++) {
+    if (strcmp(c64_palettes[i].id, id) == 0) {
+      return c64_project_set_text(project, "palette", id);
+    }
+  }
+  return -1;
+}
+
+int c64_project_touch(JNode *project, const char *iso_now) {
+  return j_set(project, "updatedAt", j_string(iso_now));
+}

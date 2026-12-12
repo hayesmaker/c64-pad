@@ -1,0 +1,241 @@
+/* The C64-Pad screen, its colours, the backdrop window and the menus. */
+#include <graphics/displayinfo.h>
+#include <graphics/gfxbase.h>
+#include <graphics/modeid.h>
+#include <intuition/screens.h>
+#include <libraries/asl.h>
+#include <libraries/gadtools.h>
+#include <proto/asl.h>
+#include <proto/exec.h>
+#include <proto/gadtools.h>
+#include <proto/graphics.h>
+#include <proto/intuition.h>
+#include <string.h>
+
+#include "os/app.h"
+#include "os/menu_ids.h"
+
+static const uint32_t ui_rgb[UI_PEN_COUNT] = {
+    0xe9e7df, /* desk */
+    0x2b2b28, /* text */
+    0xfdfcf8, /* paper */
+    0x2e2c9b, /* primary (C64 blue) */
+    0x66645e, /* muted */
+    0x8f8d86, /* rule */
+    0xc9c7bf, /* rule-soft */
+    0xe0ded6, /* grid-minor */
+    0x5f5d57, /* tab */
+    0xd3d1c9, /* tab-inactive */
+    0xeeedf8, /* accent (selected row) */
+};
+
+/* DrawInfo pens for Intuition and GadTools. */
+static UWORD screen_pens[] = {
+    PEN_TEXT,    /* DETAILPEN */
+    PEN_PAPER,   /* BLOCKPEN */
+    PEN_TEXT,    /* TEXTPEN */
+    PEN_PAPER,   /* SHINEPEN */
+    PEN_RULE,    /* SHADOWPEN */
+    PEN_PRIMARY, /* FILLPEN */
+    PEN_PAPER,   /* FILLTEXTPEN */
+    PEN_DESK,    /* BACKGROUNDPEN */
+    PEN_PRIMARY, /* HIGHLIGHTTEXTPEN */
+    PEN_TEXT,    /* BARDETAILPEN */
+    PEN_PAPER,   /* BARBLOCKPEN */
+    PEN_RULE,    /* BARTRIMPEN */
+    (UWORD)~0,
+};
+
+static struct NewMenu new_menus[] = {
+    {NM_TITLE, (STRPTR) "Project", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "New project", (STRPTR) "N", 0, 0, (APTR)M_NEW},
+    {NM_ITEM, (STRPTR) "Open file...", (STRPTR) "O", 0, 0, (APTR)M_OPEN},
+    {NM_ITEM, (STRPTR) "Save as...", (STRPTR) "A", 0, 0, (APTR)M_SAVE_AS},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Close project", (STRPTR) "W", 0, 0, (APTR)M_CLOSE},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "About...", NULL, 0, 0, (APTR)M_ABOUT},
+    {NM_ITEM, (STRPTR) "Quit", (STRPTR) "Q", 0, 0, (APTR)M_QUIT},
+    {NM_TITLE, (STRPTR) "Settings", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Screen mode...", NULL, 0, 0, (APTR)M_SCREEN_MODE},
+    {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
+    {NM_END, NULL, NULL, 0, 0, NULL},
+};
+
+static void set_rgb(struct ViewPort *vp, ULONG pen, uint32_t rgb) {
+  ULONG r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+  SetRGB32(vp, pen, r * 0x01010101UL, g * 0x01010101UL, b * 0x01010101UL);
+}
+
+void screen_set_palette(const C64Palette *pal) {
+  int i;
+  app.pal = pal;
+  if (!app.scr) return;
+  for (i = 0; i < 16; i++) set_rgb(&app.scr->ViewPort, PEN_C64(i), pal->rgb[i]);
+}
+
+static struct Screen *try_screen(ULONG mode) {
+  if (mode == (ULONG)INVALID_ID || ModeNotAvailable(mode)) return NULL;
+  return OpenScreenTags(
+      NULL, SA_DisplayID, mode, SA_Depth, SCREEN_DEPTH, SA_Width,
+      STDSCREENWIDTH, SA_Height, STDSCREENHEIGHT, SA_Overscan, OSCAN_TEXT,
+      SA_Title, (ULONG)APP_NAME, SA_Pens, (ULONG)screen_pens, SA_SysFont, 1,
+      SA_Type, CUSTOMSCREEN, SA_Interleaved, TRUE, SA_AutoScroll, TRUE,
+      TAG_END);
+}
+
+static ULONG workbench_mode(void) {
+  ULONG mode = (ULONG)INVALID_ID;
+  struct Screen *wb = LockPubScreen((STRPTR) "Workbench");
+  if (wb) {
+    mode = GetVPModeID(&wb->ViewPort);
+    UnlockPubScreen(NULL, wb);
+  }
+  return mode;
+}
+
+/* The chosen mode, else the Workbench's, else PAL hires. */
+static struct Screen *open_best_screen(void) {
+  struct Screen *scr = NULL;
+  if (app.prefs.has_screen_mode) {
+    scr = try_screen(app.prefs.screen_mode);
+    if (!scr) {
+      app.prefs.has_screen_mode = 0;
+      strcpy(app.status, "The chosen screen mode is not available here; using the Workbench's.");
+    }
+  }
+  if (!scr) scr = try_screen(workbench_mode());
+  if (!scr) scr = try_screen(PAL_MONITOR_ID | HIRES_KEY);
+  if (!scr) scr = try_screen(NTSC_MONITOR_ID | HIRES_KEY);
+  return scr;
+}
+
+int screen_open(void) {
+  int i;
+  app.scr = open_best_screen();
+  if (!app.scr) return 0;
+  for (i = 0; i < UI_PEN_COUNT; i++) set_rgb(&app.scr->ViewPort, i, ui_rgb[i]);
+  screen_set_palette(app.pal ? app.pal : c64_palette_find(NULL));
+
+  app.win = OpenWindowTags(
+      NULL, WA_CustomScreen, (ULONG)app.scr, WA_Left, 0, WA_Top,
+      app.scr->BarHeight + 1, WA_Width, app.scr->Width, WA_Height,
+      app.scr->Height - app.scr->BarHeight - 1, WA_Backdrop, TRUE,
+      WA_Borderless, TRUE, WA_Activate, TRUE, WA_NewLookMenus, TRUE,
+      WA_SmartRefresh, TRUE,
+      WA_IDCMP,
+      IDCMP_MENUPICK | IDCMP_VANILLAKEY | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS |
+          IDCMP_INTUITICKS | IDCMP_GADGETUP | IDCMP_REFRESHWINDOW |
+          STRINGIDCMP | CYCLEIDCMP,
+      TAG_END);
+  if (!app.win) {
+    CloseScreen(app.scr);
+    app.scr = NULL;
+    return 0;
+  }
+  SetDrMd(app.win->RPort, JAM1);
+
+  app.vi = GetVisualInfo(app.scr, TAG_END);
+  if (app.vi) app.menus = CreateMenus(new_menus, TAG_END);
+  if (app.menus && LayoutMenus(app.menus, app.vi, GTMN_NewLookMenus, TRUE, TAG_END)) {
+    SetMenuStrip(app.win, app.menus);
+  }
+  menus_update();
+  return 1;
+}
+
+void screen_close(void) {
+  page_leave();
+  if (app.win) {
+    if (app.menus) ClearMenuStrip(app.win);
+    CloseWindow(app.win);
+    app.win = NULL;
+  }
+  if (app.menus) {
+    FreeMenus(app.menus);
+    app.menus = NULL;
+  }
+  if (app.vi) {
+    FreeVisualInfo(app.vi);
+    app.vi = NULL;
+  }
+  if (app.scr) {
+    CloseScreen(app.scr);
+    app.scr = NULL;
+  }
+}
+
+int screen_reopen(void) {
+  PageId page = app.page;
+  screen_close();
+  if (!screen_open()) return 0;
+  page_show(page);
+  return 1;
+}
+
+void menus_update(void) {
+  if (!app.win || !app.menus) return;
+  if (app.project) {
+    OnMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
+    OnMenu(app.win, FULLMENUNUM(0, 4, NOSUB));
+  } else {
+    OffMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
+    OffMenu(app.win, FULLMENUNUM(0, 4, NOSUB));
+  }
+}
+
+int ask(const char *text, const char *buttons) {
+  struct EasyStruct es;
+  es.es_StructSize = sizeof es;
+  es.es_Flags = 0;
+  es.es_Title = (STRPTR)APP_NAME;
+  es.es_TextFormat = (STRPTR) "%s";
+  es.es_GadgetFormat = (STRPTR)buttons;
+  return (int)EasyRequest(app.win, &es, NULL, (ULONG)text);
+}
+
+void message(const char *text) { ask(text, "OK"); }
+
+/* Settings > Screen mode...: the ASL requester, then reopen in that mode. */
+void choose_screen_mode(void) {
+  struct Library *AslBase = OpenLibrary((STRPTR) "asl.library", 38);
+  struct ScreenModeRequester *req;
+  ULONG old_mode = GetVPModeID(&app.scr->ViewPort);
+  int had_mode = app.prefs.has_screen_mode;
+  ULONG chosen;
+  if (!AslBase) {
+    message("Choosing a screen mode needs asl.library 38 or newer.");
+    return;
+  }
+  req = AllocAslRequestTags(ASL_ScreenModeRequest, ASLSM_Screen, (ULONG)app.scr,
+                            ASLSM_TitleText, (ULONG) "C64-Pad screen mode",
+                            ASLSM_InitialDisplayID, old_mode,
+                            /* 32 colours, no HAM or EHB */
+                            ASLSM_PropertyFlags, 0, ASLSM_PropertyMask,
+                            DIPF_IS_HAM | DIPF_IS_EXTRAHALFBRITE,
+                            ASLSM_MinDepth, SCREEN_DEPTH, TAG_END);
+  if (req && AslRequest(req, NULL)) {
+    chosen = req->sm_DisplayID;
+    FreeAslRequest(req);
+    req = NULL;
+    CloseLibrary(AslBase);
+    AslBase = NULL;
+    if (chosen != old_mode) {
+      app.prefs.has_screen_mode = 1;
+      app.prefs.screen_mode = chosen;
+      if (!screen_reopen()) {
+        app.prefs.has_screen_mode = had_mode;
+        app.prefs.screen_mode = old_mode;
+        if (!screen_reopen()) {
+          app.quit = 1;
+          return;
+        }
+        message("C64-Pad could not open a screen in that mode.");
+        return;
+      }
+      prefs_save();
+    }
+  }
+  if (req) FreeAslRequest(req);
+  if (AslBase) CloseLibrary(AslBase);
+}

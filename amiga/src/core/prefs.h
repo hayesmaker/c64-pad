@@ -1,0 +1,22 @@
+/* C64-Pad settings, stored as "key=value" lines in ENVARC:C64-Pad.prefs. */
+#ifndef C64PAD_PREFS_H
+#define C64PAD_PREFS_H
+
+#include <stddef.h>
+
+#define PREFS_PATH_MAX 256
+#define DEFAULT_PROJECTS_DIR "PROGDIR:Projects"
+
+typedef struct Prefs {
+  int has_screen_mode;         /* 0: use the Workbench's mode */
+  unsigned long screen_mode;   /* display ID */
+  char projects_dir[PREFS_PATH_MAX];
+} Prefs;
+
+void prefs_defaults(Prefs *p);
+/* Reads what it understands; unknown keys and bad lines are ignored. */
+void prefs_parse(Prefs *p, const char *text, size_t len);
+/* Returns the length written (always NUL-terminated). */
+size_t prefs_format(const Prefs *p, char *out, size_t outsize);
+
+#endif

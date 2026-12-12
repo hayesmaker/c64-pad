@@ -5,6 +5,7 @@
 #   make deploy   build, then copy into Amiberry's Shared: drive
 #   make gen      regenerate files mirrored from the TypeScript app
 #   make fixtures regenerate test fixtures with the app's own code
+#   make check-files  check the Shared: drawer's projects with the app's code
 #   make clean    remove build/
 
 # bebbo's m68k-amigaos-gcc with the OS 3.x NDK, pinned for reproducible builds.
@@ -26,7 +27,7 @@ HOST_CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g -fsan
 
 AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC))
 
-.PHONY: all amiga test deploy gen fixtures clean
+.PHONY: all amiga test deploy gen fixtures check-files clean
 
 ifeq ($(IN_DOCKER),)
 all:
@@ -66,6 +67,11 @@ fixtures: tests/fixtures/index.txt
 
 tests/fixtures/index.txt: $(FIXTURE_DEPS)
 	cd .. && JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/gen-fixtures.ts
+
+FILES_DIR ?= $(SHARED_DIR)/Projects
+
+check-files:
+	cd .. && JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/check-files.ts "$(FILES_DIR)"
 
 clean:
 	rm -rf build

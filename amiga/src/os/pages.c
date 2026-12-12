@@ -1,0 +1,843 @@
+/* The projects page (the projects drawer) and the project page. */
+#include <devices/inputevent.h>
+#include <dos/dos.h>
+#include <exec/memory.h>
+#include <intuition/gadgetclass.h>
+#include <libraries/asl.h>
+#include <libraries/gadtools.h>
+#include <proto/asl.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <proto/gadtools.h>
+#include <proto/graphics.h>
+#include <proto/intuition.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/model.h"
+#include "core/text.h"
+#include "os/app.h"
+
+/* Autosave once editing has paused this long (INTUITICKS, ~10 a second). */
+#define AUTOSAVE_TICKS 15
+#define RETRY_TICKS (-100)
+
+enum { GID_NAME = 1, GID_PROGRAM, GID_DATE, GID_PALETTE };
+
+#define RAW_UP 0x4c
+#define RAW_DOWN 0x4d
+#define RAW_RETURN 0x44
+#define RAW_WHEEL_UP 0x7a
+#define RAW_WHEEL_DOWN 0x7b
+
+/* What each string gadget held when last read, to notice edits. */
+static char field_seen[3][256];
+static STRPTR palette_labels[C64_PALETTE_COUNT + 1];
+
+static void set_status(const char *text);
+
+/* ---- layout shared by drawing and gadget creation */
+
+typedef struct Layout {
+  WORD x0, y0, x1, y1; /* sheet interior */
+  WORD content_y;      /* below the title row */
+  WORD label_w, field_h, col2_x;
+  WORD row1_y, row2_y, below_fields;
+  WORD status_y;
+} Layout;
+
+static Layout lay;
+
+static void compute_layout(void) {
+  WORD lh = line_height();
+  struct RastPort *rp = app.win->RPort;
+  draw_sheet(&lay.x0, &lay.y0, &lay.x1, &lay.y1);
+  lay.content_y = (WORD)(lay.y0 + rp->TxHeight + 14);
+  lay.status_y = (WORD)(lay.y1 - rp->TxHeight - 2);
+  lay.field_h = (WORD)(rp->TxHeight + 6);
+  lay.label_w = (WORD)(text_width("Date designed") + 8);
+  lay.col2_x = (WORD)(lay.x0 + (lay.x1 - lay.x0) / 2 + 4);
+  lay.row1_y = (WORD)(lay.content_y + 2);
+  lay.row2_y = (WORD)(lay.row1_y + lay.field_h + 4);
+  lay.below_fields = (WORD)(lay.row2_y + lay.field_h + 6);
+  (void)lh;
+}
+
+/* ---- status line */
+
+static void draw_status(void) {
+  WORD y = lay.status_y, pw;
+  char path[PATH_MAX_LEN];
+  draw_fill(lay.x0, (WORD)(y - 3), lay.x1, lay.y1, PEN_PAPER);
+  draw_hline(lay.x0, lay.x1, (WORD)(y - 3), PEN_RULE_SOFT);
+  if (app.page == PAGE_PROJECT) {
+    c64_to_latin1(app.project_path, strlen(app.project_path), path, sizeof path, 1);
+    pw = text_width(path);
+    if (pw > (lay.x1 - lay.x0) / 2) pw = (WORD)((lay.x1 - lay.x0) / 2);
+    draw_text_fit((WORD)(lay.x1 - pw), y, pw, PEN_MUTED, path);
+    draw_text_fit(lay.x0, y, (WORD)(lay.x1 - lay.x0 - pw - 12),
+                  app.dirty ? PEN_MUTED : PEN_PRIMARY,
+                  app.status[0] ? app.status
+                  : app.dirty  ? "Saving soon..."
+                               : "All changes saved");
+  } else {
+    draw_text_fit(lay.x0, y, (WORD)(lay.x1 - lay.x0), PEN_MUTED,
+                  app.status[0] ? app.status
+                                : "Double-click a project to open it.  "
+                                  "Amiga+N: new project.");
+  }
+}
+
+static void set_status(const char *text) {
+  strncpy(app.status, text, sizeof app.status - 1);
+  app.status[sizeof app.status - 1] = 0;
+  if (app.win) draw_status();
+}
+
+/* ---- projects page */
+
+static WORD list_top_y, row_h;
+
+static void draw_arrow(WORD x0, WORD y0, WORD x1, WORD y1, int up, int id) {
+  WORD cx = (WORD)((x0 + x1) / 2), cy = (WORD)((y0 + y1) / 2), i;
+  draw_fill(x0, y0, x1, y1, PEN_PAPER);
+  draw_frame(x0, y0, x1, y1, PEN_RULE);
+  for (i = 0; i < 4; i++) {
+    WORD y = (WORD)(up ? cy - 2 + i : cy + 2 - i);
+    draw_hline((WORD)(cx - i), (WORD)(cx + i), y, PEN_TEXT);
+  }
+  add_hit(x0, y0, x1, y1, id);
+}
+
+static void draw_list(void) {
+  WORD x0 = lay.x0, x1 = lay.x1, y, bx, lh = line_height();
+  WORD scroll_w = 14, cx_prog, cx_date, cx_assets, cx_upd, cx_end;
+  WORD date_w = (WORD)(text_width("2026-12-12") + 12);
+  WORD assets_w = (WORD)(text_width("SPR CHR MAP") + 12);
+  char drawer[PREFS_PATH_MAX + 16];
+  int r;
+
+  draw_title(x0, x1, lay.y0, "MY PROJECTS");
+  y = lay.content_y;
+  bx = draw_button(x1, y, "Open file...", 0, HIT_OPEN);
+  draw_button((WORD)(bx - 6), y, "New project", 1, HIT_NEW);
+  snprintf(drawer, sizeof drawer, "Drawer: %s", app.prefs.projects_dir);
+  draw_text_fit(x0, (WORD)(y + 3), (WORD)(bx - x0 - text_width("New project") - 40),
+                PEN_MUTED, drawer);
+  y = (WORD)(y + lh + 10);
+
+  cx_end = (WORD)(x1 - scroll_w - 4);
+  cx_upd = (WORD)(cx_end - date_w);
+  cx_assets = (WORD)(cx_upd - assets_w);
+  cx_date = (WORD)(cx_assets - date_w);
+  cx_prog = (WORD)(x0 + (cx_date - x0) * 3 / 5);
+
+  draw_text((WORD)(x0 + 4), y, PEN_MUTED, "NAME");
+  draw_text(cx_prog, y, PEN_MUTED, "PROGRAM");
+  draw_text(cx_date, y, PEN_MUTED, "DESIGNED");
+  draw_text(cx_assets, y, PEN_MUTED, "SPR CHR MAP");
+  draw_text(cx_upd, y, PEN_MUTED, "UPDATED");
+  y = (WORD)(y + lh);
+  draw_hline(x0, x1, (WORD)(y - 2), PEN_RULE);
+
+  row_h = (WORD)(lh + 2);
+  list_top_y = y;
+  app.list_rows = (lay.status_y - 6 - y) / row_h;
+  if (app.list_rows < 1) app.list_rows = 1;
+
+  if (app.n_entries == 0) {
+    draw_text((WORD)(x0 + 4), (WORD)(y + 6), PEN_MUTED,
+              "No projects yet. Choose New project to start one, or");
+    draw_text((WORD)(x0 + 4), (WORD)(y + 6 + lh), PEN_MUTED,
+              "copy .c64pad files from the tablet into the drawer above.");
+  }
+  for (r = 0; r < app.list_rows; r++) {
+    int i = app.list_top + r;
+    WORD ry = (WORD)(y + r * row_h);
+    Entry *e;
+    char assets[32];
+    if (i >= app.n_entries) break;
+    e = &app.entries[i];
+    if (i == app.list_sel) {
+      draw_fill(x0, ry, cx_end, (WORD)(ry + row_h - 2), PEN_ACCENT);
+      draw_fill(x0, ry, (WORD)(x0 + 1), (WORD)(ry + row_h - 2), PEN_PRIMARY);
+    }
+    if (e->error[0]) {
+      const char *file = (const char *)FilePart((STRPTR)e->path);
+      WORD w = draw_text_fit((WORD)(x0 + 4), (WORD)(ry + 2),
+                             (WORD)(cx_prog - x0 - 8), PEN_TEXT, file);
+      draw_text_fit((WORD)(x0 + 12 + w), (WORD)(ry + 2),
+                    (WORD)(cx_end - x0 - w - 16), PEN_MUTED, e->error);
+    } else {
+      draw_text_fit((WORD)(x0 + 4), (WORD)(ry + 2), (WORD)(cx_prog - x0 - 8),
+                    PEN_TEXT, e->name[0] ? e->name : "(untitled)");
+      draw_text_fit(cx_prog, (WORD)(ry + 2), (WORD)(cx_date - cx_prog - 8),
+                    PEN_MUTED, e->program);
+      draw_text_fit(cx_date, (WORD)(ry + 2), date_w, PEN_MUTED, e->designed);
+      snprintf(assets, sizeof assets, "%3ld %3ld %3ld", e->sprites, e->charsets,
+               e->maps);
+      draw_text(cx_assets, (WORD)(ry + 2), PEN_MUTED, assets);
+      {
+        char day[11];
+        strncpy(day, e->updated, 10);
+        day[10] = 0;
+        draw_text(cx_upd, (WORD)(ry + 2), PEN_MUTED, day);
+      }
+    }
+    add_hit(x0, ry, cx_end, (WORD)(ry + row_h - 1), HIT_ROW + r);
+  }
+
+  if (app.n_entries > app.list_rows) {
+    WORD sx0 = (WORD)(x1 - scroll_w), ah = (WORD)(lh + 2);
+    WORD ty0 = (WORD)(list_top_y + ah + 2);
+    WORD ty1 = (WORD)(list_top_y + app.list_rows * row_h - ah - 4);
+    WORD span = (WORD)(ty1 - ty0), t0, t1;
+    draw_arrow(sx0, list_top_y, x1, (WORD)(list_top_y + ah), 1, HIT_LIST_UP);
+    draw_arrow(sx0, (WORD)(ty1 + 2), x1, (WORD)(ty1 + 2 + ah), 0, HIT_LIST_DOWN);
+    draw_frame(sx0, ty0, x1, ty1, PEN_RULE_SOFT);
+    t0 = (WORD)(ty0 + span * app.list_top / app.n_entries);
+    t1 = (WORD)(ty0 + span * (app.list_top + app.list_rows) / app.n_entries);
+    if (t1 > ty1) t1 = ty1;
+    draw_fill((WORD)(sx0 + 2), (WORD)(t0 + 1), (WORD)(x1 - 2), (WORD)(t1 - 1), PEN_TAB);
+  }
+}
+
+static void list_scroll_to(int top) {
+  int max = app.n_entries - app.list_rows;
+  if (max < 0) max = 0;
+  if (top > max) top = max;
+  if (top < 0) top = 0;
+  if (top != app.list_top) {
+    app.list_top = top;
+    page_draw();
+  }
+}
+
+static void list_select(int i) {
+  if (app.n_entries == 0) return;
+  if (i < 0) i = 0;
+  if (i >= app.n_entries) i = app.n_entries - 1;
+  app.list_sel = i;
+  if (i < app.list_top) app.list_top = i;
+  if (i >= app.list_top + app.list_rows) app.list_top = i - app.list_rows + 1;
+  page_draw();
+}
+
+static void list_open_selected(void) {
+  if (app.list_sel >= 0 && app.list_sel < app.n_entries) {
+    char path[PATH_MAX_LEN];
+    strcpy(path, app.entries[app.list_sel].path);
+    project_open_path(path);
+  }
+}
+
+/* ---- project page */
+
+static void field_latin1(const char *key, char *out, size_t size) {
+  size_t len;
+  const char *s = c64_text(app.project, key, &len);
+  c64_to_latin1(s, len, out, size, 1);
+}
+
+static const char *string_of(struct Gadget *g) {
+  return (const char *)((struct StringInfo *)g->SpecialInfo)->Buffer;
+}
+
+static void create_gadgets(void) {
+  struct NewGadget ng;
+  struct Gadget *g;
+  WORD half = (WORD)((lay.x1 - lay.x0) / 2);
+  WORD fw1 = (WORD)(half - lay.label_w - 12);
+  WORD fw2 = (WORD)(lay.x1 - lay.col2_x - lay.label_w);
+  int i, active = 0;
+  const char *pid = c64_text(app.project, "palette", NULL);
+
+  for (i = 0; i < C64_PALETTE_COUNT; i++) {
+    palette_labels[i] = (STRPTR)c64_palettes[i].name;
+    if (strcmp(c64_palettes[i].id, pid) == 0) active = i;
+  }
+  palette_labels[C64_PALETTE_COUNT] = NULL;
+
+  field_latin1("name", field_seen[0], sizeof field_seen[0]);
+  field_latin1("program", field_seen[1], sizeof field_seen[1]);
+  field_latin1("dateDesigned", field_seen[2], sizeof field_seen[2]);
+
+  g = CreateContext(&app.glist);
+  memset(&ng, 0, sizeof ng);
+  ng.ng_TextAttr = app.scr->Font;
+  ng.ng_VisualInfo = app.vi;
+  ng.ng_Height = lay.field_h;
+
+  ng.ng_LeftEdge = (WORD)(lay.x0 + lay.label_w);
+  ng.ng_TopEdge = lay.row1_y;
+  ng.ng_Width = fw1;
+  ng.ng_GadgetID = GID_NAME;
+  app.g_name = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
+                                (ULONG)field_seen[0], GTST_MaxChars, 200, TAG_END);
+
+  ng.ng_LeftEdge = (WORD)(lay.col2_x + lay.label_w);
+  ng.ng_Width = fw2;
+  ng.ng_GadgetID = GID_PROGRAM;
+  app.g_program = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
+                                   (ULONG)field_seen[1], GTST_MaxChars, 200, TAG_END);
+
+  ng.ng_LeftEdge = (WORD)(lay.x0 + lay.label_w);
+  ng.ng_TopEdge = lay.row2_y;
+  ng.ng_Width = (WORD)(text_width("0000-00-00") + 24);
+  ng.ng_GadgetID = GID_DATE;
+  app.g_date = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
+                                (ULONG)field_seen[2], GTST_MaxChars, 10, TAG_END);
+
+  ng.ng_LeftEdge = (WORD)(lay.col2_x + lay.label_w);
+  ng.ng_Width = (WORD)(text_width("Community Colors") + 36);
+  ng.ng_GadgetID = GID_PALETTE;
+  app.g_palette = g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels,
+                                   (ULONG)palette_labels, GTCY_Active, active, TAG_END);
+
+  if (!g) {
+    FreeGadgets(app.glist);
+    app.glist = NULL;
+    app.g_name = app.g_program = app.g_date = app.g_palette = NULL;
+    set_status("Not enough memory for the page's gadgets");
+    return;
+  }
+  AddGList(app.win, app.glist, (UWORD)~0, -1, NULL);
+}
+
+/* Reads the string gadgets into the project; marks it for autosave. */
+static void sync_fields(void) {
+  static const char *keys[3] = {"name", "program", "dateDesigned"};
+  struct Gadget *gs[3];
+  int i;
+  if (!app.project || !app.glist) return;
+  gs[0] = app.g_name;
+  gs[1] = app.g_program;
+  gs[2] = app.g_date;
+  for (i = 0; i < 3; i++) {
+    const char *now = string_of(gs[i]);
+    char *utf8;
+    int changed;
+    if (strcmp(now, field_seen[i]) == 0) continue;
+    if (i == 2 && now[0] && !c64_is_date(now)) continue; /* still typing */
+    utf8 = c64_from_latin1(now);
+    if (!utf8) return;
+    changed = c64_project_set_text(app.project, keys[i], utf8);
+    free(utf8);
+    strcpy(field_seen[i], now);
+    if (changed > 0) {
+      app.dirty = 1;
+      app.idle_ticks = 0;
+      app.status[0] = 0;
+    }
+  }
+}
+
+static void wrap_text(WORD x0, WORD x1, WORD y, int max_lines, ULONG pen,
+                      const char *s) {
+  struct RastPort *rp = app.win->RPort;
+  struct TextExtent te;
+  WORD lh = line_height();
+  int line;
+  for (line = 0; line < max_lines && *s; line++) {
+    size_t len = strcspn(s, "\n");
+    ULONG fit = TextFit(rp, (STRPTR)s, len, &te, NULL, 1, (WORD)(x1 - x0),
+                        rp->TxHeight + 1);
+    if (fit < len) {
+      ULONG cut = fit;
+      while (cut > 0 && s[cut] != ' ') cut--;
+      if (cut > 0) fit = cut;
+    }
+    if (line == max_lines - 1 && (fit < len || s[len])) {
+      if (fit > 2) fit -= 2;
+      SetAPen(rp, pen);
+      Move(rp, x0, (WORD)(y + rp->TxBaseline));
+      Text(rp, (STRPTR)s, fit);
+      Text(rp, (STRPTR) "..", 2);
+      return;
+    }
+    SetAPen(rp, pen);
+    Move(rp, x0, (WORD)(y + rp->TxBaseline));
+    Text(rp, (STRPTR)s, fit);
+    s += fit;
+    while (*s == ' ' || *s == '\n') s++;
+    y = (WORD)(y + lh);
+  }
+}
+
+static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *title,
+                              const char *list, int hit_base) {
+  const JNode *items = j_get(app.project, list);
+  WORD lh = line_height();
+  size_t i, n = items ? items->u.arr.n : 0;
+  char head[48], name[80], detail[48];
+  int rows = (y1 - y - lh - 4) / lh;
+
+  snprintf(head, sizeof head, "%s (%lu)", title, (unsigned long)n);
+  draw_text(x0, y, PEN_TEXT, head);
+  draw_hline(x0, x1, (WORD)(y + lh - 2), PEN_RULE_SOFT);
+  y = (WORD)(y + lh + 2);
+  for (i = 0; i < n; i++) {
+    const JNode *a = items->u.arr.items[i];
+    size_t len;
+    const char *s;
+    if ((int)i == rows - 1 && n > (size_t)rows) {
+      snprintf(detail, sizeof detail, "+ %lu more", (unsigned long)(n - i));
+      draw_text(x0, y, PEN_MUTED, detail);
+      break;
+    }
+    s = c64_text(a, "name", &len);
+    c64_to_latin1(s, len, name, sizeof name, 1);
+    detail[0] = 0;
+    if (hit_base == HIT_SPRITES) {
+      const JNode *sp = j_get(a, "sprites"), *an = j_get(a, "animations");
+      snprintf(detail, sizeof detail, "%lu spr%s",
+               (unsigned long)(sp ? sp->u.arr.n : 0),
+               an && an->type == J_ARRAY && an->u.arr.n ? " anim" : "");
+    } else if (hit_base == HIT_CHARSETS) {
+      const JNode *colors = j_get(a, "colors");
+      const char *mode = c64_text(a, "mode", NULL);
+      snprintf(detail, sizeof detail, "%s %lu",
+               strcmp(mode, "multicolor") == 0 ? "MC"
+               : strcmp(mode, "ecm") == 0      ? "ECM"
+               : strcmp(mode, "bitmap") == 0   ? "BMP"
+                                               : "HI",
+               (unsigned long)(colors && colors->type == J_BYTES ? colors->u.bytes.n : 0));
+    } else {
+      long w = 0, h = 0;
+      j_as_int(j_get(a, "width"), &w);
+      j_as_int(j_get(a, "height"), &h);
+      snprintf(detail, sizeof detail, "%ldx%ld", w, h);
+    }
+    {
+      WORD dw = text_width(detail);
+      draw_text_fit(x0, y, (WORD)(x1 - x0 - dw - 8), PEN_TEXT,
+                    name[0] ? name : "(unnamed)");
+      draw_text((WORD)(x1 - dw), y, PEN_MUTED, detail);
+    }
+    add_hit(x0, y, x1, (WORD)(y + lh - 1), hit_base + (int)i);
+    y = (WORD)(y + lh);
+  }
+}
+
+static void draw_project(void) {
+  WORD x0 = lay.x0, x1 = lay.x1, lh = line_height(), y, colw, i;
+  char notes[512];
+  size_t len;
+  const char *s;
+
+  draw_title(x0, x1, lay.y0, "PROJECT");
+  draw_button(x1, (WORD)(lay.y0 - 3), "Save as...", 0, HIT_SAVE_AS);
+
+  draw_text(x0, (WORD)(lay.row1_y + 3), PEN_MUTED, "Name");
+  draw_text(lay.col2_x, (WORD)(lay.row1_y + 3), PEN_MUTED, "Program");
+  draw_text(x0, (WORD)(lay.row2_y + 3), PEN_MUTED, "Date designed");
+  draw_text(lay.col2_x, (WORD)(lay.row2_y + 3), PEN_MUTED, "Palette");
+
+  /* the palette's 16 colours, after the cycle gadget */
+  if (app.g_palette) {
+    WORD sx = (WORD)(app.g_palette->LeftEdge + app.g_palette->Width + 8);
+    WORD sw = (WORD)((x1 - sx) / 16);
+    if (sw > 10) sw = 10;
+    if (sw >= 3) {
+      for (i = 0; i < 16; i++) {
+        WORD bx = (WORD)(sx + i * sw);
+        draw_fill(bx, (WORD)(lay.row2_y + 2), (WORD)(bx + sw - 2),
+                  (WORD)(lay.row2_y + lay.field_h - 3), PEN_C64(i));
+      }
+    }
+  }
+
+  y = lay.below_fields;
+  draw_text(x0, y, PEN_MUTED, "Notes");
+  s = c64_text(app.project, "notes", &len);
+  c64_to_latin1(s, len, notes, sizeof notes, 0);
+  if (notes[0]) {
+    wrap_text((WORD)(x0 + lay.label_w), x1, y, 2, PEN_TEXT, notes);
+  } else {
+    draw_text((WORD)(x0 + lay.label_w), y, PEN_RULE, "(none)");
+  }
+  y = (WORD)(y + lh * 2 + 6);
+
+  colw = (WORD)((x1 - x0 - 24) / 3);
+  draw_asset_column(x0, (WORD)(x0 + colw), y, lay.status_y, "SPRITE SETS",
+                    "spriteSets", HIT_SPRITES);
+  draw_asset_column((WORD)(x0 + colw + 12), (WORD)(x0 + colw * 2 + 12), y,
+                    lay.status_y, "CHARSETS", "charsets", HIT_CHARSETS);
+  draw_asset_column((WORD)(x0 + colw * 2 + 24), x1, y, lay.status_y, "MAPS",
+                    "maps", HIT_MAPS);
+}
+
+/* ---- pages */
+
+void page_leave(void) {
+  if (app.glist) {
+    sync_fields();
+    if (app.win) RemoveGList(app.win, app.glist, -1);
+    FreeGadgets(app.glist);
+    app.glist = NULL;
+    app.g_name = app.g_program = app.g_date = app.g_palette = NULL;
+  }
+}
+
+void page_draw(void) {
+  compute_layout();
+  if (app.page == PAGE_LIST) draw_list();
+  else draw_project();
+  draw_status();
+  if (app.glist) {
+    RefreshGList(app.glist, app.win, NULL, -1);
+    GT_RefreshWindow(app.win, NULL);
+  }
+}
+
+void page_show(PageId page) {
+  page_leave();
+  if (page == PAGE_PROJECT && !app.project) page = PAGE_LIST;
+  app.page = page;
+  compute_layout();
+  if (page == PAGE_PROJECT) create_gadgets();
+  page_draw();
+  menus_update();
+}
+
+static void show_list(void) {
+  if (app.project && app.dirty) project_save_now();
+  page_leave();
+  set_status("Reading the projects drawer...");
+  projects_scan();
+  app.status[0] = 0;
+  /* select the open project, if it is in the list */
+  if (app.project) {
+    int i;
+    for (i = 0; i < app.n_entries; i++) {
+      if (Stricmp_like(app.entries[i].path, app.project_path) == 0) app.list_sel = i;
+    }
+  }
+  page_show(PAGE_LIST);
+  if (app.list_sel >= app.list_rows) list_select(app.list_sel);
+}
+
+static void asset_clicked(int hit) {
+  if (hit >= HIT_MAPS) set_status("The Screen Worksheet arrives in phase 4.");
+  else if (hit >= HIT_CHARSETS) set_status("The Character Worksheet arrives in phase 3.");
+  else set_status("The Sprite Worksheet arrives in phase 2.");
+}
+
+void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
+  int hit = hit_at(x, y);
+  switch (hit) {
+    case 0:
+      return;
+    case HIT_NEW:
+      project_new();
+      return;
+    case HIT_OPEN:
+      project_open_requester();
+      return;
+    case HIT_SAVE_AS:
+      project_save_as();
+      return;
+    case HIT_TAB_PROJECTS:
+      show_list();
+      return;
+    case HIT_TAB_PROJECT:
+      page_show(PAGE_PROJECT);
+      return;
+    case HIT_LIST_UP:
+      list_scroll_to(app.list_top - app.list_rows + 1);
+      return;
+    case HIT_LIST_DOWN:
+      list_scroll_to(app.list_top + app.list_rows - 1);
+      return;
+  }
+  if (hit >= HIT_SPRITES) {
+    asset_clicked(hit);
+    return;
+  }
+  if (hit >= HIT_ROW) {
+    int i = app.list_top + (hit - HIT_ROW);
+    int again = i == app.click_row &&
+                DoubleClick(app.click_secs, app.click_micros, secs, micros);
+    app.click_row = again ? -1 : i;
+    app.click_secs = secs;
+    app.click_micros = micros;
+    if (i != app.list_sel) list_select(i);
+    if (again) list_open_selected();
+  }
+}
+
+void page_key(UWORD raw, UWORD qual) {
+  int step = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? app.list_rows : 1;
+  if (app.page != PAGE_LIST) return;
+  switch (raw) {
+    case RAW_UP: list_select(app.list_sel - step); break;
+    case RAW_DOWN: list_select(app.list_sel + step); break;
+    case RAW_WHEEL_UP: list_scroll_to(app.list_top - 3); break;
+    case RAW_WHEEL_DOWN: list_scroll_to(app.list_top + 3); break;
+    case RAW_RETURN: list_open_selected(); break;
+  }
+}
+
+void page_gadget(struct Gadget *g, UWORD code) {
+  if (!app.project) return;
+  if (g->GadgetID == GID_PALETTE) {
+    if (code < C64_PALETTE_COUNT &&
+        c64_project_set_palette(app.project, c64_palettes[code].id) > 0) {
+      screen_set_palette(&c64_palettes[code]);
+      app.dirty = 1;
+      app.idle_ticks = 0;
+      app.status[0] = 0;
+      draw_status();
+    }
+    return;
+  }
+  sync_fields();
+  if (g->GadgetID == GID_DATE) {
+    const char *now = string_of(g);
+    if (now[0] && !c64_is_date(now)) {
+      set_status("The date must be YYYY-MM-DD, e.g. 2026-12-12.");
+      return;
+    }
+  }
+  draw_status();
+}
+
+void page_tick(void) {
+  int was_dirty = app.dirty;
+  if (!app.project) return;
+  sync_fields();
+  if (app.dirty && !was_dirty && app.page == PAGE_PROJECT) draw_status();
+  if (!app.dirty) return;
+  if (++app.idle_ticks >= AUTOSAVE_TICKS) project_save_now();
+}
+
+/* ---- opening and saving */
+
+/* projects drawer/<name>.c64pad, unique unless it is the current file. */
+static void drawer_path_for(const char *name, char *out) {
+  char base[FILE_BASE_MAX + 1], file[64], trimmed[FILE_BASE_MAX + 1];
+  int k;
+  c64_file_base(name, base, FILE_BASE_MAX);
+  for (k = 1; k < 100; k++) {
+    if (k == 1) {
+      snprintf(file, sizeof file, "%s%s", base, PROJECT_FILE_EXTENSION);
+    } else {
+      int room = FILE_BASE_MAX - (k < 10 ? 2 : 3);
+      snprintf(trimmed, sizeof trimmed, "%.*s", room, base);
+      snprintf(file, sizeof file, "%s %d%s", trimmed, k, PROJECT_FILE_EXTENSION);
+    }
+    path_join(out, app.prefs.projects_dir, file);
+    if (Stricmp_like(out, app.project_path) == 0 || !file_exists(out)) return;
+  }
+}
+
+int project_save_now(void) {
+  char iso[25], target[PATH_MAX_LEN], msg[PATH_MAX_LEN + 40];
+  char *text;
+  size_t len;
+  int ok;
+  if (!app.project) return 1;
+  sync_fields();
+  iso_now(iso);
+  c64_project_touch(app.project, iso);
+  text = c64_project_save(app.project, &len);
+  if (!text) {
+    app.idle_ticks = RETRY_TICKS;
+    set_status("Not enough memory to save; will try again.");
+    return 0;
+  }
+  if (app.in_drawer || !app.project_path[0]) {
+    drawer_path_for(c64_text(app.project, "name", NULL), target);
+  } else {
+    strcpy(target, app.project_path);
+  }
+  ok = file_write_safely(target, text, len, app.project_path[0] ? app.project_path : NULL);
+  free(text);
+  if (!ok) {
+    app.idle_ticks = RETRY_TICKS;
+    snprintf(msg, sizeof msg, "Could not save %s; will try again.", target);
+    set_status(msg);
+    return 0;
+  }
+  if (!app.project_path[0]) app.in_drawer = 1;
+  strcpy(app.project_path, target);
+  app.dirty = 0;
+  app.idle_ticks = 0;
+  app.status[0] = 0;
+  if (app.win && app.page == PAGE_PROJECT) draw_status();
+  return 1;
+}
+
+/* Saves the open project, asking before giving up on unsaved changes. */
+static int project_flush(void) {
+  if (!app.project || !app.dirty) return 1;
+  if (project_save_now()) return 1;
+  return ask("This project could not be saved.\nClose it and lose the latest changes?",
+             "Keep it open|Lose changes") == 0;
+}
+
+void project_close(void) {
+  if (!project_flush()) return;
+  page_leave();
+  j_free(app.project);
+  app.project = NULL;
+  app.project_path[0] = 0;
+  app.dirty = 0;
+  screen_set_palette(c64_palette_find(NULL));
+  show_list();
+}
+
+static void project_adopt(JNode *p, const char *path) {
+  app.project = p;
+  strncpy(app.project_path, path, PATH_MAX_LEN - 1);
+  app.project_path[PATH_MAX_LEN - 1] = 0;
+  app.in_drawer = path[0] ? same_drawer(path, app.prefs.projects_dir) : 1;
+  app.dirty = 0;
+  app.idle_ticks = 0;
+  app.status[0] = 0;
+  screen_set_palette(c64_palette_find(c64_text(p, "palette", NULL)));
+}
+
+void project_new(void) {
+  char iso[25];
+  JNode *p;
+  if (!project_flush()) return;
+  page_leave();
+  j_free(app.project);
+  app.project = NULL;
+  iso_now(iso);
+  p = c64_project_new("Untitled project", iso);
+  if (!p) {
+    message("Not enough memory for a new project.");
+    show_list();
+    return;
+  }
+  project_adopt(p, "");
+  app.dirty = 1;
+  project_save_now();
+  page_show(PAGE_PROJECT);
+  set_status("Type a name for the project; it saves as you go.");
+  if (app.g_name) ActivateGadget(app.g_name, app.win, NULL);
+}
+
+void project_open_path(const char *path) {
+  size_t len;
+  char *text, err[200];
+  JNode *p = NULL;
+  if (!project_flush()) return;
+  text = file_read(path, &len);
+  if (!text) {
+    message("Could not read that file.");
+    return;
+  }
+  if (AvailMem(MEMF_ANY | MEMF_LARGEST) < len * 2 + 65536) {
+    free(text);
+    message("Not enough memory to open this project.");
+    return;
+  }
+  if (c64_project_load(text, len, &p, err, sizeof err) != MODEL_OK) {
+    free(text);
+    message(err);
+    return;
+  }
+  free(text);
+  page_leave();
+  j_free(app.project);
+  project_adopt(p, path);
+  page_show(PAGE_PROJECT);
+}
+
+static int file_requester(int save, const char *title, char *out) {
+  struct Library *AslBase = OpenLibrary((STRPTR) "asl.library", 38);
+  struct FileRequester *fr;
+  char drawer[PATH_MAX_LEN], file[108];
+  int ok = 0;
+  if (!AslBase) {
+    message("This needs asl.library 38 or newer.");
+    return 0;
+  }
+  strcpy(drawer, app.prefs.projects_dir);
+  file[0] = 0;
+  if (save && app.project_path[0]) {
+    strcpy(drawer, app.project_path);
+    *PathPart((STRPTR)drawer) = 0;
+    strncpy(file, (const char *)FilePart((STRPTR)app.project_path), sizeof file - 1);
+    file[sizeof file - 1] = 0;
+  }
+  fr = AllocAslRequestTags(
+      ASL_FileRequest, ASLFR_Screen, (ULONG)app.scr, ASLFR_TitleText, (ULONG)title,
+      ASLFR_InitialDrawer, (ULONG)drawer, ASLFR_InitialFile, (ULONG)file,
+      ASLFR_InitialPattern, (ULONG) "#?.c64pad", ASLFR_DoPatterns, TRUE,
+      ASLFR_DoSaveMode, save ? TRUE : FALSE, ASLFR_RejectIcons, TRUE, TAG_END);
+  if (fr && AslRequest(fr, NULL) && fr->fr_File[0]) {
+    strncpy(out, (const char *)fr->fr_Drawer, PATH_MAX_LEN - 1);
+    out[PATH_MAX_LEN - 1] = 0;
+    AddPart((STRPTR)out, fr->fr_File, PATH_MAX_LEN);
+    ok = 1;
+  }
+  if (fr) FreeAslRequest(fr);
+  CloseLibrary(AslBase);
+  return ok;
+}
+
+void project_open_requester(void) {
+  char path[PATH_MAX_LEN];
+  if (file_requester(0, "Open a C64-Pad project", path)) project_open_path(path);
+}
+
+void project_save_as(void) {
+  char path[PATH_MAX_LEN], iso[25];
+  char *text;
+  size_t len, n;
+  if (!app.project) return;
+  if (!file_requester(1, "Save the project as", path)) return;
+  n = strlen(path);
+  if (n < 7 || Stricmp_like(path + n - 7, PROJECT_FILE_EXTENSION) != 0) {
+    if (n + 8 >= PATH_MAX_LEN) return;
+    strcat(path, PROJECT_FILE_EXTENSION);
+  }
+  if (Stricmp_like(path, app.project_path) != 0 && file_exists(path) &&
+      ask("A file with that name exists.\nReplace it?", "Replace|Cancel") != 1) {
+    return;
+  }
+  sync_fields();
+  iso_now(iso);
+  c64_project_touch(app.project, iso);
+  text = c64_project_save(app.project, &len);
+  if (!text || !file_write_safely(path, text, len, NULL)) {
+    free(text);
+    message("Could not save the project there.");
+    return;
+  }
+  free(text);
+  /* Carry on editing the new copy, as Save As does. */
+  strcpy(app.project_path, path);
+  app.in_drawer = same_drawer(path, app.prefs.projects_dir);
+  app.dirty = 0;
+  set_status("Saved. Changes now go to the new copy.");
+}
+
+void choose_projects_dir(void) {
+  struct Library *AslBase = OpenLibrary((STRPTR) "asl.library", 38);
+  struct FileRequester *fr;
+  if (!AslBase) {
+    message("This needs asl.library 38 or newer.");
+    return;
+  }
+  fr = AllocAslRequestTags(ASL_FileRequest, ASLFR_Screen, (ULONG)app.scr,
+                           ASLFR_TitleText, (ULONG) "Drawer for C64-Pad projects",
+                           ASLFR_InitialDrawer, (ULONG)app.prefs.projects_dir,
+                           ASLFR_DrawersOnly, TRUE, TAG_END);
+  if (fr && AslRequest(fr, NULL) && fr->fr_Drawer[0]) {
+    strncpy(app.prefs.projects_dir, (const char *)fr->fr_Drawer, PREFS_PATH_MAX - 1);
+    app.prefs.projects_dir[PREFS_PATH_MAX - 1] = 0;
+    prefs_save();
+    if (app.project) app.in_drawer = same_drawer(app.project_path, app.prefs.projects_dir);
+    if (app.page == PAGE_LIST) show_list();
+  }
+  if (fr) FreeAslRequest(fr);
+  CloseLibrary(AslBase);
+}
+
+void show_projects(void) { show_list(); }

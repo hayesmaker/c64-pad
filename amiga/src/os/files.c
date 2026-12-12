@@ -1,0 +1,278 @@
+/* Files, settings, the clock, and reading the projects drawer. */
+#include <dos/dos.h>
+#include <exec/memory.h>
+#include <libraries/locale.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <proto/graphics.h>
+#include <proto/locale.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/model.h"
+#include "core/text.h"
+#include "os/app.h"
+
+#define PREFS_ENV "ENV:C64-Pad.prefs"
+#define PREFS_ENVARC "ENVARC:C64-Pad.prefs"
+
+char *file_read(const char *path, size_t *len) {
+  BPTR fh = Open((STRPTR)path, MODE_OLDFILE);
+  LONG size;
+  char *buf = NULL;
+  if (!fh) return NULL;
+  Seek(fh, 0, OFFSET_END);
+  size = Seek(fh, 0, OFFSET_BEGINNING);
+  if (size >= 0) buf = malloc((size_t)size + 1);
+  if (buf && Read(fh, buf, size) != size) {
+    free(buf);
+    buf = NULL;
+  }
+  Close(fh);
+  if (buf) {
+    buf[size] = 0;
+    *len = (size_t)size;
+  }
+  return buf;
+}
+
+int file_exists(const char *path) {
+  BPTR lock = Lock((STRPTR)path, ACCESS_READ);
+  if (!lock) return 0;
+  UnLock(lock);
+  return 1;
+}
+
+static int write_all(const char *path, const char *data, size_t len) {
+  BPTR fh = Open((STRPTR)path, MODE_NEWFILE);
+  int ok;
+  if (!fh) return 0;
+  ok = Write(fh, (APTR)data, (LONG)len) == (LONG)len;
+  if (!Close(fh)) ok = 0;
+  if (!ok) DeleteFile((STRPTR)path);
+  return ok;
+}
+
+/*
+ * Writes path.tmp, then swaps it in. If the machine stops between removing
+ * the old file and the rename, projects_scan() finds path.tmp alone and
+ * renames it into place. `replaces` is the file this one replaces (the
+ * project's old name), or NULL.
+ */
+int file_write_safely(const char *path, const char *data, size_t len,
+                      const char *replaces) {
+  char tmp[PATH_MAX_LEN + 8];
+  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  if (!write_all(tmp, data, len)) return 0;
+  if (replaces && Stricmp_like(replaces, path) != 0 && file_exists(replaces)) {
+    DeleteFile((STRPTR)replaces);
+  }
+  if (file_exists(path)) DeleteFile((STRPTR)path);
+  return Rename((STRPTR)tmp, (STRPTR)path) ? 1 : 0;
+}
+
+int Stricmp_like(const char *a, const char *b) {
+  for (;; a++, b++) {
+    int ca = (unsigned char)*a, cb = (unsigned char)*b;
+    if (ca >= 'A' && ca <= 'Z') ca += 32;
+    if (cb >= 'A' && cb <= 'Z') cb += 32;
+    if (ca != cb || !ca) return ca - cb;
+  }
+}
+
+static int ends_with(const char *s, const char *suffix) {
+  size_t n = strlen(s), m = strlen(suffix);
+  return n >= m && Stricmp_like(s + n - m, suffix) == 0;
+}
+
+void path_join(char *out, const char *dir, const char *file) {
+  strncpy(out, dir, PATH_MAX_LEN - 1);
+  out[PATH_MAX_LEN - 1] = 0;
+  AddPart((STRPTR)out, (STRPTR)file, PATH_MAX_LEN);
+}
+
+/* Whether the file at `file` is in the drawer `dir`. */
+int same_drawer(const char *file, const char *dir) {
+  char parent[PATH_MAX_LEN];
+  BPTR a, b;
+  int same = 0;
+  strncpy(parent, file, sizeof parent - 1);
+  parent[sizeof parent - 1] = 0;
+  *PathPart((STRPTR)parent) = 0;
+  a = Lock((STRPTR)parent, ACCESS_READ);
+  b = Lock((STRPTR)dir, ACCESS_READ);
+  if (a && b) same = SameLock(a, b) == LOCK_SAME;
+  if (a) UnLock(a);
+  if (b) UnLock(b);
+  return same;
+}
+
+void prefs_load(void) {
+  size_t len;
+  char *text = file_read(PREFS_ENV, &len);
+  if (!text) text = file_read(PREFS_ENVARC, &len);
+  prefs_defaults(&app.prefs);
+  if (text) {
+    prefs_parse(&app.prefs, text, len);
+    free(text);
+  }
+}
+
+void prefs_save(void) {
+  char buf[PREFS_PATH_MAX + 96];
+  size_t len = prefs_format(&app.prefs, buf, sizeof buf);
+  write_all(PREFS_ENV, buf, len);
+  if (!write_all(PREFS_ENVARC, buf, len)) {
+    strcpy(app.status, "Could not save settings to ENVARC:");
+  }
+}
+
+int projects_dir_ensure(void) {
+  BPTR lock = Lock((STRPTR)app.prefs.projects_dir, ACCESS_READ);
+  if (!lock) lock = CreateDir((STRPTR)app.prefs.projects_dir);
+  if (!lock) return 0;
+  UnLock(lock);
+  return 1;
+}
+
+/* Seconds from 1970-01-01 to the Amiga epoch, 1978-01-01. */
+#define AMIGA_EPOCH 252460800UL
+
+void iso_now(char out[25]) {
+  struct DateStamp ds;
+  struct Library *LocaleBase = OpenLibrary((STRPTR) "locale.library", 38);
+  long offset_minutes = 0; /* minutes west of GMT */
+  unsigned long t;
+  DateStamp(&ds);
+  if (LocaleBase) {
+    struct Locale *loc = OpenLocale(NULL);
+    if (loc) {
+      offset_minutes = loc->loc_GMTOffset;
+      CloseLocale(loc);
+    }
+    CloseLibrary(LocaleBase);
+  }
+  t = (unsigned long)ds.ds_Days * 86400UL + (unsigned long)ds.ds_Minute * 60UL +
+      (unsigned long)(ds.ds_Tick / TICKS_PER_SECOND) + AMIGA_EPOCH;
+  t = (unsigned long)((long)t + offset_minutes * 60L);
+  c64_iso_time(t, (unsigned)(ds.ds_Tick % TICKS_PER_SECOND) * 20, out);
+}
+
+ULONG random_seed(void) {
+  struct DateStamp ds;
+  DateStamp(&ds);
+  return ((ULONG)ds.ds_Days * 2654435761UL) ^ ((ULONG)ds.ds_Minute << 16) ^
+         (ULONG)ds.ds_Tick ^ ((ULONG)VBeamPos() << 8) ^ (ULONG)FindTask(NULL);
+}
+
+/* ---- the projects drawer */
+
+void entries_free(void) {
+  free(app.entries);
+  app.entries = NULL;
+  app.n_entries = 0;
+}
+
+static int by_updated_desc(const void *a, const void *b) {
+  const Entry *x = a, *y = b;
+  if (x->error[0] != y->error[0]) return x->error[0] ? 1 : -1;
+  return strcmp(y->updated, x->updated);
+}
+
+static void summarise(Entry *e) {
+  size_t len, slen;
+  char *text = file_read(e->path, &len);
+  const char *s;
+  JNode *p = NULL;
+  if (!text) {
+    strcpy(e->error, "Could not read the file");
+    return;
+  }
+  if (AvailMem(MEMF_ANY | MEMF_LARGEST) < len * 2 + 65536) {
+    free(text);
+    strcpy(e->error, "Not enough memory to read this project");
+    return;
+  }
+  if (c64_project_load(text, len, &p, e->error, sizeof e->error) != MODEL_OK) {
+    free(text);
+    return;
+  }
+  free(text);
+  s = c64_text(p, "name", &slen);
+  c64_to_latin1(s, slen, e->name, sizeof e->name, 1);
+  s = c64_text(p, "program", &slen);
+  c64_to_latin1(s, slen, e->program, sizeof e->program, 1);
+  s = c64_text(p, "dateDesigned", &slen);
+  c64_to_latin1(s, slen, e->designed, sizeof e->designed, 1);
+  s = c64_text(p, "updatedAt", &slen);
+  c64_to_latin1(s, slen, e->updated, sizeof e->updated, 1);
+  e->sprites = (long)c64_count(p, "spriteSets");
+  e->charsets = (long)c64_count(p, "charsets");
+  e->maps = (long)c64_count(p, "maps");
+  j_free(p);
+}
+
+void projects_scan(void) {
+  BPTR lock;
+  struct FileInfoBlock *fib;
+  char (*tmps)[108] = NULL;
+  int n_tmps = 0, cap = 0, i;
+
+  entries_free();
+  app.list_top = app.list_sel = 0;
+  if (!projects_dir_ensure()) return;
+  lock = Lock((STRPTR)app.prefs.projects_dir, ACCESS_READ);
+  fib = AllocDosObject(DOS_FIB, NULL);
+  if (!lock || !fib) goto done;
+  if (!Examine(lock, fib)) goto done;
+
+  while (ExNext(lock, fib)) {
+    const char *name = (const char *)fib->fib_FileName;
+    if (fib->fib_DirEntryType >= 0) continue;
+    if (ends_with(name, ".c64pad.tmp")) {
+      char (*grown)[108] = realloc(tmps, (size_t)(n_tmps + 1) * sizeof *tmps);
+      if (grown) {
+        tmps = grown;
+        strcpy(tmps[n_tmps++], name);
+      }
+    } else if (ends_with(name, PROJECT_FILE_EXTENSION)) {
+      if (app.n_entries == cap) {
+        int ncap = cap ? cap * 2 : 16;
+        Entry *grown = realloc(app.entries, (size_t)ncap * sizeof(Entry));
+        if (!grown) break;
+        app.entries = grown;
+        cap = ncap;
+      }
+      memset(&app.entries[app.n_entries], 0, sizeof(Entry));
+      path_join(app.entries[app.n_entries].path, app.prefs.projects_dir, name);
+      app.n_entries++;
+    }
+  }
+
+  /* A save interrupted after removing the old file: put the new one back. */
+  for (i = 0; i < n_tmps; i++) {
+    char tmp[PATH_MAX_LEN], real[PATH_MAX_LEN];
+    path_join(tmp, app.prefs.projects_dir, tmps[i]);
+    strcpy(real, tmp);
+    real[strlen(real) - 4] = 0;
+    if (!file_exists(real) && Rename((STRPTR)tmp, (STRPTR)real)) {
+      Entry *grown = realloc(app.entries, (size_t)(app.n_entries + 1) * sizeof(Entry));
+      if (grown) {
+        app.entries = grown;
+        memset(&app.entries[app.n_entries], 0, sizeof(Entry));
+        strcpy(app.entries[app.n_entries].path, real);
+        app.n_entries++;
+      }
+    }
+  }
+
+  for (i = 0; i < app.n_entries; i++) summarise(&app.entries[i]);
+  if (app.n_entries > 1) {
+    qsort(app.entries, (size_t)app.n_entries, sizeof(Entry), by_updated_desc);
+  }
+done:
+  free(tmps);
+  if (fib) FreeDosObject(DOS_FIB, fib);
+  if (lock) UnLock(lock);
+}

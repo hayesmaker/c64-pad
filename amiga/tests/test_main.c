@@ -6,11 +6,13 @@ int test_checks = 0;
 void test_palette(void);
 void test_json(void);
 void test_model(void);
+void test_text(void);
 
 int main(void) {
   test_palette();
   test_json();
   test_model();
+  test_text();
   if (test_failures) {
     fprintf(stderr, "%d of %d checks failed\n", test_failures, test_checks);
     return 1;
