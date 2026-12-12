@@ -3,6 +3,7 @@ import {
   copyRegion,
   createCharmap,
   decodeEcm,
+  dropRows,
   encodeEcm,
   fillRect,
   floodFillMap,
@@ -38,14 +39,36 @@ describe('charmap', () => {
 
   it('resizes keeping the top-left', () => {
     const m = setCell(setCell(map(), 0, 0, 1), 39, 0, 2)
-    const small = resizeCharmap(m, 10, 2, 32)
+    const small = resizeCharmap(m, 10, 2, { fill: 32 })
     expect([getCell(small, 0, 0), getCell(small, 9, 1)]).toEqual([1, 0])
-    const big = resizeCharmap(small, 12, 3, 32)
+    const big = resizeCharmap(small, 12, 3, { fill: 32 })
     expect([
       getCell(big, 0, 0),
       getCell(big, 11, 0),
       getCell(big, 0, 2),
     ]).toEqual([1, 32, 32])
+  })
+
+  it('resizes with the content moved, to add cells at the start', () => {
+    const m = setCell(setCell(map(), 0, 0, 1), 39, 24, 2)
+    // A screen to the left and one above: content moves right and down.
+    const grown = resizeCharmap(m, 80, 50, { at: { x: 40, y: 25 }, fill: 32 })
+    expect([
+      getCell(grown, 40, 25),
+      getCell(grown, 79, 49),
+      getCell(grown, 0, 0),
+      getCell(grown, 39, 49),
+    ]).toEqual([1, 2, 32, 32])
+    // And back: the start cut off.
+    const back = resizeCharmap(grown, 40, 25, { at: { x: -40, y: -25 } })
+    expect([...back.cells]).toEqual([...m.cells])
+    // Cut off on one side, grown on the other.
+    const moved = resizeCharmap(m, 40, 25, { at: { x: -39, y: 24 }, fill: 9 })
+    expect([getCell(moved, 0, 24), getCell(moved, 1, 24)]).toEqual([0, 9])
+    expect(getCell(moved, 0, 23)).toBe(9)
+    expect(() => resizeCharmap(m, 40, 25, { at: { x: 0.5, y: 0 } })).toThrow(
+      RangeError,
+    )
   })
 
   it('fills, copies and pastes rectangles, clipped to the map', () => {
@@ -85,5 +108,42 @@ describe('blank char and flood fill', () => {
     expect(getCell(filled, 3, 0)).toBe(0)
     expect(getCell(filled, 2, 1)).toBe(9)
     expect(floodFillMap(filled, 0, 0, 1)).toBe(filled)
+  })
+})
+
+describe('dropRows', () => {
+  const rows = (blank = 0) =>
+    createCharmap({
+      charsetId: 'cs',
+      width: 2,
+      height: 4,
+      blank,
+      cells: [1, 1, 2, 2, 3, 3, 4, 4],
+    })
+
+  it('moves the rows above down and blanks the top', () => {
+    expect([...dropRows(rows(), 2).cells]).toEqual([0, 0, 1, 1, 2, 2, 4, 4])
+    expect([...dropRows(rows(9), 0).cells]).toEqual([9, 9, 2, 2, 3, 3, 4, 4])
+    expect([...dropRows(rows(), 3).cells]).toEqual([0, 0, 1, 1, 2, 2, 3, 3])
+    expect([...dropRows(rows(), 1, 2).cells]).toEqual([0, 0, 0, 0, 1, 1, 4, 4])
+  })
+
+  it('moves cell colours along', () => {
+    const m = {
+      ...rows(),
+      cellColors: Uint8Array.from({ length: 24 }, (_, i) => i % 16),
+    }
+    const next = dropRows(m, 1)
+    expect([...next.cellColors!.subarray(0, 6)]).toEqual(Array(6).fill(0xff))
+    expect([...next.cellColors!.subarray(6, 12)]).toEqual([0, 1, 2, 3, 4, 5])
+    expect([...next.cellColors!.subarray(12)]).toEqual([
+      ...m.cellColors.subarray(12),
+    ])
+  })
+
+  it('refuses rows off the map', () => {
+    expect(() => dropRows(rows(), 4)).toThrow(RangeError)
+    expect(() => dropRows(rows(), 3, 2)).toThrow(RangeError)
+    expect(() => dropRows(rows(), 0, 0)).toThrow(RangeError)
   })
 })

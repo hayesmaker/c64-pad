@@ -170,6 +170,110 @@ export function saveCharTracing(charsetId: string, prefs: CharTracingPrefs) {
 }
 
 /**
+ * Pins on map `mapId` moved by (dx, dy) cells, as the map's content was:
+ * pins that land off the map (width × height) are dropped. The same prefs
+ * when none move.
+ */
+export function shiftPins(
+  prefs: CharTracingPrefs,
+  mapId: string,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+): CharTracingPrefs {
+  let moved = false
+  const pins: Record<number, CharTraceSpot> = {}
+  for (const [char, spot] of Object.entries(prefs.pins)) {
+    if (spot.mapId !== mapId) {
+      pins[Number(char)] = spot
+      continue
+    }
+    moved = true
+    const x = spot.x + dx
+    const y = spot.y + dy
+    if (x >= 0 && y >= 0 && x < width && y < height) {
+      pins[Number(char)] = { mapId, x, y }
+    }
+  }
+  return moved ? { ...prefs, pins } : prefs
+}
+
+/**
+ * Pins on map `mapId` after rows y..y + count - 1 were dropped (the rows
+ * above moved down by `count`): pins on dropped rows go. With `undo`, the
+ * other way: rows count..y + count - 1 move back up. The same prefs when
+ * none change.
+ */
+export function dropPinRows(
+  prefs: CharTracingPrefs,
+  mapId: string,
+  y: number,
+  count: number,
+  undo = false,
+): CharTracingPrefs {
+  let changed = false
+  const pins: Record<number, CharTraceSpot> = {}
+  for (const [char, spot] of Object.entries(prefs.pins)) {
+    let sy: number | null = spot.y
+    if (spot.mapId === mapId) {
+      if (!undo)
+        sy = spot.y < y ? spot.y + count : spot.y < y + count ? null : spot.y
+      else
+        sy =
+          spot.y < count ? null : spot.y < y + count ? spot.y - count : spot.y
+    }
+    if (sy !== spot.y) changed = true
+    if (sy !== null)
+      pins[Number(char)] = sy === spot.y ? spot : { ...spot, y: sy }
+  }
+  return changed ? { ...prefs, pins } : prefs
+}
+
+/** Every charset's prefs on this device, changed by `change` and saved. */
+function updateAllPrefs(change: (prefs: CharTracingPrefs) => CharTracingPrefs) {
+  try {
+    const prefix = key('')
+    const ids: Array<string> = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(prefix)) ids.push(k.slice(prefix.length))
+    }
+    for (const id of ids) {
+      const prefs = loadCharTracing(id)
+      const next = change(prefs)
+      if (next !== prefs) saveCharTracing(id, next)
+    }
+  } catch {
+    // Blocked storage: no pins to move.
+  }
+}
+
+/** dropPinRows for a map in every charset's prefs on this device. */
+export function dropMapPinRows(
+  mapId: string,
+  y: number,
+  count: number,
+  undo = false,
+) {
+  updateAllPrefs((prefs) => dropPinRows(prefs, mapId, y, count, undo))
+}
+
+/**
+ * Move a map's pins in every charset's prefs on this device (a map keeps
+ * its pins from charsets it used before).
+ */
+export function shiftMapPins(
+  mapId: string,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+) {
+  updateAllPrefs((prefs) => shiftPins(prefs, mapId, dx, dy, width, height))
+}
+
+/**
  * Pin the chars of a brush (one char or a block) to the map cells it
  * covers when stamped at (x, y). Blank Char cells and cells off the map are
  * left out. Returns the new prefs and how many chars were pinned.

@@ -85,7 +85,7 @@ last touched):
 | Field             | Meaning                                                             |
 | ----------------- | ------------------------------------------------------------------- |
 | **Cell**          | Column and row, from 0                                              |
-| **Map byte**      | The cell's offset in the map data: x + width × y                    |
+| **Selection**     | With the select tool, the selection's width × height in chars       |
 | **Screen RAM**    | Its address on a standard screen at 1024 ($0400): 1024 + x + 40 × y |
 | **Colour RAM**    | Its colour address: 55296 ($D800) + x + 40 × y                      |
 | **Char · colour** | The char's number and colour                                        |
