@@ -564,10 +564,23 @@ static void draw_rail(void) {
 
 /* ---- the strip of sprites and the title row */
 
+/* "Set: <name>", for the strip's set button. */
+static void set_label(char *out, size_t size) {
+  const JNode *nm = j_get(cur_set(), "name");
+  char name[40];
+  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
+                sizeof name, 1);
+  snprintf(out, size, "Set: %s", name);
+}
+
 static int strip_capacity(WORD *first_x, WORD *add_x) {
   WORD x = L.rail_x, add_w = (WORD)(text_width("+ Add") + 16), arrow = wide(L.lh);
-  WORD room;
-  *first_x = (WORD)(x + text_width("Set: Sprites 99") + 22 + arrow + 4);
+  WORD room, set_w;
+  char label[64];
+  set_label(label, sizeof label);
+  set_w = (WORD)(text_width(label) + 14);
+  if (set_w > text_width("Set: Sprites 99") + 14) set_w = (WORD)(text_width("Set: Sprites 99") + 14);
+  *first_x = (WORD)(x + set_w + 8 + arrow + 4);
   *add_x = (WORD)(L.x1 - add_w);
   room = (WORD)(*add_x - 8 - arrow - *first_x);
   return room > 0 ? room / (L.thumb_w + 4) : 0;
@@ -577,15 +590,12 @@ static void draw_strip(void) {
   JNode *set = cur_set();
   WORD first_x, add_x, y = L.strip_y, x, arrow = wide(L.lh);
   int cap = strip_capacity(&first_x, &add_x), n = (int)c64_sprite_count(set), i;
-  char label[64], name[40];
-  const JNode *nm = j_get(set, "name");
+  char label[64];
   remove_hits(H_THUMB, H_LAST);
   remove_hits(H_ADD, H_STRIP_R);
   draw_fill(L.rail_x, (WORD)(y - 2), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
   /* the set: click for the next one */
-  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
-                sizeof name, 1);
-  snprintf(label, sizeof label, "Set: %s", name);
+  set_label(label, sizeof label);
   {
     WORD bx1 = (WORD)(first_x - arrow - 8), by = (WORD)(y + (L.thumb_h - L.lh) / 2);
     draw_fill(L.rail_x, by, bx1, (WORD)(by + L.lh + 1), PEN_PAPER);
