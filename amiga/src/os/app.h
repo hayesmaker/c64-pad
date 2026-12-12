@@ -91,6 +91,7 @@ typedef struct SpriteView {
   int anim_step, anim_frames;
   /* editing the animation: the panel replaces the grid */
   int anim_edit, frame_sel, frames_top, play_pos;
+  int details; /* narrow screens: pens and colours in place of the grid */
   /* a stroke in progress */
   int stroking, stroke_value, last_x, last_y;
   unsigned long stroke_seq;
@@ -108,6 +109,7 @@ typedef struct CharView {
   int hex, no_minor;
   int sheet_top;         /* first sheet row shown (bitmap tiles past 256) */
   int swapping;          /* the next pick swaps with the selected char */
+  int sheet_view;        /* narrow screens: the sheet, not the editor */
   int stroking, stroke_value, last_x, last_y;
   unsigned long stroke_seq;
   int has_clip, clip_color, clip_attribute;

@@ -63,6 +63,7 @@ enum {
   H_UNDO, /* the title row: H_UNDO..H_SET */
   H_REDO,
   H_ATTR,
+  H_VIEW,
   H_SET,
   H_ECM = HIT_SHEET + 20,   /* + background 0-3 */
   H_PEN = HIT_SHEET + 30,   /* + pen value */
@@ -103,6 +104,10 @@ typedef struct ChLayout {
   WORD sh_x, sh_y, cw, chh, pitch_x, pitch_y, label_w, arrows_x;
   int cols, vis_rows;
   WORD rows_bottom; /* the grid area ends above here */
+  /* narrow screens (low resolution): the editor and the sheet in turn,
+     the pens as swatches beside the grid, mode row and palette below it */
+  int narrow;
+  WORD pc_x, pc_w, pc_h;
 } ChLayout;
 
 static ChLayout L;
@@ -124,6 +129,9 @@ static const char *id_of(const JNode *n) {
 static CharsetMode cur_mode(void) { return c64_charset_mode(cur_cs()); }
 
 static int count(void) { return (int)c64_char_count(cur_cs()); }
+
+static int edit_shown(void);
+static int sheet_shown(void);
 
 static int cur_mc(void) { return c64_char_mc(cur_cs(), (size_t)CV.sel); }
 
@@ -179,6 +187,57 @@ static void layout_sheet(WORD width) {
   }
 }
 
+/* Narrow screens, the editor: rail, pen swatches, grid and bytes, with the
+   mode row and palette across the bottom. */
+static void narrow_layout(void) {
+  struct RastPort *rp = RP;
+  WORD avail_h, avail_w, ch, rows_w = (WORD)(text_width("7") + 8);
+  L.left_w = (WORD)(L.x1 - L.x0);
+  L.pen_h = (WORD)(L.lh + 1);
+  L.pal_cw = (WORD)(L.left_w / 8);
+  L.pal_ch = (WORD)((LONG)L.pal_cw * 100 / app.aspect_x100);
+  if (L.pal_ch > L.lh) L.pal_ch = L.lh;
+  if (L.pal_ch < 6) L.pal_ch = 6;
+  L.pal_y = (WORD)(L.status_y - 6 - 2 * L.pal_ch);
+  L.row_y = (WORD)(L.pal_y - L.lh - 8);
+  L.pens_y = L.row_y;
+  L.prev_h = 0;
+  L.rows_bottom = (WORD)(L.row_y - 6);
+  G.gy = (WORD)(L.content_y + L.lh);
+  avail_h = (WORD)(L.rows_bottom - G.gy);
+  ch = (WORD)(avail_h / 8);
+  rail.cols = 2;
+  rail.h = (WORD)(avail_h / 6 - 2);
+  if (rail.h > L.lh + 4) rail.h = (WORD)(L.lh + 4);
+  if (rail.h < 9) rail.h = 9;
+  rail.w = (WORD)(wide((WORD)(rail.h - 2)) + 2);
+  rail.x = L.x0;
+  rail.y = G.gy;
+  rail.tools = tools;
+  rail.n = RAIL_COUNT;
+  rail.hit_base = H_RAIL;
+  rail.bottom = (WORD)(rail.y + ws_rail_height(tools, RAIL_COUNT, rail.h, rail.cols));
+  L.pc_x = (WORD)(rail.x + rail.cols * (rail.w + 2) + 4);
+  L.pc_h = (WORD)(L.lh + 2);
+  L.pc_w = wide(L.pc_h);
+  G.rows_x = (WORD)(L.pc_x + L.pc_w + 6);
+  G.gx = (WORD)(G.rows_x + rows_w);
+  G.data_w = (WORD)(text_width("$FF") + 14);
+  avail_w = (WORD)(L.x1 - G.gx - G.data_w - 10);
+  while (ch > 2 && wide(ch) * 8 > avail_w) ch--;
+  if (ch < 2) ch = 2;
+  G.ch = ch;
+  G.cw = wide(ch);
+  if (G.cw < 2) G.cw = 2;
+  G.data_x = (WORD)(G.gx + G.cw * 8 + 10);
+  if (G.ch < rp->TxHeight || G.data_x + G.data_w > L.x1) G.data_w = 0;
+  G.w = G.h = 8;
+  G.bytes_per_row = 1;
+  G.heavy_rows = G.heavy_cols = 4;
+  G.row_first = 0;
+  G.label_h = L.lh;
+}
+
 static void layout(void) {
   struct RastPort *rp = RP;
   WORD sheet_h, avail_h, avail_w, ch, rows_w, rail_rows_h;
@@ -188,16 +247,27 @@ static void layout(void) {
   L.content_y = (WORD)(L.y0 + rp->TxHeight + 14);
 
   /* the sheet along the bottom: room for 256 entries */
+  L.left_w = (WORD)(text_width("Multicolour 1 \267 Light") + wide(L.lh) + 10);
+  L.narrow = L.x1 - L.x0 < L.left_w + 12 + 260;
   layout_sheet((WORD)(L.x1 - L.x0));
   L.vis_rows = 256 / L.cols;
   sheet_h = (WORD)(L.vis_rows * L.pitch_y);
   L.sh_y = (WORD)(L.status_y - 6 - sheet_h);
+  if (L.narrow) {
+    /* the sheet on its own, under the title */
+    L.sh_y = (WORD)(L.content_y + 4);
+    if (L.sh_y + sheet_h > L.status_y - 6) {
+      L.vis_rows = (L.status_y - 6 - L.sh_y) / L.pitch_y;
+      if (L.vis_rows < 1) L.vis_rows = 1;
+    }
+  }
   L.sh_x = (WORD)(L.x0 + L.label_w);
   L.arrows_x = (WORD)(L.sh_x + L.cols * L.pitch_x + 4);
   L.rows_bottom = (WORD)(L.sh_y - 6);
+  if (L.narrow) narrow_layout();
+  if (L.narrow) return;
 
   /* left column */
-  L.left_w = (WORD)(text_width("Multicolour 1 \267 Light") + wide(L.lh) + 10);
   L.row_y = L.content_y;
   L.pen_h = (WORD)(L.lh + 1);
   L.pens_y = (WORD)(L.row_y + L.lh + 6);
@@ -256,6 +326,9 @@ static void layout(void) {
 
 /* ---- the grid */
 
+static int edit_shown(void) { return !L.narrow || !CV.sheet_view; }
+static int sheet_shown(void) { return !L.narrow || CV.sheet_view; }
+
 static int ecm_bg(void) { return CV.ecm_target >= 0 ? CV.ecm_target : 0; }
 
 static int grid_color(int hx, int y) { return px[y * 8 + hx]; }
@@ -274,11 +347,13 @@ static void prepare_cells(void) {
 }
 
 static void draw_grid(void) {
+  if (!edit_shown()) return;
   prepare_cells();
   ws_grid_draw(&G);
 }
 
 static void draw_data(void) {
+  if (!edit_shown()) return;
   prepare_cells();
   ws_data_draw(&G, H_DATA);
 }
@@ -336,6 +411,7 @@ static int is_selected(int e) { return cur_mode() == CS_ECM ? (e & 63) == CV.sel
 /* Sheet entry e: where it is on screen, or 0 if scrolled away. */
 static int entry_at(int e, WORD *x, WORD *y) {
   int row = e / L.cols - CV.sheet_top;
+  if (!sheet_shown()) return 0;
   if (e < 0 || e >= sheet_count() || row < 0 || row >= L.vis_rows) return 0;
   *x = (WORD)(L.sh_x + (e % L.cols) * L.pitch_x);
   *y = (WORD)(L.sh_y + row * L.pitch_y);
@@ -440,6 +516,7 @@ static void draw_chars(void) {
   char t[8];
   WORD x1 = (WORD)(L.sh_x + L.cols * L.pitch_x);
   sheet_scroll_to_selection();
+  if (!sheet_shown()) return;
   remove_hits(H_SHEET, H_SHEET);
   draw_fill(L.x0, (WORD)(L.sh_y - 5), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
   draw_chars_frame();
@@ -532,9 +609,33 @@ static int color_limit(void) {
   return target_slot() == SLOT_CHAR && cur_mode() == CS_MULTICOLOR ? 8 : 16;
 }
 
+/* Narrow screens: the pens as swatches beside the grid. */
+static void draw_pen_column(const WsPen *pens, int n, int sel) {
+  int v;
+  remove_hits(H_PEN, H_PEN + 3);
+  draw_fill((WORD)(L.pc_x - 2), (WORD)(G.gy - 2), (WORD)(L.pc_x + L.pc_w + 2),
+            (WORD)(G.gy + 4 * (L.pc_h + 4)), PEN_PAPER);
+  for (v = 0; v < n; v++) {
+    WORD y = (WORD)(G.gy + v * (L.pc_h + 4)), x1 = (WORD)(L.pc_x + L.pc_w - 1);
+    WORD y1 = (WORD)(y + L.pc_h - 1);
+    draw_fill(L.pc_x, y, x1, y1, (ULONG)PEN_C64(pens[v].color));
+    draw_frame(L.pc_x, y, x1, y1, PEN_RULE);
+    if (v == sel) {
+      draw_frame((WORD)(L.pc_x - 1), (WORD)(y - 1), (WORD)(x1 + 1), (WORD)(y1 + 1), PEN_PRIMARY);
+      draw_frame((WORD)(L.pc_x - 2), (WORD)(y - 2), (WORD)(x1 + 2), (WORD)(y1 + 2), PEN_PRIMARY);
+    }
+    add_hit(L.pc_x, y, x1, y1, H_PEN + v);
+  }
+}
+
 static void draw_pens(void) {
   WsPen pens[4];
   int n = make_pens(pens);
+  if (!edit_shown()) return;
+  if (L.narrow) {
+    draw_pen_column(pens, n, CV.ecm_target >= 0 ? -1 : cur_pen());
+    return;
+  }
   /* while an ECM background is chosen, no pen shows as the one recoloured */
   ws_pens_draw(L.x0, (WORD)(L.x0 + L.left_w), L.pens_y, L.pen_h, pens, n,
                CV.ecm_target >= 0 ? 0 : cur_pen(), H_PEN, 4);
@@ -542,6 +643,7 @@ static void draw_pens(void) {
 
 static void draw_palette(void) {
   int slot = target_slot();
+  if (!edit_shown()) return;
   ws_palette_draw(L.x0, L.pal_y, L.pal_cw, L.pal_ch,
                   slot >= 0 ? c64_slot_color(cur_cs(), (size_t)CV.sel, (CharSlot)slot) : -1,
                   slot >= 0 ? color_limit() : 0, H_COLOR);
@@ -553,6 +655,7 @@ static void draw_mode_row(void) {
   JNode *cs = cur_cs();
   WORD x0 = L.x0, x1 = (WORD)(L.x0 + L.left_w), half = (WORD)(L.left_w / 2);
   CharsetMode m = cur_mode();
+  if (!edit_shown()) return;
   remove_hits(H_MODE_HI, H_MODE_MC);
   remove_hits(H_ECM, H_ECM + 3);
   draw_fill(x0, L.row_y, x1, (WORD)(L.row_y + L.lh + 2), PEN_PAPER);
@@ -586,6 +689,14 @@ static void draw_mode_row(void) {
 static void draw_title_row(void);
 
 static void draw_left(void) {
+  if (!edit_shown()) return;
+  if (L.narrow) {
+    draw_fill(L.x0, (WORD)(L.row_y - 2), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
+    draw_mode_row();
+    draw_pens();
+    draw_palette();
+    return;
+  }
   draw_fill(L.x0, L.content_y, (WORD)(L.x0 + L.left_w), L.rows_bottom, PEN_PAPER);
   draw_mode_row();
   draw_pens();
@@ -600,7 +711,9 @@ static int tool_on(int i) {
          (i == RAIL_FILL && CV.tool == TOOL_FILL);
 }
 
-static void draw_rail(void) { ws_rail_draw(&rail, tool_on); }
+static void draw_rail(void) {
+  if (edit_shown()) ws_rail_draw(&rail, tool_on);
+}
 
 static void draw_title_row(void) {
   JNode *cs = cur_cs();
@@ -612,6 +725,10 @@ static void draw_title_row(void) {
   draw_fill(L.x0, y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
   bx = ws_button(L.x1, y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
   bx = ws_button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
+  if (L.narrow) {
+    /* the editor or the sheet (Tab) */
+    bx = ws_button((WORD)(bx - 10), y, CV.sheet_view ? "Edit" : "Chars", 1, 1, H_VIEW);
+  }
   c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
                 sizeof name, 1);
   snprintf(suffix, sizeof suffix, count() > 256 ? " [$%03X \267 %d]" : " [$%02X \267 %d]", CV.sel,
@@ -657,6 +774,11 @@ void char_page_draw(void) {
   ws_tip_hide();
   if (!cur_cs()) return;
   layout();
+  if (L.narrow) {
+    /* one view at a time: nothing of the other may stay */
+    remove_hits(HIT_SHEET, HIT_SHEET + 499);
+    draw_fill(L.x0, L.content_y, L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
+  }
   draw_title_row();
   draw_left();
   draw_rail();
@@ -772,6 +894,11 @@ static void choose_pen(int v) {
     draw_grid();
     draw_selected_entries(1);
   }
+  if (L.narrow) {
+    /* the swatches have no names: say which pen it is */
+    WsPen pens[4];
+    if (v < make_pens(pens)) set_status(pens[v].label);
+  }
 }
 
 static void choose_ecm_target(int k) {
@@ -849,7 +976,7 @@ static void start_swap(void) {
 /* ---- the grid under the mouse */
 
 static int grid_cell(WORD mx, WORD my, int *x, int *y) {
-  if (!cur_cs()) return 0;
+  if (!cur_cs() || !edit_shown()) return 0;
   G.mc = cur_mc();
   return ws_grid_hit(&G, mx, my, 0, x, y);
 }
@@ -1191,6 +1318,15 @@ static void next_charset(int delta) {
 
 /* ---- events */
 
+/* Narrow screens: the editor or the sheet. */
+static void toggle_view(void) {
+  if (!L.narrow) return;
+  CV.sheet_view = !CV.sheet_view;
+  char_page_draw();
+  if (CV.sheet_view) set_status("Click a char to choose it; click it again (or Tab) to edit it.");
+  else show_summary();
+}
+
 void char_page_button(UWORD code, WORD x, WORD y) {
   int hit;
   if (code == SELECTDOWN || code == MENUDOWN) ws_tip_dismiss();
@@ -1247,9 +1383,12 @@ void char_page_button(UWORD code, WORD x, WORD y) {
       break;
     case H_SHEET: {
       int e = sheet_hit(x, y);
-      if (e >= 0) pick_entry(e);
+      /* narrow screens: the chosen char again opens it in the editor */
+      if (e >= 0 && L.narrow && !CV.swapping && is_selected(e)) toggle_view();
+      else if (e >= 0) pick_entry(e);
       break;
     }
+    case H_VIEW: toggle_view(); break;
     case H_PAGE_UP:
     case H_PAGE_DOWN:
       CV.sheet_top += hit == H_PAGE_UP ? -L.vis_rows : L.vis_rows;
@@ -1308,6 +1447,7 @@ void char_page_vanilla(UWORD ch, UWORD qual) {
   ws_tip_dismiss();
   if (!cur_cs()) return;
   switch (ch) {
+    case 9: toggle_view(); break;
     case 'd': set_tool(TOOL_DRAW); break;
     case 'e': set_tool(TOOL_ERASE); break;
     case 'f': set_tool(TOOL_FILL); break;

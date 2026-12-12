@@ -122,6 +122,33 @@ void screen_set_palette(const C64Palette *pal) {
   for (i = 0; i < 16; i++) set_rgb(&app.scr->ViewPort, PEN_C64(i), pal->rgb[i]);
 }
 
+/* Menu titles, long and short (for low resolution screens). */
+static const char *const titles[][2] = {{"Project", "File"}, {"Edit", "Edit"},
+                                        {"Sprite", "Sprite"}, {"Chars", "Chars"},
+                                        {"Charset", "Set"},   {"Settings", "Prefs"}};
+
+static int make_menus(int short_titles) {
+  struct NewMenu *nm;
+  int t = 0;
+  for (nm = new_menus; nm->nm_Type != NM_END; nm++) {
+    if (nm->nm_Type == NM_TITLE && t < (int)(sizeof titles / sizeof titles[0]))
+      nm->nm_Label = (STRPTR)titles[t++][short_titles];
+  }
+  if (app.vi) app.menus = CreateMenus(new_menus, TAG_END);
+  if (app.menus && !LayoutMenus(app.menus, app.vi, GTMN_NewLookMenus, TRUE, TAG_END)) {
+    FreeMenus(app.menus);
+    app.menus = NULL;
+  }
+  return app.menus != NULL;
+}
+
+/* Whether the last menu title runs off the screen. */
+static int menus_overflow(void) {
+  struct Menu *m = app.menus;
+  while (m && m->NextMenu) m = m->NextMenu;
+  return m && m->LeftEdge + m->Width > app.scr->Width;
+}
+
 static struct Screen *try_screen(ULONG mode) {
   if (mode == (ULONG)INVALID_ID || ModeNotAvailable(mode)) return NULL;
   return OpenScreenTags(
@@ -211,10 +238,13 @@ int screen_open(void) {
       else nm->nm_Flags &= ~CHECKED;
     }
   }
-  if (app.vi) app.menus = CreateMenus(new_menus, TAG_END);
-  if (app.menus && LayoutMenus(app.menus, app.vi, GTMN_NewLookMenus, TRUE, TAG_END)) {
-    SetMenuStrip(app.win, app.menus);
+  if (make_menus(0) && menus_overflow()) {
+    /* a narrow screen: shorter titles, so the last menus can be reached */
+    FreeMenus(app.menus);
+    app.menus = NULL;
+    make_menus(1);
   }
+  if (app.menus) SetMenuStrip(app.win, app.menus);
   menus_update();
   return 1;
 }

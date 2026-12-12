@@ -48,7 +48,8 @@ enum {
   RAIL_RIGHT,
   RAIL_INVERT,
   RAIL_CLEAR,
-  RAIL_COUNT
+  RAIL_COUNT,
+  RAIL_DETAILS = RAIL_COUNT /* narrow screens only */
 };
 
 /* clickable areas (HIT_SHEET and up) */
@@ -92,7 +93,7 @@ enum {
 #define MAX_SHOWN_FRAMES 27
 #define MAX_FRAMES 256
 
-static const WsTool tools[RAIL_COUNT] = {
+static const WsTool tools[RAIL_COUNT + 1] = {
     {{".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"}, "Draw (D)", 0},
     {{".......", "...####", "..#..##", ".#..##.", "####.#.", "#..##..", "####..."},
      "Erase (E, or the right button)", 0},
@@ -112,6 +113,8 @@ static const WsTool tools[RAIL_COUNT] = {
     {{"#######", "#...###", "#...###", "#...###", "#...###", "#...###", "#######"}, "Invert (I)", 1},
     {{"..###..", "#######", ".#####.", ".#.#.#.", ".#.#.#.", ".#.#.#.", "..###.."},
      "Clear the sprite", 0},
+    {{"#######", "#.#.#.#", "#######", "#.#.#.#", "#######", ".......", "#######"},
+     "Pens and colours (P)", 1},
 };
 
 static WsRail rail;
@@ -131,9 +134,12 @@ typedef struct SpLayout {
   WORD gx, gy, cw, ch;      /* grid origin and cell size (hires columns) */
   WORD data_x, data_w;      /* 0 width: no room for the data bytes */
   WORD strip_y, thumb_w, thumb_h;
+  /* narrow screens: the left column's things take the middle in turn */
+  int narrow;
+  WORD lx, left_bottom;   /* where the left column goes */
+  WORD pc_x, pc_w, pc_h;  /* the column of pen swatches beside the grid */
 } SpLayout;
 
-static SpLayout L;
 static struct Gadget *g_name;
 static char name_seen[256];
 
@@ -155,6 +161,12 @@ static const char *id_of(const JNode *n) {
 static int cur_mc(void) { return c64_sprite_mc(cur_sprite()); }
 
 static int *cur_pen(void) { return cur_mc() ? &SV.pen_mc : &SV.pen_hires; }
+
+/* What the page shows: on narrow screens the left column's things and the
+   grid take the middle in turn, and the animation panel replaces both. */
+static SpLayout L;
+static int left_shown(void) { return !L.narrow || (SV.details && !SV.anim_edit); }
+static int grid_shown(void) { return !SV.anim_edit && !(L.narrow && SV.details); }
 
 /* Keeps the selection inside the set after any change. */
 static void clamp_selection(void) {
@@ -190,8 +202,12 @@ static void layout(void) {
   L.unit = (WORD)(app.tall ? 2 : 1);
   L.content_y = (WORD)(L.y0 + rp->TxHeight + 14);
 
-  /* left column */
+  /* left column; narrow screens (low resolution) have no room for it
+     beside the grid */
   L.left_w = (WORD)(text_width("Multicolour 1 \267 Light") + wide(L.lh) + 10);
+  L.narrow = L.x1 - L.x0 < L.left_w + 12 + 24 * 6 + 60;
+  L.lx = L.x0;
+  L.left_bottom = (WORD)(L.status_y - 4);
   L.name_y = L.content_y;
   L.mode_y = (WORD)(L.name_y + L.lh + 6);
   L.pens_y = (WORD)(L.mode_y + L.lh + 6);
@@ -203,8 +219,6 @@ static void layout(void) {
   L.pal_y = (WORD)(L.pens_y + 4 * L.pen_h + 6);
   L.chips_y = (WORD)(L.pal_y + 2 * L.pal_ch + 6);
   L.prev_y = (WORD)(L.chips_y + L.lh + 4);
-  L.prev_h = (WORD)(SPRITE_HEIGHT * 2 * L.unit + 8);
-  if (L.prev_y + L.prev_h > L.status_y - 4) L.prev_h = (WORD)(L.status_y - 4 - L.prev_y);
 
   /* the strip of sprites along the bottom */
   L.thumb_h = (WORD)(SPRITE_HEIGHT * L.unit + 4);
@@ -215,16 +229,39 @@ static void layout(void) {
   /* the grid: square cells, as big as fit */
   header_h = L.lh;
   rows_w = text_width("21") + 6;
-  L.rail_x = (WORD)(L.x0 + L.left_w + 12);
+  L.rail_x = L.narrow ? L.x0 : (WORD)(L.x0 + L.left_w + 12);
   L.gy = (WORD)(L.content_y + header_h);
   avail_h = (WORD)(L.strip_y - 6 - L.gy);
   ch = (WORD)(avail_h / SPRITE_HEIGHT);
-  L.rail_h = (WORD)((ch * SPRITE_HEIGHT) / (RAIL_COUNT + 1));
+  L.rail_h = (WORD)((ch * SPRITE_HEIGHT) / (RAIL_COUNT + 2));
   if (L.rail_h > L.lh + 4) L.rail_h = (WORD)(L.lh + 4);
   if (L.rail_h < 9) L.rail_h = 9;
   L.rail_w = (WORD)(wide((WORD)(L.rail_h - 2)) + 2);
   L.rail_y = L.gy;
   L.rows_x = (WORD)(L.rail_x + L.rail_w + 6);
+  if (L.narrow) {
+    /* pen swatches beside the rail; the left column takes the middle
+       when asked for (P) */
+    L.pc_x = (WORD)(L.rail_x + L.rail_w + 4);
+    L.pc_h = (WORD)(L.lh + 2);
+    L.pc_w = wide(L.pc_h);
+    L.rows_x = (WORD)(L.pc_x + L.pc_w + 6);
+    L.lx = (WORD)(L.rail_x + L.rail_w + 8);
+    L.left_w = (WORD)(L.x1 - L.lx);
+    L.left_bottom = (WORD)(L.strip_y - 6);
+    L.name_y = L.content_y;
+    L.mode_y = (WORD)(L.name_y + L.lh + 6);
+    L.pens_y = (WORD)(L.mode_y + L.lh + 6);
+    L.pal_cw = (WORD)(L.left_w / 8);
+    L.pal_ch = (WORD)((LONG)L.pal_cw * 100 / app.aspect_x100);
+    if (L.pal_ch > L.lh) L.pal_ch = L.lh;
+    if (L.pal_ch < 6) L.pal_ch = 6;
+    L.pal_y = (WORD)(L.pens_y + 4 * L.pen_h + 6);
+    L.chips_y = (WORD)(L.pal_y + 2 * L.pal_ch + 6);
+    L.prev_y = (WORD)(L.chips_y + L.lh + 4);
+  }
+  L.prev_h = (WORD)(SPRITE_HEIGHT * 2 * L.unit + 8);
+  if (L.prev_y + L.prev_h > L.left_bottom) L.prev_h = (WORD)(L.left_bottom - L.prev_y);
   L.gx = (WORD)(L.rows_x + rows_w);
   avail_w = (WORD)(L.x1 - L.gx);
   while (ch > 2 && wide(ch) * SPRITE_WIDTH > avail_w) ch--;
@@ -238,7 +275,7 @@ static void layout(void) {
   if (L.ch < rp->TxHeight || L.data_x + L.data_w > L.x1) L.data_w = 0;
 
   rail.tools = tools;
-  rail.n = RAIL_COUNT;
+  rail.n = L.narrow ? RAIL_COUNT + 1 : RAIL_COUNT;
   rail.x = L.rail_x;
   rail.y = L.rail_y;
   rail.w = L.rail_w;
@@ -313,21 +350,23 @@ static void prepare_cells(void) {
 }
 
 static void draw_cell(int hx, int y) {
-  if (cur_sprite() && !SV.anim_edit) ws_grid_cell(&G, hx, y);
+  if (cur_sprite() && grid_shown()) ws_grid_cell(&G, hx, y);
 }
 
 static void draw_grid(void) {
-  if (SV.anim_edit) return;
+  if (!grid_shown()) return;
   prepare_cells();
   if (cur_sprite()) ws_grid_draw(&G);
 }
 
 /* ---- data bytes beside the grid */
 
-static void draw_data_row(int y) { ws_data_row(&G, y); }
+static void draw_data_row(int y) {
+  if (grid_shown()) ws_data_row(&G, y);
+}
 
 static void draw_data(void) {
-  if (SV.anim_edit) return;
+  if (!grid_shown()) return;
   prepare_cells();
   ws_data_draw(&G, H_DATA);
 }
@@ -354,10 +393,10 @@ static JNode *preview_sprite(void) {
 
 static void draw_preview(void) {
   JNode *set = cur_set(), *s = preview_sprite();
-  WORD x0 = L.x0, x1 = (WORD)(L.x0 + L.left_w), y0 = L.prev_y, y1 = (WORD)(L.prev_y + L.prev_h);
+  WORD x0 = L.lx, x1 = (WORD)(L.lx + L.left_w), y0 = L.prev_y, y1 = (WORD)(L.prev_y + L.prev_h);
   WORD sx, sy, w, h;
   ULONG bg = SV.bg < 0 ? (ULONG)PEN_C64(6) : (ULONG)PEN_C64(SV.bg);
-  if (L.prev_h < SPRITE_HEIGHT * L.unit + 4) return;
+  if (!left_shown() || L.prev_h < SPRITE_HEIGHT * L.unit + 4) return;
   draw_fill(x0, y0, x1, y1, PEN_C64(14));
   draw_fill((WORD)(x0 + 3), (WORD)(y0 + 3), (WORD)(x1 - 3), (WORD)(y1 - 3), bg);
   if (!s) return;
@@ -402,7 +441,32 @@ static int pen_color(int value) {
 
 #define draw_toggle ws_toggle
 
+/* Narrow screens: the pens as a column of swatches beside the grid. */
+static void draw_pen_column(void) {
+  int n = cur_mc() ? 4 : 2, v, pen = *cur_pen();
+  remove_hits(H_PEN, H_PEN + 3);
+  draw_fill((WORD)(L.pc_x - 2), L.gy, (WORD)(L.pc_x + L.pc_w + 2),
+            (WORD)(L.gy + 4 * (L.pc_h + 4)), PEN_PAPER);
+  for (v = 0; v < n; v++) {
+    WORD y = (WORD)(L.gy + v * (L.pc_h + 4)), x1 = (WORD)(L.pc_x + L.pc_w - 1);
+    WORD y1 = (WORD)(y + L.pc_h - 1);
+    int c = pen_color(v);
+    if (c >= 0) draw_fill(L.pc_x, y, x1, y1, (ULONG)PEN_C64(c));
+    else draw_stipple(L.pc_x, y, x1, y1, PEN_RULE_SOFT, PEN_PAPER);
+    draw_frame(L.pc_x, y, x1, y1, PEN_RULE);
+    if (v == pen) {
+      draw_frame((WORD)(L.pc_x - 1), (WORD)(y - 1), (WORD)(x1 + 1), (WORD)(y1 + 1), PEN_PRIMARY);
+      draw_frame((WORD)(L.pc_x - 2), (WORD)(y - 2), (WORD)(x1 + 2), (WORD)(y1 + 2), PEN_PRIMARY);
+    }
+    add_hit(L.pc_x, y, x1, y1, H_PEN + v);
+  }
+}
+
 static void draw_pens(void) {
+  if (!left_shown()) {
+    if (L.narrow && grid_shown()) draw_pen_column();
+    return;
+  }
   WsPen pens[4];
   int mc = cur_mc(), n = mc ? 4 : 2, v;
   for (v = 0; v < n; v++) {
@@ -410,21 +474,27 @@ static void draw_pens(void) {
     if (v == 0) strcpy(pens[v].label, "Transparent");
     pens[v].color = pen_color(v);
   }
-  ws_pens_draw(L.x0, (WORD)(L.x0 + L.left_w), L.pens_y, L.pen_h, pens, n, *cur_pen(), H_PEN, 4);
+  ws_pens_draw(L.lx, (WORD)(L.lx + L.left_w), L.pens_y, L.pen_h, pens, n, *cur_pen(), H_PEN, 4);
 }
 
 static void draw_palette(void) {
-  ws_palette_draw(L.x0, L.pal_y, L.pal_cw, L.pal_ch, pen_color(*cur_pen()), 16, H_COLOR);
+  if (!left_shown()) return;
+  ws_palette_draw(L.lx, L.pal_y, L.pal_cw, L.pal_ch, pen_color(*cur_pen()), 16, H_COLOR);
 }
 
 static void draw_title_row(void);
 
 static void draw_left(void) {
   JNode *s = cur_sprite();
-  WORD x0 = L.x0, x1 = (WORD)(L.x0 + L.left_w), half = (WORD)(L.left_w / 2), cw;
+  WORD x0 = L.lx, x1 = (WORD)(L.lx + L.left_w), half = (WORD)(L.left_w / 2), cw;
   int mc = cur_mc(), long_labels = text_width("Single colour") + 8 < half;
+  if (!left_shown()) {
+    draw_pens(); /* the swatch column, if the grid shows */
+    draw_title_row();
+    return;
+  }
   remove_hits(H_MODE_HI, H_BG);
-  draw_fill(x0, L.content_y, x1, (WORD)(L.status_y - 4), PEN_PAPER);
+  draw_fill(x0, L.content_y, x1, L.left_bottom, PEN_PAPER);
   draw_toggle(x0, L.mode_y, (WORD)(x0 + half - 2), long_labels ? "Single colour" : "Single",
               !mc, H_MODE_HI);
   draw_toggle((WORD)(x0 + half + 2), L.mode_y, x1, long_labels ? "Multi-colour" : "Multi", mc,
@@ -451,6 +521,7 @@ static void draw_left(void) {
 /* ---- the rail */
 
 static int tool_on(int i) {
+  if (i == RAIL_DETAILS) return SV.details;
   return (i == RAIL_DRAW && SV.tool == SP_TOOL_DRAW) || (i == RAIL_ERASE && SV.tool == SP_TOOL_ERASE) ||
          (i == RAIL_FILL && SV.tool == SP_TOOL_FILL);
 }
@@ -754,8 +825,11 @@ static void draw_anim_panel(void) {
     ws_toggle(tx, AG.speed_y, (WORD)(tx + tgw), "Loop", anim_loops(), H_LOOP);
     ws_toggle((WORD)(tx + tgw + 4), AG.speed_y, AG.x1, "Ping-pong", !anim_loops(), H_PINGPONG);
     x = AG.x0;
-    draw_text(x, (WORD)(AG.speed_y + 3), PEN_MUTED, "Speed");
-    x = (WORD)(x + text_width("Speed") + 8);
+    /* the label goes if the buttons and toggles would not fit beside it */
+    if (AG.x0 + text_width("Speed") + 8 + 3 * 24 + text_width("255") + 16 < tx) {
+      draw_text(x, (WORD)(AG.speed_y + 3), PEN_MUTED, "Speed");
+      x = (WORD)(x + text_width("Speed") + 8);
+    }
     x = button_at(x, AG.speed_y, "-", speed > 1, H_SPEED_DN);
     snprintf(t, sizeof t, "%ld", speed);
     tw = text_width("255");
@@ -809,7 +883,7 @@ static void create_name_gadget(void) {
   g = CreateContext(&app.glist);
   ng.ng_TextAttr = app.scr->Font;
   ng.ng_VisualInfo = app.vi;
-  ng.ng_LeftEdge = (WORD)(L.x0 + label_w);
+  ng.ng_LeftEdge = (WORD)(L.lx + label_w);
   ng.ng_TopEdge = L.name_y;
   ng.ng_Width = (WORD)(L.left_w - label_w);
   ng.ng_Height = (WORD)(L.lh + 2);
@@ -829,12 +903,12 @@ static void create_name_gadget(void) {
 
 static void tip_track(WORD x, WORD y) {
   int h = SV.stroking ? -1 : hit_at(x, y);
-  if (h >= H_RAIL && h < H_RAIL + RAIL_COUNT) {
+  if (h >= H_RAIL && h < H_RAIL + rail.n) {
     int r = h - H_RAIL;
     ws_tip_hover(r, tools[r].name, WS_TIP_RIGHT, (WORD)(L.rail_x + L.rail_w + 4),
                  (WORD)((rail.top[r] + rail.bot[r] + 1) / 2), L.x1);
   } else if (h == H_ADD) {
-    ws_tip_hover(RAIL_COUNT, "Add a sprite (Right Amiga + +)", WS_TIP_ABOVE, L.x1, add_y0, L.x1);
+    ws_tip_hover(RAIL_COUNT + 1, "Add a sprite (Right Amiga + +)", WS_TIP_ABOVE, L.x1, add_y0, L.x1);
   } else {
     ws_tip_hover(-1, NULL, 0, 0, 0, 0);
   }
@@ -854,6 +928,8 @@ void sprite_page_draw(void) {
               "Choose + Add to make one.");
   } else if (SV.anim_edit) {
     draw_anim_panel();
+  } else if (!grid_shown()) {
+    draw_rail(); /* pens and colours are in the middle (draw_left) */
   } else {
     if (panel_shown) {
       /* the panel is going: clear the middle for the grid */
@@ -875,7 +951,7 @@ void sprite_page_draw(void) {
 void sprite_page_show(void) {
   clamp_selection();
   layout();
-  if (c64_sprite_count(cur_set()) > 0) create_name_gadget();
+  if (c64_sprite_count(cur_set()) > 0 && left_shown()) create_name_gadget();
   sprite_page_draw();
 }
 
@@ -998,6 +1074,12 @@ static void choose_pen(int v) {
   draw_pens();
   draw_palette();
   draw_rail();
+  if (L.narrow && grid_shown()) {
+    /* the swatches have no names: say which pen it is */
+    char buf[56], t[96];
+    snprintf(t, sizeof t, "%s (click it again for the colours)", pen_label(v, buf, sizeof buf));
+    set_status(t);
+  }
 }
 
 /* Recolours the selected pen: the sprite's colour or the set's MC1 / MC2. */
@@ -1048,7 +1130,7 @@ static void do_undo(int redo) {
 /* ---- the grid under the mouse */
 
 static int grid_cell(WORD mx, WORD my, int *x, int *y) {
-  if (!cur_sprite() || SV.anim_edit) return 0;
+  if (!cur_sprite() || !grid_shown()) return 0;
   G.mc = cur_mc();
   return ws_grid_hit(&G, mx, my, 0, x, y);
 }
@@ -1325,6 +1407,17 @@ static void next_set(int delta) {
   open_sprite_set(((SV.set + delta) % n + n) % n);
 }
 
+/* Narrow screens: pens and colours in the middle, or the grid. */
+static void toggle_details(void) {
+  if (!L.narrow) return;
+  sync_name();
+  SV.details = !SV.details;
+  /* the name field comes and goes with them */
+  reshow();
+  set_status(SV.details ? "Pens and colours: P goes back to the grid."
+                        : "The grid: P shows the pens and colours.");
+}
+
 /* ---- animations */
 
 static void enter_anim_edit(void) {
@@ -1550,8 +1643,12 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
     select_frame(SV.frames_top * AG.per_row + hit - H_FRAME);
     return;
   }
-  if (hit >= H_RAIL && hit < H_RAIL + RAIL_COUNT) {
+  if (hit >= H_RAIL && hit < H_RAIL + rail.n) {
     int r = hit - H_RAIL;
+    if (r == RAIL_DETAILS) {
+      toggle_details();
+      return;
+    }
     if (r == RAIL_DRAW) set_tool(SP_TOOL_DRAW);
     else if (r == RAIL_ERASE) set_tool(SP_TOOL_ERASE);
     else if (r == RAIL_FILL) set_tool(SP_TOOL_FILL);
@@ -1564,7 +1661,9 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
     return;
   }
   if (hit >= H_PEN && hit < H_PEN + 4) {
-    choose_pen(hit - H_PEN);
+    /* narrow screens: the selected pen's swatch again opens its colours */
+    if (L.narrow && grid_shown() && hit - H_PEN == *cur_pen()) toggle_details();
+    else choose_pen(hit - H_PEN);
     return;
   }
   switch (hit) {
@@ -1687,6 +1786,7 @@ void sprite_page_vanilla(UWORD ch, UWORD qual) {
     return;
   }
   switch (ch) {
+    case 'p': toggle_details(); break;
     case 'd': set_tool(SP_TOOL_DRAW); break;
     case 'e': set_tool(SP_TOOL_ERASE); break;
     case 'f': set_tool(SP_TOOL_FILL); break;

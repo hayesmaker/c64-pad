@@ -153,7 +153,11 @@ my open source web based emulator: "c64-ready".
        - Edit opens a panel in place of the grid: speed, loop or ping-pong, frames to select, move and remove. Clicking a sprite in the strip adds a frame.
        - Rename, Delete and Done sit in the title row. Edits are undoable.
      - Then "Overlay with sprite..." (Sprite menu, a list of the sprites that can go on top).
-     - Still to do: low-res layout, sprite notes (maybe).
+     - Then the low-res (narrow) layout, for screens too narrow for the left column:
+       - Menus: shorter titles (File, Set, Prefs) when the full ones run off the screen.
+       - Sprites: an extra rail tool (P) swaps the grid for the left column (name, mode, pens, palette, preview). Pen swatches sit beside the grid; clicking the chosen one opens its colours.
+       - Chars: Edit and Chars views (title button, Tab, or click the chosen char again). Edit has pen swatches beside the grid, with the mode row and palette below it.
+     - Still to do: sprite notes (maybe).
    - Decided in 3b: the sheet runs along the bottom at full width, 32 chars a row (16 if that doesn't fit), with room for 256 entries. Bitmap tiles past 256 page with < and >. In ECM it shows all 256 screen codes (the 64 chars on each background), where the app shows only the 64 chars. No see-through stipple: chars always have a real background colour. Exports/imports stay in phase 5; chars-with-maps checks wait for phase 4.
    - 3b also brought: a Chars menu (Swap with..., Load PETSCII, Clear all), plus Edit > Copy/Paste for a char's pixels, colour and attribute.
 4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.
