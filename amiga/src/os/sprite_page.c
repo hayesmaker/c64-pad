@@ -571,8 +571,17 @@ static void draw_rail(void) {
 
 /* The strip scrolls to keep the selected sprite in view; its < and >
    (and the cursor keys) step the selection one sprite. */
+/* The add button's label: "+ Add", or just "+" if that fits one more
+   sprite in the strip. */
+static const char *add_label(void) {
+  WORD arrow = wide(L.lh), stride = (WORD)(L.thumb_w + 4);
+  WORD room = (WORD)(L.x1 - (L.rail_x + arrow + 4) - 8 - arrow);
+  WORD full = (WORD)(room - text_width("+ Add") - 16), small = (WORD)(room - text_width("+") - 16);
+  return full / stride < small / stride ? "+" : "+ Add";
+}
+
 static int strip_capacity(WORD *first_x, WORD *add_x) {
-  WORD add_w = (WORD)(text_width("+ Add") + 16), arrow = wide(L.lh);
+  WORD add_w = (WORD)(text_width(add_label()) + 16), arrow = wide(L.lh);
   WORD room;
   *first_x = (WORD)(L.rail_x + arrow + 4);
   *add_x = (WORD)(L.x1 - add_w);
@@ -624,7 +633,7 @@ static void draw_strip(void) {
   }
   {
     WORD by = (WORD)(y + (L.thumb_h - L.lh) / 2);
-    WORD bx = draw_button(L.x1, by, "+ Add", 0, H_ADD);
+    WORD bx = draw_button(L.x1, by, add_label(), 0, H_ADD);
     (void)bx;
   }
 }
