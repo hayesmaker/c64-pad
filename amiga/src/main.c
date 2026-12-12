@@ -61,8 +61,9 @@ static void menu_pick(UWORD code) {
     case M_CLOSE: project_close(); break;
     case M_ABOUT:
       message(APP_NAME " " APP_VERSION "\n"
-              "Commodore 64 graphics editor\n"
-              "AmigaOS port, phase 1\n\n"
+              "by @hayesmaker64\n\n"
+              "Cross platform C64 assets IDE.\n"
+              "Edit charsets, charmaps and sprites\n\n"
               "Projects are .c64pad files, the same as on\n"
               "the tablet and desktop apps.");
       break;
