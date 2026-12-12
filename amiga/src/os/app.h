@@ -171,6 +171,7 @@ WORD line_height(void);
 
 /* files.c */
 char *file_read(const char *path, size_t *len); /* malloc'd, NUL-terminated */
+char *file_read_progress(const char *path, size_t *len, void (*progress)(size_t, size_t));
 /* Writes via path.tmp and a rename, so a crash never leaves half a file. */
 int file_write_safely(const char *path, const char *data, size_t len,
                       const char *replaces);

@@ -530,7 +530,10 @@ typedef struct Parser {
   size_t errlen;
   int failed;
   int depth;
+  size_t next_report; /* j_progress: the position of the next call */
 } Parser;
+
+JProgress j_progress = NULL;
 
 #define MAX_DEPTH 64
 
@@ -853,6 +856,10 @@ static JNode *literal(Parser *p, const char *word, JType type) {
 static JNode *parse_value(Parser *p) {
   JNode *v = NULL;
   skip_ws(p);
+  if (j_progress && p->i >= p->next_report) {
+    j_progress(p->i, p->len);
+    p->next_report = p->i + 4096;
+  }
   if (p->i >= p->len) {
     fail(p, "Unexpected end of JSON input");
     return NULL;
@@ -959,6 +966,7 @@ JNode *j_parse(const char *text, size_t len, char *err, size_t errlen) {
   p.err = err;
   p.errlen = errlen;
   v = parse_value(&p);
+  if (v && j_progress) j_progress(p.len, p.len);
   if (v) {
     skip_ws(&p);
     if (p.i < p.len) {

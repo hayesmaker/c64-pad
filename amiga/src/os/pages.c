@@ -859,23 +859,74 @@ void project_new(void) {
   if (app.g_name) ActivateGadget(app.g_name, app.win, NULL);
 }
 
+/* ---- the load progress bar, in the status line */
+
+static WORD bar_x0, bar_x1, bar_drawn;
+
+static void bar_begin(const char *path) {
+  WORD y = lay.status_y, w = (WORD)((lay.x1 - lay.x0) / 2), tw;
+  char name[64], label[80];
+  const char *file = (const char *)FilePart((STRPTR)path);
+  size_t n = strlen(file);
+  if (n > 7 && strcmp(file + n - 7, ".c64pad") == 0) n -= 7;
+  c64_to_latin1(file, n, name, sizeof name, 1);
+  snprintf(label, sizeof label, "Opening %s", name);
+  draw_fill(lay.x0, (WORD)(y - 2), lay.x1, lay.y1, PEN_PAPER);
+  tw = text_width(label);
+  if (tw > w / 2) tw = (WORD)(w / 2);
+  draw_text_fit(lay.x0, y, tw, PEN_MUTED, label);
+  bar_x0 = (WORD)(lay.x0 + tw + 8);
+  bar_x1 = (WORD)(lay.x0 + w);
+  if (bar_x1 < bar_x0 + 20) bar_x1 = (WORD)(bar_x0 + 20);
+  draw_frame(bar_x0, (WORD)(y + 1), bar_x1, (WORD)(y + app.win->RPort->TxHeight - 1), PEN_RULE);
+  bar_drawn = 0;
+}
+
+/* permille of the whole job */
+static void bar_at(ULONG permille) {
+  WORD inner = (WORD)(bar_x1 - bar_x0 - 3), w;
+  if (permille > 1000) permille = 1000;
+  w = (WORD)((ULONG)inner * permille / 1000);
+  if (w <= bar_drawn) return;
+  draw_fill((WORD)(bar_x0 + 2 + bar_drawn), (WORD)(lay.status_y + 3), (WORD)(bar_x0 + 1 + w),
+            (WORD)(lay.status_y + app.win->RPort->TxHeight - 3), PEN_PRIMARY);
+  bar_drawn = w;
+}
+
+/* Reading the file is quick next to parsing it: 0-15%, then 15-100%. */
+static void read_progress(size_t done, size_t total) {
+  if (total) bar_at((ULONG)(done / 64) * 150 / (ULONG)(total / 64 + 1));
+}
+
+static void parse_progress(size_t done, size_t total) {
+  if (total) bar_at(150 + (ULONG)(done / 64) * 850 / (ULONG)(total / 64 + 1));
+}
+
 void project_open_path(const char *path) {
   size_t len;
   char *text, err[200];
   JNode *p = NULL;
+  int st;
   if (!project_flush()) return;
-  text = file_read(path, &len);
+  bar_begin(path);
+  text = file_read_progress(path, &len, read_progress);
   if (!text) {
+    draw_status();
     message("Could not read that file.");
     return;
   }
   if (AvailMem(MEMF_ANY | MEMF_LARGEST) < len * 2 + 65536) {
     free(text);
+    draw_status();
     message("Not enough memory to open this project.");
     return;
   }
-  if (c64_project_load(text, len, &p, err, sizeof err) != MODEL_OK) {
+  j_progress = parse_progress;
+  st = c64_project_load(text, len, &p, err, sizeof err);
+  j_progress = NULL;
+  if (st != MODEL_OK) {
     free(text);
+    draw_status();
     message(err);
     return;
   }

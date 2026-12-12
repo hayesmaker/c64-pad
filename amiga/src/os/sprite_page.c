@@ -57,14 +57,14 @@ enum {
   H_Y2,
   H_BG,
   H_DATA,
-  H_ADD,
-  H_SET,
+  H_ADD,     /* the strip: H_ADD..H_STRIP_R */
   H_STRIP_L,
   H_STRIP_R,
-  H_UNDO,
+  H_UNDO,    /* the title row: H_UNDO..H_SET */
   H_REDO,
   H_ANIM,
   H_PLAY,
+  H_SET,
   H_PEN = HIT_SHEET + 20,    /* + pen value */
   H_COLOR = HIT_SHEET + 30,  /* + C64 colour */
   H_RAIL = HIT_SHEET + 50,   /* + RAIL_* */
@@ -570,23 +570,14 @@ static void draw_rail(void) {
 
 /* ---- the strip of sprites and the title row */
 
-/* "Set: <name>", for the strip's set button. */
-static void set_label(char *out, size_t size) {
-  const JNode *nm = j_get(cur_set(), "name");
-  char name[40];
-  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
-                sizeof name, 1);
-  snprintf(out, size, "Set: %s", name);
-}
+/* The strip keeps the selected sprite in view, except after its arrows
+   scrolled it, until the next selection. */
+static int strip_follow = 1;
 
 static int strip_capacity(WORD *first_x, WORD *add_x) {
-  WORD x = L.rail_x, add_w = (WORD)(text_width("+ Add") + 16), arrow = wide(L.lh);
-  WORD room, set_w;
-  char label[64];
-  set_label(label, sizeof label);
-  set_w = (WORD)(text_width(label) + 14);
-  if (set_w > text_width("Set: Sprites 99") + 14) set_w = (WORD)(text_width("Set: Sprites 99") + 14);
-  *first_x = (WORD)(x + set_w + 8 + arrow + 4);
+  WORD add_w = (WORD)(text_width("+ Add") + 16), arrow = wide(L.lh);
+  WORD room;
+  *first_x = (WORD)(L.rail_x + arrow + 4);
   *add_x = (WORD)(L.x1 - add_w);
   room = (WORD)(*add_x - 8 - arrow - *first_x);
   return room > 0 ? room / (L.thumb_w + 4) : 0;
@@ -596,28 +587,19 @@ static void draw_strip(void) {
   JNode *set = cur_set();
   WORD first_x, add_x, y = L.strip_y, x, arrow = wide(L.lh);
   int cap = strip_capacity(&first_x, &add_x), n = (int)c64_sprite_count(set), i;
-  char label[64];
   remove_hits(H_THUMB, H_LAST);
   remove_hits(H_ADD, H_STRIP_R);
   draw_fill(L.rail_x, (WORD)(y - 2), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
-  /* the set: click for the next one */
-  set_label(label, sizeof label);
-  {
-    WORD bx1 = (WORD)(first_x - arrow - 8), by = (WORD)(y + (L.thumb_h - L.lh) / 2);
-    draw_fill(L.rail_x, by, bx1, (WORD)(by + L.lh + 1), PEN_PAPER);
-    draw_frame(L.rail_x, by, bx1, (WORD)(by + L.lh + 1), PEN_RULE);
-    draw_text_fit((WORD)(L.rail_x + 6), (WORD)(by + 3), (WORD)(bx1 - L.rail_x - 10), PEN_TEXT,
-                  label);
-    add_hit(L.rail_x, by, bx1, (WORD)(by + L.lh + 1), H_SET);
-  }
   if (cap < 1) cap = 1;
-  if (SV.sprite < SV.strip_top) SV.strip_top = SV.sprite;
-  if (SV.sprite >= SV.strip_top + cap) SV.strip_top = SV.sprite - cap + 1;
+  if (strip_follow) {
+    if (SV.sprite < SV.strip_top) SV.strip_top = SV.sprite;
+    if (SV.sprite >= SV.strip_top + cap) SV.strip_top = SV.sprite - cap + 1;
+  }
   if (SV.strip_top > n - cap) SV.strip_top = n - cap;
   if (SV.strip_top < 0) SV.strip_top = 0;
   if (SV.strip_top > 0) {
     draw_text((WORD)(first_x - arrow - 2), (WORD)(y + (L.thumb_h - RP->TxHeight) / 2), PEN_TEXT, "<");
-    add_hit((WORD)(first_x - arrow - 4), y, (WORD)(first_x - 2), (WORD)(y + L.thumb_h), H_STRIP_L);
+    add_hit(L.rail_x, y, (WORD)(first_x - 2), (WORD)(y + L.thumb_h), H_STRIP_L);
   }
   x = first_x;
   for (i = SV.strip_top; i < n && i < SV.strip_top + cap; i++) {
@@ -662,16 +644,37 @@ static WORD button(WORD x1, WORD y, const char *label, int primary, int enabled,
   return x0;
 }
 
+/* "SPRITE WORKSHEET: <SET NAME>", cut to fit in w (ASCII upper-cased). */
+static void title_text(char *out, size_t size, WORD w) {
+  const JNode *nm = j_get(cur_set(), "name");
+  char name[64];
+  size_t n, i;
+  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
+                sizeof name, 1);
+  for (i = 0; name[i]; i++) {
+    if (name[i] >= 'a' && name[i] <= 'z') name[i] = (char)(name[i] - 32);
+  }
+  snprintf(out, size, "SPRITE WORKSHEET: %s", name);
+  n = strlen(out);
+  if (text_width(out) <= w) return;
+  while (n > 19) {
+    out[--n] = 0;
+    snprintf(out + n, size - n, "...");
+    if (text_width(out) <= w) return;
+    out[n] = 0;
+  }
+  strcpy(out, "SPRITE WORKSHEET");
+}
+
 static void draw_title_row(void) {
   JNode *set = cur_set();
   JNode *anims = c64_animations(set);
-  WORD y = (WORD)(L.y0 - 3), bx, title_w;
-  char label[48], name[32];
+  WORD y = (WORD)(L.y0 - 3), bx, ax, room;
+  char label[48], name[32], title[96];
   const char *aid = id_of(set);
-  remove_hits(H_UNDO, H_PLAY);
-  title_w = (WORD)(text_width("SPRITE WORKSHEET") + 12);
-  draw_fill((WORD)(L.x0 + title_w), y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
-  draw_title(L.x0, L.x1, L.y0, "SPRITE WORKSHEET");
+  int show_anim;
+  remove_hits(H_UNDO, H_SET);
+  draw_fill(L.x0, y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
   bx = button(L.x1, y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
   bx = button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
   bx = button((WORD)(bx - 10), y, SV.playing ? "Stop" : "Play", SV.playing, SV.anim >= 0,
@@ -684,9 +687,17 @@ static void draw_title_row(void) {
     strcpy(name, anims && anims->u.arr.n ? "None" : "None yet");
   }
   snprintf(label, sizeof label, "Anim: %.14s", name);
-  if ((WORD)(bx - 4 - text_width(label) - 16) > L.x0 + title_w) {
-    button((WORD)(bx - 4), y, label, 0, anims && anims->u.arr.n, H_ANIM);
-  }
+  /* the Anim button goes if the title would not fit beside it */
+  ax = (WORD)(bx - 4 - text_width(label) - 16);
+  title_text(title, sizeof title, (WORD)(ax - 12 - L.x0));
+  show_anim = text_width(title) <= ax - 12 - L.x0 &&
+              text_width("SPRITE WORKSHEET: ...") <= ax - 12 - L.x0;
+  if (show_anim) button((WORD)(bx - 4), y, label, 0, anims && anims->u.arr.n, H_ANIM);
+  room = (WORD)((show_anim ? ax : bx) - 12 - L.x0);
+  title_text(title, sizeof title, room);
+  draw_title(L.x0, L.x1, L.y0, title);
+  /* click the title for the next set */
+  add_hit(L.x0, y, (WORD)(L.x0 + text_width(title) + 2), (WORD)(L.y0 + RP->TxHeight + 1), H_SET);
 }
 
 /* ---- the whole page */
@@ -748,6 +759,7 @@ void sprite_page_draw(void) {
 }
 
 void sprite_page_show(void) {
+  strip_follow = 1;
   clamp_selection();
   layout();
   if (c64_sprite_count(cur_set()) > 0) create_name_gadget();
@@ -842,6 +854,7 @@ static void select_sprite(int i) {
   sync_name();
   undo_close_group(&app.undo, id_of(cur_set()));
   SV.sprite = ((i % n) + n) % n;
+  strip_follow = 1;
   if (g_name) refresh_name_gadget();
   after_sprite_change();
   draw_status();
@@ -1237,16 +1250,15 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
     case H_ADD: add_sprite(); break;
     case H_SET: next_set(1); break;
     case H_STRIP_L:
-      SV.strip_top -= 4;
-      if (SV.strip_top < 0) SV.strip_top = 0;
-      if (SV.sprite >= SV.strip_top + 4) select_sprite(SV.strip_top);
-      else draw_strip();
+    case H_STRIP_R: {
+      WORD fx, ax;
+      int cap = strip_capacity(&fx, &ax);
+      if (cap < 1) cap = 1;
+      SV.strip_top += hit == H_STRIP_L ? -cap : cap; /* draw_strip keeps it in range */
+      strip_follow = 0;
+      draw_strip();
       break;
-    case H_STRIP_R:
-      select_sprite(SV.sprite + 4 < (int)c64_sprite_count(cur_set())
-                        ? SV.sprite + 4
-                        : (int)c64_sprite_count(cur_set()) - 1);
-      break;
+    }
     case H_UNDO: do_undo(0); break;
     case H_REDO: do_undo(1); break;
     case H_ANIM: next_animation(1); break;

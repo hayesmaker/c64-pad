@@ -17,17 +17,26 @@
 #define PREFS_ENV "ENV:C64-Pad.prefs"
 #define PREFS_ENVARC "ENVARC:C64-Pad.prefs"
 
-char *file_read(const char *path, size_t *len) {
+char *file_read(const char *path, size_t *len) { return file_read_progress(path, len, NULL); }
+
+char *file_read_progress(const char *path, size_t *len, void (*progress)(size_t, size_t)) {
   BPTR fh = Open((STRPTR)path, MODE_OLDFILE);
-  LONG size;
+  LONG size, done = 0;
   char *buf = NULL;
   if (!fh) return NULL;
   Seek(fh, 0, OFFSET_END);
   size = Seek(fh, 0, OFFSET_BEGINNING);
   if (size >= 0) buf = malloc((size_t)size + 1);
-  if (buf && Read(fh, buf, size) != size) {
-    free(buf);
-    buf = NULL;
+  /* in pieces, so a progress bar can move */
+  while (buf && done < size) {
+    LONG want = size - done > 16384 ? 16384 : size - done;
+    if (Read(fh, buf + done, want) != want) {
+      free(buf);
+      buf = NULL;
+      break;
+    }
+    done += want;
+    if (progress) progress((size_t)done, (size_t)size);
   }
   Close(fh);
   if (buf) {

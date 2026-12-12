@@ -63,6 +63,11 @@ struct JNode {
 /* Parsing. On failure returns NULL and writes a message to err. */
 JNode *j_parse(const char *text, size_t len, char *err, size_t errlen);
 
+/* Called now and then during j_parse with how far it has got (both in the
+   same units), for a progress bar. NULL (the default) for none. */
+typedef void (*JProgress)(size_t done, size_t total);
+extern JProgress j_progress;
+
 /* JSON.stringify(node, null, 2). Returns a malloc'd buffer, or NULL. */
 char *j_stringify(const JNode *node, size_t *out_len);
 
