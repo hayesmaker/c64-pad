@@ -141,7 +141,6 @@ my open source web based emulator: "c64-ready".
      - Rename a sprite set (only new/duplicate/delete in the Sprite menu).
      - Sprite set thumbnails in the project page's asset column.
      - Sprite page low-res (narrow) layout.
-     - Sprite notes field (maybe).
      - Real-hardware milestone: speed on the 030/25, incl. drawing, project load and autosave time on a big project (Rainbow-Islands-CE, 370KB).
 3. **Character Worksheet**: hires, MC, ECM, MC bitmap (to 1024 tiles), PETSCII starters, char attributes.
    - 3a. Character core, tested against the app (no screen work): `core/charset.c` from `c64/charset.ts` (mode changes with the app's colour clean-up, per-char colour and MC flag, bitmap screen colours, attributes and names, copy/swap/rotate, bitmap resize 256–1024), add/duplicate/delete charsets with the maps-using-it checks, undo for charsets. An edit script run by the app and the C code, compared byte for byte.
@@ -157,7 +156,7 @@ my open source web based emulator: "c64-ready".
        - Menus: shorter titles (File, Set, Prefs) when the full ones run off the screen.
        - Sprites: an extra rail tool (P) swaps the grid for the left column (name, mode, pens, palette, preview). Pen swatches sit beside the grid; clicking the chosen one opens its colours.
        - Chars: Edit and Chars views (title button, Tab, or click the chosen char again). Edit has pen swatches beside the grid, with the mode row and palette below it.
-     - Still to do: sprite notes (maybe).
+     - Then Sprite > Notes... (a one-line prompt; line breaks from the app become spaces only if the notes are changed). Phase 3 is done apart from the real-A1200 speed check for sprites.
    - Decided in 3b: the sheet runs along the bottom at full width, 32 chars a row (16 if that doesn't fit), with room for 256 entries. Bitmap tiles past 256 page with < and >. In ECM it shows all 256 screen codes (the 64 chars on each background), where the app shows only the 64 chars. No see-through stipple: chars always have a real background colour. Exports/imports stay in phase 5; chars-with-maps checks wait for phase 4.
    - 3b also brought: a Chars menu (Swap with..., Load PETSCII, Clear all), plus Edit > Copy/Paste for a char's pixels, colour and attribute.
 4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.

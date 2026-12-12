@@ -1439,6 +1439,27 @@ static void rename_set(void) {
   if (edit_end(began, NULL)) draw_title_row();
 }
 
+/* The app's notes may hold line breaks; the prompt is one line, so they only
+   become spaces when the notes are changed. */
+static void edit_notes(void) {
+  JNode *s = cur_sprite();
+  const JNode *nt = s ? j_get(s, "notes") : NULL;
+  char was[256], notes[256];
+  char *utf8;
+  int began;
+  if (!s) return;
+  c64_to_latin1(nt && nt->type == J_STRING ? nt->u.text.s : "", nt && nt->type == J_STRING ? nt->u.text.len : 0,
+                was, sizeof was, 1);
+  strcpy(notes, was);
+  if (prompt_text("Sprite notes", "Notes", notes, sizeof notes, 1) != 1 || strcmp(notes, was) == 0) return;
+  utf8 = c64_from_latin1(notes);
+  if (!utf8) return;
+  began = edit_begin(1);
+  c64_set_text(s, "notes", utf8);
+  free(utf8);
+  if (edit_end(began, NULL)) set_status(notes[0] ? "Notes saved." : "Notes cleared.");
+}
+
 static void next_set(int delta) {
   int n = (int)c64_count(app.project, "spriteSets");
   if (n < 2) {
@@ -1910,6 +1931,7 @@ void sprite_page_menu(int id) {
     case M_SET_DUP: duplicate_set(); break;
     case M_SET_DELETE: delete_set(); break;
     case M_SET_RENAME: rename_set(); break;
+    case M_SP_NOTES: edit_notes(); break;
   }
 }
 
@@ -1936,6 +1958,7 @@ void sprite_menus_update(void) {
   menu_enable(MENU_EDIT, ITEM_COPY, has);
   menu_enable(MENU_EDIT, ITEM_PASTE, has && SV.has_clip);
   menu_enable(MENU_SPRITE, ITEM_SP_DUP, has);
+  menu_enable(MENU_SPRITE, ITEM_SP_NOTES, has);
   menu_enable(MENU_SPRITE, ITEM_SP_OVERLAY, has && !paired);
   {
     long tmp[1];
