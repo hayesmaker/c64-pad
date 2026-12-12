@@ -8,6 +8,7 @@
 #include <intuition/intuition.h>
 #include <libraries/gadtools.h>
 #include <proto/dos.h>
+#include <exec/memory.h>
 #include <proto/exec.h>
 #include <proto/gadtools.h>
 #include <proto/graphics.h>
@@ -68,6 +69,8 @@ static void menu_pick(UWORD code) {
     case M_QUIT: quit(); break;
     case M_SCREEN_MODE: choose_screen_mode(); break;
     case M_DRAWER: choose_projects_dir(); break;
+    default:
+      if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
   }
 }
 
@@ -86,18 +89,20 @@ static void run(void) {
 
       switch (cls) {
         case IDCMP_MENUPICK: menu_pick(code); break;
-        case IDCMP_MOUSEBUTTONS:
-          if (code == SELECTDOWN) page_click(mx, my, secs, micros);
-          break;
+        case IDCMP_MOUSEBUTTONS: page_button(code, mx, my, secs, micros); break;
+        case IDCMP_MOUSEMOVE: page_move(mx, my); break;
         case IDCMP_RAWKEY:
           if (!(code & IECODE_UP_PREFIX)) page_key(code, qual);
           break;
         case IDCMP_VANILLAKEY:
           if (code == 27) {
-            if (app.page == PAGE_PROJECT) show_projects();
+            if (app.page == PAGE_SPRITES) page_show(PAGE_PROJECT);
+            else if (app.page == PAGE_PROJECT) show_projects();
             else quit();
           } else if (code == 13) {
             page_key(0x44, qual);
+          } else if (app.page == PAGE_SPRITES) {
+            sprite_page_vanilla(code, qual);
           }
           break;
         case IDCMP_GADGETUP: page_gadget((struct Gadget *)iaddr, code); break;
@@ -127,6 +132,14 @@ int main(void) {
     prefs_load();
     app.pal = c64_palette_find(NULL);
     app.click_row = -1;
+    {
+      /* undo may use an eighth of the free memory, 64 KB to 1 MB */
+      ULONG budget = AvailMem(MEMF_ANY) / 8;
+      if (budget < 65536) budget = 65536;
+      if (budget > 1048576) budget = 1048576;
+      undo_init(&app.undo, budget, UNDO_DEFAULT_LIMIT);
+    }
+    sprite_view_reset();
     if (!screen_open()) {
       startup_message("Could not open the " APP_NAME " screen.");
     } else {
@@ -140,6 +153,7 @@ int main(void) {
       rc = RETURN_OK;
     }
     entries_free();
+    undo_clear(&app.undo);
     j_free(app.project);
   }
 

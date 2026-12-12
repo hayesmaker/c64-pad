@@ -68,7 +68,9 @@ void undo_forget(Undo *u, const char *asset_id);
  */
 int undo_begin(Undo *u, const JNode *project, const char *kind, const char *asset_id,
                const char *sub_id);
-/* group: NULL, or a name shared by changes that undo as one step. */
+/* group: NULL, or a name shared by changes that undo as one step.
+   Returns 1 when the change was recorded, 0 when nothing changed, and -1
+   when it changed but there was no memory to record it. */
 int undo_commit(Undo *u, const JNode *project, const char *group);
 void undo_cancel(Undo *u);
 /* Ends the asset's open group: the next change makes a new step. */

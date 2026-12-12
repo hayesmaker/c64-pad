@@ -9,6 +9,7 @@
 #include "core/palette.h"
 #include "core/prefs.h"
 #include "core/summary.h"
+#include "core/undo.h"
 
 #define APP_NAME "C64-Pad"
 #define APP_VERSION "0.1.0"
@@ -40,7 +41,7 @@ enum {
 #define FFS_NAME_MAX 30
 #define FILE_BASE_MAX 19
 
-typedef enum PageId { PAGE_LIST, PAGE_PROJECT } PageId;
+typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES } PageId;
 
 /* A row on the projects page. Texts are Latin-1, ready to draw. */
 typedef struct Entry {
@@ -54,7 +55,7 @@ typedef struct Hit {
   int id;
 } Hit;
 
-#define MAX_HITS 48
+#define MAX_HITS 160
 
 enum {
   /* clickable areas */
@@ -71,8 +72,27 @@ enum {
   HIT_ROW = 100,     /* + row index on screen */
   HIT_SPRITES = 200, /* + asset index */
   HIT_CHARSETS = 300,
-  HIT_MAPS = 400
+  HIT_MAPS = 400,
+  HIT_SHEET = 500 /* 500-999: the worksheet pages' own */
 };
+
+/* What the Sprite Worksheet is showing (the app keeps these per session). */
+typedef struct SpriteView {
+  int set, sprite;          /* indices in the project / set */
+  int tool;                 /* SP_TOOL_* */
+  int pen_hires, pen_mc;    /* the pen chosen in each mode */
+  int bg;                   /* behind transparent pixels: -1 paper, else C64 */
+  int hex;                  /* data bytes in hex */
+  int strip_top;            /* first sprite shown in the strip */
+  int anim, playing;        /* animation index (-1 none) and preview */
+  int anim_step, anim_frames;
+  /* a stroke in progress */
+  int stroking, stroke_value, last_x, last_y;
+  unsigned long stroke_seq;
+  /* "Copy pixels" */
+  int has_clip, clip_mc;
+  unsigned char clip[63];
+} SpriteView;
 
 typedef struct App {
   Prefs prefs;
@@ -106,6 +126,15 @@ typedef struct App {
 
   const C64Palette *pal;
   int quit;
+
+  /* Square cells on any screen: a pixel is aspect_x100/100 times as tall
+     as it is wide (200 on PAL hires, 100 on lores or interlaced hires). */
+  int aspect_x100;
+  int tall; /* 400+ lines: everything at twice the height */
+
+  Undo undo;
+  SpriteView sv;
+  int rmb_trapped; /* the right button erases while over a grid */
 } App;
 
 extern App app;
@@ -135,6 +164,8 @@ WORD draw_title(WORD x0, WORD x1, WORD y, const char *latin1);
 WORD draw_button(WORD x1, WORD y, const char *label, int primary, int id);
 void add_hit(WORD x0, WORD y0, WORD x1, WORD y1, int id);
 int hit_at(WORD x, WORD y);
+/* Forgets the clickable areas with ids lo..hi (a part being redrawn). */
+void remove_hits(int lo, int hi);
 WORD line_height(void);
 
 /* files.c */
@@ -155,6 +186,12 @@ void projects_scan(void);
 void entries_free(void);
 
 /* pages.c */
+/* The sheet, its edge tabs and the area inside, for the worksheet pages. */
+void page_frame(WORD *x0, WORD *y0, WORD *x1, WORD *y1, WORD *status_y);
+void set_status(const char *text);
+void draw_status(void);
+void mark_dirty(void); /* an edit: autosave soon */
+void open_sprite_set(int index);
 void page_show(PageId page);
 void page_draw(void);
 void page_leave(void);
@@ -162,6 +199,9 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros);
 void page_key(UWORD rawkey, UWORD qualifier);
 void page_gadget(struct Gadget *g, UWORD code);
 void page_tick(void);
+/* Mouse buttons (IECODE_*) and moves, for drawing on grids. */
+void page_button(UWORD code, WORD x, WORD y, ULONG secs, ULONG micros);
+void page_move(WORD x, WORD y);
 void project_new(void);
 void project_open_path(const char *path);
 void project_open_requester(void);
@@ -170,5 +210,19 @@ void project_close(void);
 int project_save_now(void);
 void choose_projects_dir(void);
 void show_projects(void); /* flush, rescan the drawer, show the list */
+
+/* sprite_page.c */
+void sprite_page_show(void);
+void sprite_page_draw(void);
+void sprite_page_leave(void);
+void sprite_page_button(UWORD code, WORD x, WORD y);
+void sprite_page_move(WORD x, WORD y);
+void sprite_page_key(UWORD raw, UWORD qual);
+void sprite_page_vanilla(UWORD ch, UWORD qual);
+void sprite_page_gadget(struct Gadget *g, UWORD code);
+void sprite_page_tick(void);
+void sprite_page_menu(int id);
+void sprite_menus_update(void);
+void sprite_view_reset(void); /* a project was opened or closed */
 
 #endif

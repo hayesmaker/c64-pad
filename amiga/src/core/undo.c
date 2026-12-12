@@ -161,18 +161,18 @@ int undo_commit(Undo *u, const JNode *project, const char *group) {
   UndoHistory *h;
   UndoStep *top;
   JNode *after;
-  if (!u->pending.active) return 1;
+  if (!u->pending.active) return 0;
   slot = part_slot(project, u->pending.kind, u->pending.asset_id, u->pending.sub_id);
   if (!slot || j_equal(*slot, u->pending.before)) {
     undo_cancel(u);
-    return 1;
+    return 0;
   }
   h = get_hist(u, u->pending.kind, u->pending.asset_id);
   after = j_clone(*slot);
   if (!h || !after) {
     j_free(after);
     undo_cancel(u);
-    return 0;
+    return -1;
   }
   top = h->pos > 0 ? &h->steps[h->pos - 1] : NULL;
   if (group && h->group[0] && strcmp(h->group, group) == 0 && top && h->pos == h->n &&
@@ -193,7 +193,7 @@ int undo_commit(Undo *u, const JNode *project, const char *group) {
     if (!grown) {
       j_free(after);
       undo_cancel(u);
-      return 0;
+      return -1;
     }
     h->steps = grown;
     h->cap = cap;

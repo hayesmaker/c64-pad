@@ -35,7 +35,6 @@ enum { GID_NAME = 1, GID_PROGRAM, GID_DATE, GID_PALETTE };
 static char field_seen[3][256];
 static STRPTR palette_labels[C64_PALETTE_COUNT + 1];
 
-static void set_status(const char *text);
 
 /* ---- layout shared by drawing and gadget creation */
 
@@ -109,16 +108,33 @@ static void compute_layout(void) {
   for (i = 0; i < 4; i++) lay.fx[i] = (WORD)(lay.lx[i] + lay.label_w);
 }
 
+void page_frame(WORD *x0, WORD *y0, WORD *x1, WORD *y1, WORD *status_y) {
+  compute_layout();
+  *x0 = lay.x0;
+  *y0 = lay.y0;
+  *x1 = lay.x1;
+  *y1 = lay.y1;
+  *status_y = lay.status_y;
+}
+
+void mark_dirty(void) {
+  int was = app.dirty;
+  app.dirty = 1;
+  app.idle_ticks = 0;
+  app.status[0] = 0;
+  if (!was) draw_status();
+}
+
 /* ---- status line */
 
 #define LIST_HINT "Double-click a project to open it.  Right Amiga+N: new project."
 
-static void draw_status(void) {
+void draw_status(void) {
   WORD y = lay.status_y, pw;
   char path[PATH_MAX_LEN];
   draw_fill(lay.x0, (WORD)(y - 3), lay.x1, lay.y1, PEN_PAPER);
   draw_hline(lay.x0, lay.x1, (WORD)(y - 3), PEN_RULE_SOFT);
-  if (app.page == PAGE_PROJECT) {
+  if (app.page != PAGE_LIST) {
     c64_to_latin1(app.project_path, strlen(app.project_path), path, sizeof path, 1);
     pw = text_width(path);
     if (pw > (lay.x1 - lay.x0) / 2) pw = (WORD)((lay.x1 - lay.x0) / 2);
@@ -137,7 +153,7 @@ static void draw_status(void) {
   }
 }
 
-static void set_status(const char *text) {
+void set_status(const char *text) {
   strncpy(app.status, text, sizeof app.status - 1);
   app.status[sizeof app.status - 1] = 0;
   if (app.win) draw_status();
@@ -538,6 +554,7 @@ static void draw_project(void) {
 /* ---- pages */
 
 void page_leave(void) {
+  if (app.page == PAGE_SPRITES) sprite_page_leave();
   if (app.glist) {
     sync_fields();
     if (app.win) RemoveGList(app.win, app.glist, -1);
@@ -548,6 +565,10 @@ void page_leave(void) {
 }
 
 void page_draw(void) {
+  if (app.page == PAGE_SPRITES) {
+    sprite_page_draw();
+    return;
+  }
   compute_layout();
   if (app.page == PAGE_LIST) draw_list();
   else draw_project();
@@ -560,8 +581,14 @@ void page_draw(void) {
 
 void page_show(PageId page) {
   page_leave();
-  if (page == PAGE_PROJECT && !app.project) page = PAGE_LIST;
+  if (page != PAGE_LIST && !app.project) page = PAGE_LIST;
+  if (page == PAGE_SPRITES && c64_count(app.project, "spriteSets") == 0) page = PAGE_PROJECT;
   app.page = page;
+  if (page == PAGE_SPRITES) {
+    sprite_page_show();
+    menus_update();
+    return;
+  }
   compute_layout();
   if (page == PAGE_PROJECT) create_gadgets();
   page_draw();
@@ -588,7 +615,21 @@ static void show_list(void) {
 static void asset_clicked(int hit) {
   if (hit >= HIT_MAPS) set_status("The Screen Worksheet arrives in phase 4.");
   else if (hit >= HIT_CHARSETS) set_status("The Character Worksheet arrives in phase 3.");
-  else set_status("The Sprite Worksheet arrives in phase 2.");
+  else open_sprite_set(hit - HIT_SPRITES);
+}
+
+void open_sprite_set(int index) {
+  if (!app.project || index < 0 || (size_t)index >= c64_count(app.project, "spriteSets")) {
+    return;
+  }
+  if (index != app.sv.set) {
+    app.sv.set = index;
+    app.sv.sprite = 0;
+    app.sv.strip_top = 0;
+    app.sv.anim = -1;
+    app.sv.playing = 0;
+  }
+  page_show(PAGE_SPRITES);
 }
 
 void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
@@ -610,6 +651,9 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
       return;
     case HIT_TAB_PROJECT:
       page_show(PAGE_PROJECT);
+      return;
+    case HIT_TAB_SPRITES:
+      open_sprite_set(app.sv.set);
       return;
     case HIT_LIST_UP:
       list_scroll_to(app.list_top - app.list_rows + 1);
@@ -634,8 +678,25 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
   }
 }
 
+void page_button(UWORD code, WORD x, WORD y, ULONG secs, ULONG micros) {
+  if (app.page == PAGE_SPRITES) {
+    sprite_page_button(code, x, y);
+    if (code == SELECTDOWN && hit_at(x, y) < HIT_SHEET) page_click(x, y, secs, micros);
+  } else if (code == SELECTDOWN) {
+    page_click(x, y, secs, micros);
+  }
+}
+
+void page_move(WORD x, WORD y) {
+  if (app.page == PAGE_SPRITES) sprite_page_move(x, y);
+}
+
 void page_key(UWORD raw, UWORD qual) {
   int step = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? app.list_rows : 1;
+  if (app.page == PAGE_SPRITES) {
+    sprite_page_key(raw, qual);
+    return;
+  }
   if (app.page != PAGE_LIST) return;
   switch (raw) {
     case RAW_UP: list_select(app.list_sel - step); break;
@@ -648,6 +709,10 @@ void page_key(UWORD raw, UWORD qual) {
 
 void page_gadget(struct Gadget *g, UWORD code) {
   if (!app.project) return;
+  if (app.page == PAGE_SPRITES) {
+    sprite_page_gadget(g, code);
+    return;
+  }
   if (g->GadgetID == GID_PALETTE) {
     if (code < C64_PALETTE_COUNT &&
         c64_project_set_palette(app.project, c64_palettes[code].id) > 0) {
@@ -673,8 +738,9 @@ void page_gadget(struct Gadget *g, UWORD code) {
 void page_tick(void) {
   int was_dirty = app.dirty;
   if (!app.project) return;
-  sync_fields();
-  if (app.dirty && !was_dirty && app.page == PAGE_PROJECT) draw_status();
+  if (app.page == PAGE_SPRITES) sprite_page_tick();
+  else sync_fields();
+  if (app.dirty && !was_dirty && app.page != PAGE_LIST) draw_status();
   if (!app.dirty) return;
   if (++app.idle_ticks >= AUTOSAVE_TICKS) project_save_now();
 }
@@ -732,7 +798,7 @@ int project_save_now(void) {
   app.dirty = 0;
   app.idle_ticks = 0;
   app.status[0] = 0;
-  if (app.win && app.page == PAGE_PROJECT) draw_status();
+  if (app.win && app.page != PAGE_LIST) draw_status();
   return 1;
 }
 
@@ -751,11 +817,15 @@ void project_close(void) {
   app.project = NULL;
   app.project_path[0] = 0;
   app.dirty = 0;
+  undo_clear(&app.undo);
+  sprite_view_reset();
   screen_set_palette(c64_palette_find(NULL));
   show_list();
 }
 
 static void project_adopt(JNode *p, const char *path) {
+  undo_clear(&app.undo);
+  sprite_view_reset();
   app.project = p;
   strncpy(app.project_path, path, PATH_MAX_LEN - 1);
   app.project_path[PATH_MAX_LEN - 1] = 0;

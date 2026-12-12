@@ -320,20 +320,20 @@ static void test_undo(void) {
   for (i = 0; i < 3; i++) {
     CHECK(undo_begin(&u, p, "spriteSets", sid, spid));
     bm_set(c64_sprite_data(c64_sprite_at(set, 2)), SPRITE_SHAPE, 1, i, 0, 3);
-    CHECK(undo_commit(&u, p, "stroke-1"));
+    CHECK(undo_commit(&u, p, "stroke-1") >= 0);
   }
   undo_close_group(&u, sid);
   CHECK(undo_can_undo(&u, sid) && !undo_can_redo(&u, sid));
   CHECK(u.hist[0].n == 1);
   /* no change, no step */
   undo_begin(&u, p, "spriteSets", sid, spid);
-  undo_commit(&u, p, NULL);
+  CHECK(undo_commit(&u, p, NULL) == 0);
   CHECK(u.hist[0].n == 1);
 
   /* a structural step */
   undo_begin(&u, p, "spriteSets", sid, NULL);
   c64_duplicate_sprite(set, 0);
-  undo_commit(&u, p, NULL);
+  CHECK(undo_commit(&u, p, NULL) == 1);
   CHECK(c64_sprite_count(set) == 7);
 
   CHECK(undo_undo(&u, p, sid));

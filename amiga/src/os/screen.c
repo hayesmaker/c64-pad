@@ -56,6 +56,27 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "About...", NULL, 0, 0, (APTR)M_ABOUT},
     {NM_ITEM, (STRPTR) "Quit", (STRPTR) "Q", 0, 0, (APTR)M_QUIT},
+    {NM_TITLE, (STRPTR) "Edit", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Undo", (STRPTR) "Z", 0, 0, (APTR)M_UNDO},
+    {NM_ITEM, (STRPTR) "Redo", (STRPTR) "Y", 0, 0, (APTR)M_REDO},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Copy pixels", (STRPTR) "C", 0, 0, (APTR)M_COPY},
+    {NM_ITEM, (STRPTR) "Paste pixels", (STRPTR) "V", 0, 0, (APTR)M_PASTE},
+    {NM_TITLE, (STRPTR) "Sprite", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Add sprite", (STRPTR) "+", 0, 0, (APTR)M_SP_ADD},
+    {NM_ITEM, (STRPTR) "Duplicate sprite", (STRPTR) "D", 0, 0, (APTR)M_SP_DUP},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Add hi-res overlay", NULL, 0, 0, (APTR)M_SP_OVERLAY},
+    {NM_ITEM, (STRPTR) "Separate overlay", NULL, 0, 0, (APTR)M_SP_SEPARATE},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Move left", (STRPTR) "[", 0, 0, (APTR)M_SP_LEFT},
+    {NM_ITEM, (STRPTR) "Move right", (STRPTR) "]", 0, 0, (APTR)M_SP_RIGHT},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Delete sprite", NULL, 0, 0, (APTR)M_SP_DELETE},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "New sprite set", NULL, 0, 0, (APTR)M_SET_NEW},
+    {NM_ITEM, (STRPTR) "Duplicate sprite set", NULL, 0, 0, (APTR)M_SET_DUP},
+    {NM_ITEM, (STRPTR) "Delete sprite set...", NULL, 0, 0, (APTR)M_SET_DELETE},
     {NM_TITLE, (STRPTR) "Settings", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Screen mode...", NULL, 0, 0, (APTR)M_SCREEN_MODE},
     {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
@@ -110,6 +131,21 @@ static struct Screen *open_best_screen(void) {
   return scr;
 }
 
+/* How tall a pixel is compared with its width, from the display database. */
+static void measure_aspect(void) {
+  struct DisplayInfo di;
+  ULONG mode = GetVPModeID(&app.scr->ViewPort);
+  app.aspect_x100 = 100;
+  if (mode != (ULONG)INVALID_ID &&
+      GetDisplayInfoData(NULL, (UBYTE *)&di, sizeof di, DTAG_DISP, mode) &&
+      di.Resolution.x > 0 && di.Resolution.y > 0) {
+    app.aspect_x100 = di.Resolution.y * 100 / di.Resolution.x;
+  }
+  if (app.aspect_x100 < 25) app.aspect_x100 = 25;
+  if (app.aspect_x100 > 400) app.aspect_x100 = 400;
+  app.tall = app.scr->Height >= 400;
+}
+
 int screen_open(void) {
   int i;
   app.scr = open_best_screen();
@@ -122,9 +158,10 @@ int screen_open(void) {
       app.scr->BarHeight + 1, WA_Width, app.scr->Width, WA_Height,
       app.scr->Height - app.scr->BarHeight - 1, WA_Backdrop, TRUE,
       WA_Borderless, TRUE, WA_Activate, TRUE, WA_NewLookMenus, TRUE,
-      WA_SmartRefresh, TRUE,
+      WA_SmartRefresh, TRUE, WA_ReportMouse, TRUE,
       WA_IDCMP,
       IDCMP_MENUPICK | IDCMP_VANILLAKEY | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS |
+          IDCMP_MOUSEMOVE |
           IDCMP_INTUITICKS | IDCMP_GADGETUP | IDCMP_REFRESHWINDOW |
           STRINGIDCMP | CYCLEIDCMP,
       TAG_END);
@@ -134,6 +171,8 @@ int screen_open(void) {
     return 0;
   }
   SetDrMd(app.win->RPort, JAM1);
+  app.rmb_trapped = 0;
+  measure_aspect();
 
   app.vi = GetVisualInfo(app.scr, TAG_END);
   if (app.vi) app.menus = CreateMenus(new_menus, TAG_END);
@@ -175,6 +214,7 @@ int screen_reopen(void) {
 
 void menus_update(void) {
   if (!app.win || !app.menus) return;
+  sprite_menus_update();
   if (app.project) {
     OnMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
     OnMenu(app.win, FULLMENUNUM(0, 4, NOSUB));

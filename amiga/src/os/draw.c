@@ -4,6 +4,7 @@
 #include <proto/graphics.h>
 #include <string.h>
 
+#include "core/model.h"
 #include "os/app.h"
 
 #define RP (app.win->RPort)
@@ -67,6 +68,14 @@ void add_hit(WORD x0, WORD y0, WORD x1, WORD y1, int id) {
   h->id = id;
 }
 
+void remove_hits(int lo, int hi) {
+  int i, k = 0;
+  for (i = 0; i < app.n_hits; i++) {
+    if (app.hits[i].id < lo || app.hits[i].id > hi) app.hits[k++] = app.hits[i];
+  }
+  app.n_hits = k;
+}
+
 int hit_at(WORD x, WORD y) {
   int i;
   for (i = app.n_hits - 1; i >= 0; i--) {
@@ -106,9 +115,12 @@ void draw_sheet(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1) {
 
   for (i = 0; i < TAB_COUNT; i++) {
     int active = (tabs[i].id == HIT_TAB_PROJECTS && app.page == PAGE_LIST) ||
-                 (tabs[i].id == HIT_TAB_PROJECT && app.page == PAGE_PROJECT);
+                 (tabs[i].id == HIT_TAB_PROJECT && app.page == PAGE_PROJECT) ||
+                 (tabs[i].id == HIT_TAB_SPRITES && app.page == PAGE_SPRITES);
     int enabled = tabs[i].id == HIT_TAB_PROJECTS ||
-                  (tabs[i].id == HIT_TAB_PROJECT && app.project);
+                  (tabs[i].id == HIT_TAB_PROJECT && app.project) ||
+                  (tabs[i].id == HIT_TAB_SPRITES && app.project &&
+                   c64_count(app.project, "spriteSets") > 0);
     WORD x0 = (WORD)(sx1 + (active ? 0 : 1)), x1 = (WORD)(sx1 + tw);
     WORD y0 = ty, y1 = (WORD)(ty + th - 2);
     draw_fill(x0, y0, x1, y1, active ? PEN_PAPER : PEN_TAB_INACTIVE);
