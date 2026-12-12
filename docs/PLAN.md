@@ -100,25 +100,28 @@ my open source web based emulator: "c64-ready".
 
 #### Amiga decisions (agreed 2026-12-12)
 
-| Area          | Decision                                                                                                                                                                                                   |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name          | **C64-Pad** (same as every other platform); archive `C64-Pad.lha`                                                                                                                                          |
-| Language      | **C**, cross-compiled on Linux (bebbo `m68k-amigaos-gcc` + OS 3.x NDK); 68k asm only for hotspots that profiling shows                                                                                     |
-| Toolchain     | **Docker image** wrapped by `make` in `amiga/`; same image in CI. Nothing installed system-wide                                                                                                            |
-| Code location | **`amiga/`** folder in this repo, own Makefile                                                                                                                                                             |
-| Min spec      | **AGA A1200, 68020, Kickstart/OS 3.1, 4 MB fast RAM**. Dev machines: real A1200 030/25 + 128 MB fast; TheA1200 (25 MHz, 8 MB chip, 40 MB fast)                                                             |
-| Screen        | **Own AGA screen**, chosen by the user with the ASL screen-mode requester (stored in prefs); layout adapts to 256 or 512+ lines and corrects for non-square pixels                                         |
-| Look          | **Worksheet look**, custom-drawn (paper sheet, double-rule titles, right-edge tabs), GadTools menu bar, ASL file requesters. Light theme only                                                              |
-| Input         | Mouse first. **RMB erases over grids** (DPaint-like), opens menus everywhere else. Keyboard shortcuts (Amiga+S/Z, pens, cursor, zoom), mouse-wheel zoom (NewMouse), CD32/joystick pad via lowlevel.library |
-| Projects      | **Full two-way `.c64pad` v5 JSON**: same files as tablet/desktop, moved by card or `Shared:`. Must follow future format bumps                                                                              |
-| Limits        | **Full parity** (bitmap charsets to 1024 tiles, maps to 1024×1024). Memory-checked: clear "not enough memory" message, undo history trimmed first when low                                                 |
-| Exports       | raw `.bin`, KickAss source, SpritePad `.spd`, CharPad `.ctm`, Koala `.kla`; must be **byte-identical** to the TS app's output (shared fixtures)                                                            |
-| Imports       | CharPad `.ctm`, Koala `.kla`. Aseprite not ported                                                                                                                                                          |
-| Tracing       | Late phase, **via datatypes** (ILBM on 3.1, plus PNG/GIF/JPEG where those datatypes are installed), remapped to grey UI pens                                                                               |
-| Dropped       | Cloud sync, Run on C64 / `.prg` build (c64-ready can't run on Amiga), PNG export, Aseprite import                                                                                                          |
-| Install       | Workbench install: LHA + Installer script + icons, **plus an entry in the AmigaVision launcher**                                                                                                           |
-| Dev loop      | Build on Linux, `make deploy` copies into `~/Amiberry/HardDrives/Shared` (= `Shared:` / `DH2:` in Amiberry). Never write into `AmigaVision.hdf` from the host                                              |
-| Real hardware | Amiberry day to day; real A1200 checks at **milestones**, when the machine is set up (not every phase)                                                                                                     |
+| Area          | Decision                                                                                                                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name          | **C64-Pad** (same as every other platform); archive `C64-Pad.lha`                                                                                                                                              |
+| Language      | **C**, cross-compiled on Linux (bebbo `m68k-amigaos-gcc` + OS 3.x NDK); 68k asm only for hotspots that profiling shows                                                                                         |
+| Toolchain     | **Docker image** wrapped by `make` in `amiga/`; same image in CI. Nothing installed system-wide                                                                                                                |
+| Code location | **`amiga/`** folder in this repo, own Makefile                                                                                                                                                                 |
+| Min spec      | **AGA A1200, 68020, Kickstart/OS 3.1, 4 MB fast RAM**. Dev machines: real A1200 030/25 + 128 MB fast; TheA1200 (25 MHz, 8 MB chip, 40 MB fast)                                                                 |
+| Screen        | **Own AGA screen**, chosen by the user with the ASL screen-mode requester (stored in prefs); layout adapts to 256 or 512+ lines and corrects for non-square pixels                                             |
+| Look          | **Worksheet look**, custom-drawn (paper sheet, double-rule titles, right-edge tabs), GadTools menu bar, ASL file requesters. Light theme only                                                                  |
+| Input         | Mouse first. **RMB erases over grids** (DPaint-like), opens menus everywhere else. Keyboard shortcuts (Amiga+S/Z, pens, cursor, zoom), mouse-wheel zoom (NewMouse), CD32/joystick pad via lowlevel.library     |
+| Projects      | **Full two-way `.c64pad` v5 JSON**: same files as tablet/desktop, moved by card or `Shared:`. Must follow future format bumps                                                                                  |
+| Saving        | **Projects drawer + autosave**: each project is a `.c64pad` file in a projects drawer (default `C64-Pad/Projects`, set in prefs), saved a moment after editing stops. Open/Save As via ASL for files elsewhere |
+| File fidelity | **Byte-identical** to the app's `exportProjectFile` (key order, 2-space indent, base64). **v5 only**: older files are refused with a "resave in the app first" message                                         |
+| Projects page | **List first** (name, program, date, asset counts); thumbnails arrive with each worksheet's renderer in phases 2-4                                                                                             |
+| Limits        | **Full parity** (bitmap charsets to 1024 tiles, maps to 1024×1024). Memory-checked: clear "not enough memory" message, undo history trimmed first when low                                                     |
+| Exports       | raw `.bin`, KickAss source, SpritePad `.spd`, CharPad `.ctm`, Koala `.kla`; must be **byte-identical** to the TS app's output (shared fixtures)                                                                |
+| Imports       | CharPad `.ctm`, Koala `.kla`. Aseprite not ported                                                                                                                                                              |
+| Tracing       | Late phase, **via datatypes** (ILBM on 3.1, plus PNG/GIF/JPEG where those datatypes are installed), remapped to grey UI pens                                                                                   |
+| Dropped       | Cloud sync, Run on C64 / `.prg` build (c64-ready can't run on Amiga), PNG export, Aseprite import                                                                                                              |
+| Install       | Workbench install: LHA + Installer script + icons, **plus an entry in the AmigaVision launcher**                                                                                                               |
+| Dev loop      | Build on Linux, `make deploy` copies into `~/Amiberry/HardDrives/Shared` (= `Shared:` / `DH2:` in Amiberry). Never write into `AmigaVision.hdf` from the host                                                  |
+| Real hardware | Amiberry day to day; real A1200 checks at **milestones**, when the machine is set up (not every phase)                                                                                                         |
 
 #### Amiga architecture
 

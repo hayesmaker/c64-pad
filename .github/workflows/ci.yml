@@ -53,9 +53,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci
+        working-directory: .
       - name: Generated files match the TypeScript app
         run: make gen && git diff --exit-code
-      - run: make test
+      - name: Core tests against fixtures written by the app's own code
+        run: make test
       - run: make
       - uses: actions/upload-artifact@v7
         with:

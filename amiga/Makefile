@@ -4,6 +4,7 @@
 #   make test     build and run the core unit tests with the host compiler
 #   make deploy   build, then copy into Amiberry's Shared: drive
 #   make gen      regenerate files mirrored from the TypeScript app
+#   make fixtures regenerate test fixtures with the app's own code
 #   make clean    remove build/
 
 # bebbo's m68k-amigaos-gcc with the OS 3.x NDK, pinned for reproducible builds.
@@ -21,11 +22,11 @@ AMIGA_CFLAGS := -mcrt=nix20 -m68020 -Os -fomit-frame-pointer -Wall -Wextra -Werr
 AMIGA_LDFLAGS := -mcrt=nix20 -s
 
 HOST_CC ?= cc
-HOST_CFLAGS := -std=c99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Isrc
+HOST_CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g -fsanitize=address,undefined -Isrc
 
 AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC))
 
-.PHONY: all amiga test deploy gen clean
+.PHONY: all amiga test deploy gen fixtures clean
 
 ifeq ($(IN_DOCKER),)
 all:
@@ -48,7 +49,7 @@ build/host/tests: $(TEST_SRC) $(CORE_SRC) $(wildcard tests/*.h src/core/*.h)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRC) $(CORE_SRC)
 
-test: build/host/tests
+test: build/host/tests tests/fixtures/index.txt
 	./build/host/tests
 
 deploy: all
@@ -58,6 +59,13 @@ deploy: all
 
 gen:
 	node tools/gen-palette.mjs
+
+FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/c64/*.ts ../src/storage/*.ts)
+
+fixtures: tests/fixtures/index.txt
+
+tests/fixtures/index.txt: $(FIXTURE_DEPS)
+	cd .. && JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/gen-fixtures.ts
 
 clean:
 	rm -rf build

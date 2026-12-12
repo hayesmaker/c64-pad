@@ -26,6 +26,9 @@ somewhere else.
   encoders). Also compiled for the host by `make test`.
 - `src/os/`: the AmigaOS layer (screen, drawing, input, requesters).
 - `src/main.c`: startup and the main loop.
-- `tests/`: host unit tests for `src/core/`.
+- `tests/`: host unit tests for `src/core/`. `tests/fixtures/` is written by
+  `tools/gen-fixtures.ts` using the app's own project code (`make fixtures`,
+  run automatically by `make test`; needs `npm install` at the repo root), so
+  the Amiga must read and write `.c64pad` files byte for byte as the app does.
 - `tools/`: generators that mirror data from the TypeScript app (`make gen`).
   CI fails if the generated files are out of date.
