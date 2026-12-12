@@ -264,5 +264,6 @@ void char_page_tick(void);
 void char_page_menu(int id);
 void char_menus_update(void);
 void char_view_reset(void);
+void char_new_charset(void); /* Charset > New charset..., from any page */
 
 #endif

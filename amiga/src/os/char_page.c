@@ -17,13 +17,16 @@
 #include <proto/graphics.h>
 #include <proto/intuition.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "core/bitmap.h"
 #include "core/charset.h"
 #include "core/model.h"
+#include "core/sprites.h"
 #include "core/text.h"
 #include "os/app.h"
+#include "os/dialog.h"
 #include "os/menu_ids.h"
 #include "os/ws.h"
 
@@ -59,6 +62,7 @@ enum {
   H_PAGE_DOWN,
   H_UNDO, /* the title row: H_UNDO..H_SET */
   H_REDO,
+  H_ATTR,
   H_SET,
   H_ECM = HIT_SHEET + 20,   /* + background 0-3 */
   H_PEN = HIT_SHEET + 30,   /* + pen value */
@@ -329,6 +333,14 @@ static void draw_preview(void) {
 
 /* ---- the sheet */
 
+/* Chars > Show attributes, as ticked in the menu. */
+static int show_attributes(void) {
+  struct MenuItem *it;
+  if (!app.menus) return 0;
+  it = ItemAddress(app.menus, FULLMENUNUM(MENU_CHARS, ITEM_CH_SHOW_ATTRIBUTES, NOSUB));
+  return it && (it->Flags & CHECKED);
+}
+
 static int sheet_rows(void) { return (sheet_count() + L.cols - 1) / L.cols; }
 
 static int is_selected(int e) { return cur_mode() == CS_ECM ? (e & 63) == CV.sel : e == CV.sel; }
@@ -345,8 +357,21 @@ static int entry_at(int e, WORD *x, WORD *y) {
 static void draw_entry(int e) {
   WORD x, y, sx = wide(L.unit) > 0 ? wide(L.unit) : 1;
   int ecm = cur_mode() == CS_ECM;
+  size_t i = ecm ? (size_t)(e & 63) : (size_t)e;
   if (!entry_at(e, &x, &y)) return;
-  draw_char_image(ecm ? (size_t)(e & 63) : (size_t)e, ecm ? e >> 6 : 0, x, y, sx, L.unit);
+  draw_char_image(i, ecm ? e >> 6 : 0, x, y, sx, L.unit);
+  if (show_attributes()) {
+    /* the attribute's hex digit in a box at the right */
+    int a = c64_char_attribute(cur_cs(), i);
+    char t[2];
+    if (a) {
+      WORD tw = (WORD)(text_width("0") + 1), th = RP->TxHeight;
+      WORD bx = (WORD)(x + L.cw - tw - 1), by = (WORD)(y + (L.chh - th) / 2);
+      snprintf(t, sizeof t, "%X", a);
+      draw_fill(bx, by, (WORD)(x + L.cw - 1), (WORD)(by + th - 1), PEN_TEXT);
+      draw_text((WORD)(bx + 1), by, PEN_PAPER, t);
+    }
+  }
 }
 
 static void draw_entry_frame(int e) {
@@ -603,6 +628,22 @@ static void draw_title_row(void) {
                 sizeof name, 1);
   snprintf(suffix, sizeof suffix, count() > 256 ? " [$%03X \267 %d]" : " [$%02X \267 %d]", CV.sel,
            CV.sel);
+  {
+    /* the char's attribute, as a button, if the title still fits beside it */
+    char label[48], utf8[64], lat[32];
+    WORD ax;
+    int a = c64_char_attribute(cs, (size_t)CV.sel);
+    c64_attribute_label(cs, a, utf8, sizeof utf8);
+    c64_to_latin1(utf8, strlen(utf8), lat, sizeof lat, 1);
+    if (a) snprintf(label, sizeof label, "Attr %X: %.12s", a, lat);
+    else snprintf(label, sizeof label, "Attr: None");
+    ax = (WORD)(bx - 10 - text_width(label) - 16);
+    ws_title_fit(title, sizeof title, name, suffix, (WORD)(ax - 12 - L.x0));
+    if (text_width(title) <= ax - 12 - L.x0) {
+      ws_button((WORD)(bx - 10), y, label, 0, 1, H_ATTR);
+      bx = ax;
+    }
+  }
   ws_title_fit(title, sizeof title, name, suffix, (WORD)(bx - 12 - L.x0));
   draw_title(L.x0, L.x1, L.y0, title);
   /* click the title for the next charset */
@@ -931,6 +972,226 @@ static void fill_all(PetsciiSet set) {
   if (edit_end(began, NULL)) after_set_change();
 }
 
+/* ---- attributes */
+
+/* Attribute names for a list, "0  None" .. "F  <name>" (Latin-1). */
+static void choose_attribute(void) {
+  JNode *cs = cur_cs();
+  static char rows[ATTRIBUTE_COUNT][48];
+  const char *items[ATTRIBUTE_COUNT];
+  char lat[40], title[40];
+  int v, a = c64_char_attribute(cs, (size_t)CV.sel), began;
+  const JNode *names = j_get(cs, "attributeNames");
+  for (v = 0; v < ATTRIBUTE_COUNT; v++) {
+    const JNode *n = names && names->type == J_ARRAY && (size_t)v < names->u.arr.n
+                         ? names->u.arr.items[v]
+                         : NULL;
+    lat[0] = 0;
+    if (n && n->type == J_STRING) c64_to_latin1(n->u.text.s, n->u.text.len, lat, sizeof lat, 1);
+    snprintf(rows[v], sizeof rows[v], "%X  %s", v, v == 0 ? "None" : lat[0] ? lat : "(unnamed)");
+    items[v] = rows[v];
+  }
+  snprintf(title, sizeof title, "Attribute of $%02X", CV.sel);
+  v = choose_item(title, "For game code (0 = none)", items, ATTRIBUTE_COUNT, a, "Set");
+  if (v < 0 || v == a) return;
+  began = edit_begin();
+  c64_char_set_attribute(cs, (size_t)CV.sel, v);
+  if (edit_end(began, NULL)) {
+    draw_title_row();
+    draw_selected_entries(1);
+    char_menus_update();
+  }
+}
+
+static void name_attribute(void) {
+  JNode *cs = cur_cs();
+  const JNode *names = j_get(cs, "attributeNames"), *n = NULL;
+  int a = c64_char_attribute(cs, (size_t)CV.sel), began;
+  char name[40], title[40];
+  char *utf8;
+  if (a == 0) {
+    set_status("Give this char an attribute first (Chars > Attribute...).");
+    return;
+  }
+  if (names && names->type == J_ARRAY && (size_t)a < names->u.arr.n) n = names->u.arr.items[a];
+  c64_to_latin1(n && n->type == J_STRING ? n->u.text.s : "", n ? n->u.text.len : 0, name,
+                MAX_ATTRIBUTE_NAME + 1, 1);
+  snprintf(title, sizeof title, "Name attribute %X", a);
+  if (prompt_text(title, "Name (empty to clear)", name, MAX_ATTRIBUTE_NAME + 1, 1) != 1) return;
+  utf8 = c64_from_latin1(name);
+  if (!utf8) return;
+  began = edit_begin();
+  c64_charset_set_attribute_name(cs, a, utf8);
+  free(utf8);
+  if (edit_end(began, NULL)) draw_title_row();
+}
+
+/* ---- the charset */
+
+static void set_mode(CharsetMode mode) {
+  JNode *cs = cur_cs();
+  size_t users = c64_maps_using_charset(app.project, cs);
+  static const char *const names[] = {"hires", "multicolour", "ECM", "multicolour bitmap"};
+  int began;
+  if (mode == cur_mode()) return;
+  if (c64_charset_size(cs) > CHARSET_SIZE && mode != CS_BITMAP) {
+    message("Text modes hold 256 chars: trim the tiles to 256 to switch.");
+    return;
+  }
+  if (users) {
+    char msg[200];
+    snprintf(msg, sizeof msg,
+             "%lu map%s use%s this charset and will show it in %s mode.%s\n"
+             "You can undo this.",
+             (unsigned long)users, users == 1 ? "" : "s", users == 1 ? "s" : "", names[mode],
+             mode == CS_ECM ? "\nIn ECM, screen codes pick one of 64 chars and a background." : "");
+    if (ask(msg, "Switch|Cancel") != 1) return;
+  }
+  began = edit_begin();
+  if (c64_charset_set_mode(cs, mode) < 0) {
+    undo_cancel(&app.undo);
+    DisplayBeep(app.scr);
+    return;
+  }
+  CV.ecm_target = -1;
+  if (edit_end(began, NULL)) {
+    clamp_selection();
+    show_summary();
+    after_set_change();
+  }
+}
+
+static void resize_tiles(int trim) {
+  JNode *cs = cur_cs();
+  size_t size = c64_charset_size(cs), to;
+  int began;
+  if (cur_mode() != CS_BITMAP) return;
+  to = trim ? c64_charset_trimmed_size(app.project, cs) : size + 256;
+  if (to > MAX_BITMAP_TILES || to == size) {
+    set_status(trim ? "No empty, unused tiles at the end to trim." : "Bitmap charsets hold up to 1024 tiles.");
+    return;
+  }
+  began = edit_begin();
+  if (c64_charset_resize(cs, to) == 0) set_status("Not enough memory.");
+  if (edit_end(began, NULL)) {
+    clamp_selection();
+    show_summary();
+    after_set_change();
+  }
+}
+
+/* "Charset 2"-style names are the app's; the user renames after. */
+void char_new_charset(void) {
+  static const char *const starts[] = {"Blank", "PETSCII: upper case + graphics",
+                                       "PETSCII: lower + upper case"};
+  static const PetsciiSet sets[] = {PETSCII_NONE, PETSCII_UPPER, PETSCII_LOWER};
+  int k;
+  if (!app.project) return;
+  k = choose_item("New charset", "Start with", starts, 3, 0, "Create");
+  if (k < 0) return;
+  if (c64_add_charset(app.project, NULL, sets[k]) <= 0) {
+    set_status("Not enough memory for another charset.");
+    return;
+  }
+  mark_dirty();
+  open_charset((int)c64_count(app.project, "charsets") - 1);
+}
+
+static void duplicate_charset(void) {
+  if (c64_duplicate_asset(app.project, "charsets", (size_t)CV.cs) <= 0) {
+    set_status("Not enough memory to copy this charset.");
+    return;
+  }
+  mark_dirty();
+  open_charset(CV.cs + 1);
+}
+
+static void rename_charset(void) {
+  JNode *cs = cur_cs();
+  const JNode *nm = j_get(cs, "name");
+  char name[64];
+  char *utf8;
+  int began;
+  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
+                sizeof name, 1);
+  if (prompt_text("Rename charset", "Name", name, sizeof name, 0) != 1) return;
+  utf8 = c64_from_latin1(name);
+  if (!utf8) return;
+  began = edit_begin();
+  c64_set_text(cs, "name", utf8);
+  free(utf8);
+  if (edit_end(began, NULL)) draw_title_row();
+}
+
+static void charset_name(const JNode *cs, char *out, size_t size) {
+  const JNode *nm = j_get(cs, "name");
+  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, out, size, 1);
+}
+
+static void delete_charset(void) {
+  JNode *cs = cur_cs(), *list = j_get(app.project, "charsets");
+  size_t users = c64_maps_using_charset(app.project, cs), n = c64_count(app.project, "charsets");
+  char name[48], msg[200], id[64];
+  long reassign = -1;
+  int r;
+  charset_name(cs, name, sizeof name);
+  strncpy(id, id_of(cs), sizeof id - 1);
+  id[sizeof id - 1] = 0;
+  if (users == 0) {
+    snprintf(msg, sizeof msg, "Delete the charset \"%s\"?\nThis cannot be undone.", name);
+    if (ask(msg, "Delete|Keep it") != 1) return;
+  } else if (n < 2) {
+    snprintf(msg, sizeof msg,
+             "\"%s\" is used by %lu map%s.\nCreate another charset first, so those maps\n"
+             "have one to use.",
+             name, (unsigned long)users, users == 1 ? "" : "s");
+    message(msg);
+    return;
+  } else {
+    static char rows[64][48];
+    const char *items[64];
+    size_t i;
+    int k = 0, pick;
+    long index[64];
+    for (i = 0; i < n && k < 64; i++) {
+      if ((int)i == CV.cs) continue;
+      charset_name(list->u.arr.items[i], rows[k], sizeof rows[k]);
+      items[k] = rows[k];
+      index[k++] = (long)i;
+    }
+    snprintf(msg, sizeof msg, "Delete \"%.24s\"?", name);
+    {
+      char label[64];
+      snprintf(label, sizeof label, "Move its %lu map%s to", (unsigned long)users,
+               users == 1 ? "" : "s");
+      pick = choose_item(msg, label, items, k, 0, "Move maps and delete");
+    }
+    if (pick < 0) return;
+    reassign = index[pick];
+  }
+  r = c64_remove_charset(app.project, (size_t)CV.cs, reassign);
+  if (r < 0) {
+    message("Those maps use screen codes the other charset doesn't have.\n"
+            "Choose a charset with as many chars.");
+    return;
+  }
+  if (r == 0) {
+    set_status("Not enough memory.");
+    return;
+  }
+  undo_forget(&app.undo, id);
+  mark_dirty();
+  if (c64_count(app.project, "charsets") == 0) {
+    CV.cs = 0;
+    page_show(PAGE_PROJECT);
+    return;
+  }
+  if (CV.cs > 0 && (size_t)CV.cs >= c64_count(app.project, "charsets")) CV.cs--;
+  CV.sel = 0;
+  CV.sheet_top = 0;
+  page_show(PAGE_CHARS);
+}
+
 static void next_charset(int delta) {
   int n = (int)c64_count(app.project, "charsets");
   if (n < 2) {
@@ -1019,6 +1280,7 @@ void char_page_button(UWORD code, WORD x, WORD y) {
     case H_SET: next_charset(1); break;
     case H_UNDO: do_undo(0); break;
     case H_REDO: do_undo(1); break;
+    case H_ATTR: choose_attribute(); break;
   }
 }
 
@@ -1067,6 +1329,7 @@ void char_page_vanilla(UWORD ch, UWORD qual) {
     case 'i': transform(RAIL_INVERT); break;
     case 'm': set_char_mc(!cur_mc()); break;
     case 's': start_swap(); break;
+    case 'a': choose_attribute(); break;
     case 'g':
       CV.no_minor = !CV.no_minor;
       draw_grid();
@@ -1101,22 +1364,56 @@ void char_page_menu(int id) {
     case M_COPY: copy_char(); break;
     case M_PASTE: paste_char(); break;
     case M_CH_SWAP: start_swap(); break;
+    case M_CH_ATTRIBUTE: choose_attribute(); break;
+    case M_CH_NAME_ATTRIBUTE: name_attribute(); break;
+    case M_CH_SHOW_ATTRIBUTES: draw_chars(); break;
+    case M_CS_HIRES:
+    case M_CS_MULTICOLOR:
+    case M_CS_ECM:
+    case M_CS_BITMAP: set_mode((CharsetMode)(id - M_CS_HIRES)); break;
+    case M_CS_ADD_TILES: resize_tiles(0); break;
+    case M_CS_TRIM_TILES: resize_tiles(1); break;
+    case M_CS_NEW: char_new_charset(); break;
+    case M_CS_DUP: duplicate_charset(); break;
+    case M_CS_RENAME: rename_charset(); break;
+    case M_CS_DELETE: delete_charset(); break;
     case M_CH_PETSCII_UPPER: fill_all(PETSCII_UPPER); break;
     case M_CH_PETSCII_LOWER: fill_all(PETSCII_LOWER); break;
     case M_CH_CLEAR_ALL: fill_all(PETSCII_NONE); break;
   }
 }
 
+static void enable(int menu, int item, int on) {
+  if (on) OnMenu(app.win, FULLMENUNUM(menu, item, NOSUB));
+  else OffMenu(app.win, FULLMENUNUM(menu, item, NOSUB));
+}
+
 void char_menus_update(void) {
-  int on = app.page == PAGE_CHARS && app.project && cur_cs();
+  int on = app.page == PAGE_CHARS && app.project && cur_cs(), m, big, i;
   if (!app.win || !app.menus) return;
   if (!on) {
     OffMenu(app.win, FULLMENUNUM(MENU_CHARS, NOITEM, NOSUB));
+    /* the project page can still make a charset */
+    if (app.page == PAGE_PROJECT && app.project) {
+      OnMenu(app.win, FULLMENUNUM(MENU_CHARSET, NOITEM, NOSUB));
+      for (i = 0; i <= ITEM_CS_DELETE; i++) enable(MENU_CHARSET, i, i == ITEM_CS_NEW);
+    } else {
+      OffMenu(app.win, FULLMENUNUM(MENU_CHARSET, NOITEM, NOSUB));
+    }
     return;
   }
+  m = cur_mode();
+  big = c64_charset_size(cur_cs()) > CHARSET_SIZE;
   OnMenu(app.win, FULLMENUNUM(MENU_EDIT, NOITEM, NOSUB));
   OnMenu(app.win, FULLMENUNUM(MENU_CHARS, NOITEM, NOSUB));
-  OnMenu(app.win, FULLMENUNUM(MENU_EDIT, ITEM_COPY, NOSUB));
-  if (CV.has_clip) OnMenu(app.win, FULLMENUNUM(MENU_EDIT, ITEM_PASTE, NOSUB));
-  else OffMenu(app.win, FULLMENUNUM(MENU_EDIT, ITEM_PASTE, NOSUB));
+  OnMenu(app.win, FULLMENUNUM(MENU_CHARSET, NOITEM, NOSUB));
+  enable(MENU_EDIT, ITEM_COPY, 1);
+  enable(MENU_EDIT, ITEM_PASTE, CV.has_clip);
+  enable(MENU_CHARS, ITEM_CH_NAME_ATTRIBUTE, c64_char_attribute(cur_cs(), (size_t)CV.sel) != 0);
+  for (i = 0; i < 4; i++) enable(MENU_CHARSET, ITEM_CS_MODE + i, i != m && (i == CS_BITMAP || !big));
+  enable(MENU_CHARSET, ITEM_CS_ADD_TILES,
+         m == CS_BITMAP && c64_charset_size(cur_cs()) < MAX_BITMAP_TILES);
+  enable(MENU_CHARSET, ITEM_CS_TRIM_TILES,
+         m == CS_BITMAP && c64_charset_trimmed_size(app.project, cur_cs()) < c64_charset_size(cur_cs()));
+  for (i = ITEM_CS_PETSCII_UPPER; i <= ITEM_CS_DELETE; i++) enable(MENU_CHARSET, i, 1);
 }

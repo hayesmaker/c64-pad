@@ -26,6 +26,7 @@
 #include "core/sprites.h"
 #include "core/text.h"
 #include "os/app.h"
+#include "os/dialog.h"
 #include "os/menu_ids.h"
 #include "os/ws.h"
 
@@ -1029,6 +1030,23 @@ static void delete_set(void) {
   reshow();
 }
 
+static void rename_set(void) {
+  JNode *set = cur_set();
+  const JNode *nm = j_get(set, "name");
+  char name[64];
+  char *utf8;
+  int began;
+  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
+                sizeof name, 1);
+  if (prompt_text("Rename sprite set", "Name", name, sizeof name, 0) != 1) return;
+  utf8 = c64_from_latin1(name);
+  if (!utf8) return;
+  began = edit_begin(0);
+  c64_set_text(set, "name", utf8);
+  free(utf8);
+  if (edit_end(began, NULL)) draw_title_row();
+}
+
 static void next_set(int delta) {
   int n = (int)c64_count(app.project, "spriteSets");
   if (n < 2) {
@@ -1248,6 +1266,7 @@ void sprite_page_menu(int id) {
     case M_SET_NEW: new_set(); break;
     case M_SET_DUP: duplicate_set(); break;
     case M_SET_DELETE: delete_set(); break;
+    case M_SET_RENAME: rename_set(); break;
   }
 }
 

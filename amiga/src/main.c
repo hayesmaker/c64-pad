@@ -73,6 +73,7 @@ static void menu_pick(UWORD code) {
     default:
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
+      else if ((int)(ULONG)GTMENUITEM_USERDATA(item) == M_CS_NEW) char_new_charset();
   }
 }
 
