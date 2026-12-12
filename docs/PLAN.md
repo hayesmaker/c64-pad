@@ -87,3 +87,57 @@ my open source web based emulator: "c64-ready".
 ### Open questions
 
 - None currently.
+
+### Amiga Port:
+
+- An Amiga port should aim to be as feature full as possible to the native linux build. However some features should be left to last,
+  and almost certainly discarded for the port. Such as: Png tracing (amiga will likely struggle to load png images), cloud saving (my amiga is not network enabled currently and doubtful what cloud apis support amiga). Build and run: C64-ready won't run on Amiga, so no build for emulator is required.
+- Platform requirements: I have a real A1200 with 2MB chip and 128MB fast ram and an 030 processor clocked at 25Mhz. I also have a TheA1200 system with a Workbench (OS3.1 install) and a configurable amount of cpu/ram (25Mhz / 8MB Chip / 40MB Fast ram). Min spec should probably be something like a stock A1200 with some extra ram if possible, but if we go above it might be ok.
+- Output: Would like a Whdload / Workbench installable application.
+- Primary control method: Mouse
+- Future plans. Tight integration with a kickass compatible assembler which I'd also like to write for Amiga would be amazing. So I could start
+  writing and drawing C64 games in assembler on Amiga.
+
+#### Amiga decisions (agreed 2026-12-12)
+
+| Area          | Decision                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name          | **C64-Pad** (same as every other platform); archive `C64-Pad.lha`                                                                                                                                          |
+| Language      | **C**, cross-compiled on Linux (bebbo `m68k-amigaos-gcc` + OS 3.x NDK); 68k asm only for hotspots that profiling shows                                                                                     |
+| Toolchain     | **Docker image** wrapped by `make` in `amiga/`; same image in CI. Nothing installed system-wide                                                                                                            |
+| Code location | **`amiga/`** folder in this repo, own Makefile                                                                                                                                                             |
+| Min spec      | **AGA A1200, 68020, Kickstart/OS 3.1, 4 MB fast RAM**. Dev machines: real A1200 030/25 + 128 MB fast; TheA1200 (25 MHz, 8 MB chip, 40 MB fast)                                                             |
+| Screen        | **Own AGA screen**, chosen by the user with the ASL screen-mode requester (stored in prefs); layout adapts to 256 or 512+ lines and corrects for non-square pixels                                         |
+| Look          | **Worksheet look**, custom-drawn (paper sheet, double-rule titles, right-edge tabs), GadTools menu bar, ASL file requesters. Light theme only                                                              |
+| Input         | Mouse first. **RMB erases over grids** (DPaint-like), opens menus everywhere else. Keyboard shortcuts (Amiga+S/Z, pens, cursor, zoom), mouse-wheel zoom (NewMouse), CD32/joystick pad via lowlevel.library |
+| Projects      | **Full two-way `.c64pad` v5 JSON**: same files as tablet/desktop, moved by card or `Shared:`. Must follow future format bumps                                                                              |
+| Limits        | **Full parity** (bitmap charsets to 1024 tiles, maps to 1024×1024). Memory-checked: clear "not enough memory" message, undo history trimmed first when low                                                 |
+| Exports       | raw `.bin`, KickAss source, SpritePad `.spd`, CharPad `.ctm`, Koala `.kla`; must be **byte-identical** to the TS app's output (shared fixtures)                                                            |
+| Imports       | CharPad `.ctm`, Koala `.kla`. Aseprite not ported                                                                                                                                                          |
+| Tracing       | Late phase, **via datatypes** (ILBM on 3.1, plus PNG/GIF/JPEG where those datatypes are installed), remapped to grey UI pens                                                                               |
+| Dropped       | Cloud sync, Run on C64 / `.prg` build (c64-ready can't run on Amiga), PNG export, Aseprite import                                                                                                          |
+| Install       | Workbench install: LHA + Installer script + icons, **plus an entry in the AmigaVision launcher**                                                                                                           |
+| Dev loop      | Build on Linux, `make deploy` copies into `~/Amiberry/HardDrives/Shared` (= `Shared:` / `DH2:` in Amiberry). Never write into `AmigaVision.hdf` from the host                                              |
+| Real hardware | Amiberry day to day; real A1200 checks at **milestones**, when the machine is set up (not every phase)                                                                                                     |
+
+#### Amiga architecture
+
+- **`amiga/src/core/`**: portable C with no OS calls. Ported from `src/c64`, `src/export`, `src/import/{charpad,koala}` and `src/storage/project-file.ts`: model, v5 JSON read/write, encoders, undo history. Also compiled with host `gcc` for unit tests against the TS app's fixtures.
+- **`amiga/src/os/`**: Intuition/graphics/GadTools/ASL/datatypes layer: screen and palette (16 C64 colours + UI pens), worksheet drawing, input, prefs (`ENVARC:C64-Pad.prefs`).
+- One draw path for grids (pen fills per zoomed cell, dirty-rect redraws) so speed is measurable on the 030/25 early.
+
+#### Amiga phases (each usable on its own)
+
+0. **Toolchain + loop**: `amiga/` skeleton, Docker build, `make deploy` to `Shared:`, host-side core tests, CI build job. Ends with a window that opens on the Amiga.
+1. **Shell**: screen-mode requester + prefs, palette, worksheet frame and tabs, menus, project list, open/save `.c64pad` v5, memory checks.
+2. **Sprite Worksheet**: hires/MC, shared MC1/MC2, overlays, animation preview, X/Y expand, undo. _Real-hardware milestone (speed on 030/25)._
+3. **Character Worksheet**: hires, MC, ECM, MC bitmap (to 1024 tiles), PETSCII starters, char attributes.
+4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.
+5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
+6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
+7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
+
+#### Amiga open questions
+
+- How AmigaVision builds its launcher menu, and how to add a non-WHDLoad app to it (to investigate in phase 7).
+- Default undo depth per asset on a 4 MB machine (set in phase 2 by measuring).

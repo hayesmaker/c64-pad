@@ -1,0 +1,63 @@
+# C64-Pad for AmigaOS 3.1+ (AGA).
+#
+#   make          build build/amiga/C64-Pad (in the Docker cross-compiler)
+#   make test     build and run the core unit tests with the host compiler
+#   make deploy   build, then copy into Amiberry's Shared: drive
+#   make gen      regenerate files mirrored from the TypeScript app
+#   make clean    remove build/
+
+# bebbo's m68k-amigaos-gcc with the OS 3.x NDK, pinned for reproducible builds.
+IMAGE ?= sacredbanana/amiga-compiler@sha256:74b9150286ec046db749ac66029c1f7fb08d5f47eb2600b3feaec72f543d6524
+# Amiberry mounts this folder as Shared: (DH2:).
+SHARED_DIR ?= $(HOME)/Amiberry/HardDrives/Shared/C64-Pad
+
+CORE_SRC := $(wildcard src/core/*.c)
+AMIGA_SRC := src/main.c $(wildcard src/os/*.c) $(CORE_SRC)
+TEST_SRC := $(wildcard tests/*.c)
+
+AMIGA_CC := m68k-amigaos-gcc
+AMIGA_CFLAGS := -mcrt=nix20 -m68020 -Os -fomit-frame-pointer -Wall -Wextra -Werror \
+	-Wno-unused-parameter -Isrc
+AMIGA_LDFLAGS := -mcrt=nix20 -s
+
+HOST_CC ?= cc
+HOST_CFLAGS := -std=c99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Isrc
+
+AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC))
+
+.PHONY: all amiga test deploy gen clean
+
+ifeq ($(IN_DOCKER),)
+all:
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(CURDIR)":/work -w /work \
+		$(IMAGE) make IN_DOCKER=1 amiga
+else
+all: amiga
+endif
+
+amiga: build/amiga/C64-Pad
+
+build/amiga/C64-Pad: $(AMIGA_OBJ)
+	$(AMIGA_CC) $(AMIGA_LDFLAGS) -o $@ $^
+
+build/amiga/obj/%.o: src/%.c $(wildcard src/*.h src/core/*.h src/os/*.h)
+	@mkdir -p $(dir $@)
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -c -o $@ $<
+
+build/host/tests: $(TEST_SRC) $(CORE_SRC) $(wildcard tests/*.h src/core/*.h)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRC) $(CORE_SRC)
+
+test: build/host/tests
+	./build/host/tests
+
+deploy: all
+	mkdir -p "$(SHARED_DIR)"
+	cp build/amiga/C64-Pad "$(SHARED_DIR)/C64-Pad"
+	@echo "Deployed: run Shared:C64-Pad/C64-Pad in Amiberry"
+
+gen:
+	node tools/gen-palette.mjs
+
+clean:
+	rm -rf build
