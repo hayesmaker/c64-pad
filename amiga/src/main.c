@@ -74,7 +74,9 @@ static void menu_pick(UWORD code) {
     default:
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
+      else if (app.page == PAGE_MAP) map_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if ((int)(ULONG)GTMENUITEM_USERDATA(item) == M_CS_NEW) char_new_charset();
+      else if ((int)(ULONG)GTMENUITEM_USERDATA(item) == M_MAP_NEW) map_new_map();
   }
 }
 
@@ -102,7 +104,9 @@ static void run(void) {
           if (code == 27) {
             if (app.page == PAGE_CHARS && char_page_escape()) break;
             if (app.page == PAGE_SPRITES && sprite_page_escape()) break;
-            if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS) page_show(PAGE_PROJECT);
+            if (app.page == PAGE_MAP && map_page_escape()) break;
+            if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS || app.page == PAGE_MAP)
+              page_show(PAGE_PROJECT);
             else if (app.page == PAGE_PROJECT) show_projects();
             else quit();
           } else if (code == 13) {
@@ -111,6 +115,8 @@ static void run(void) {
             sprite_page_vanilla(code, qual);
           } else if (app.page == PAGE_CHARS) {
             char_page_vanilla(code, qual);
+          } else if (app.page == PAGE_MAP) {
+            map_page_vanilla(code, qual);
           } else if (app.page == PAGE_PROJECT && (code == 't' || code == 'T')) {
             toggle_thumbnails(0);
           }

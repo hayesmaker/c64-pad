@@ -168,6 +168,7 @@ my open source web based emulator: "c64-ready".
      - Tools: paint, erase, fill, pick, select. Grid on/off. Blank char.
      - Map menu: new (name, size, charset), duplicate, rename, delete, switch charset (matching chars), next/previous map.
      - One undo step per stroke: begin on mouse down, commit on mouse up, so a big map isn't copied for every cell.
+     - First cut done (2026-12-12), untested in Amiberry: cells are drawn from a cache of rendered codes (an off-screen bitmap of up to 96KB chip, blitted; pixel runs without it). Selecting shows the area and its size; what to do with it is 4c.
    - 4c. Selection and brushes:
      - Selection readout (size and position). Use as brush, clear area, drop rows.
      - Edit > Copy/Paste of a region. Brushes tile on a grid from where the stroke started (as the app).

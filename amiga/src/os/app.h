@@ -41,7 +41,7 @@ enum {
 #define FFS_NAME_MAX 30
 #define FILE_BASE_MAX 19
 
-typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS } PageId;
+typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS, PAGE_MAP } PageId;
 
 /* A row on the projects page. Texts are Latin-1, ready to draw. */
 typedef struct Entry {
@@ -116,6 +116,23 @@ typedef struct CharView {
   unsigned char clip[8];
 } CharView;
 
+/* What the Screen Worksheet is showing. */
+typedef struct MapView {
+  int map;             /* index in the project */
+  int tool;            /* paint, erase, fill, pick, select, hand */
+  int brush;           /* the screen code painted */
+  int zoom;            /* screen rows per C64 pixel, 1-4 (0: not chosen yet) */
+  int grid;            /* a line between cells */
+  int vx, vy;          /* the top-left cell shown */
+  int sheet_top;       /* first sheet row shown */
+  int chars_view;      /* narrow screens: the sheet, not the map */
+  int has_sel, sel_x, sel_y, sel_w, sel_h, anchor_x, anchor_y;
+  int stroking, stroke_value, last_x, last_y;
+  int dragging; /* 1 a selection, 2/3 a scroll bar knob, 4 the hand */
+  int drag_from, drag_from_y, drag_first, drag_first_y;
+  int hover_x, hover_y;
+} MapView;
+
 typedef struct App {
   Prefs prefs;
 
@@ -157,6 +174,7 @@ typedef struct App {
   Undo undo;
   SpriteView sv;
   CharView cv;
+  MapView mv;
   int rmb_trapped; /* the right button erases while over a grid */
   /* the project page's asset columns: first item shown (sprites, chars, maps) */
   int asset_first[3];
@@ -222,6 +240,7 @@ void draw_status(void);
 void mark_dirty(void); /* an edit: autosave soon */
 void open_sprite_set(int index);
 void open_charset(int index);
+void open_map(int index);
 void page_show(PageId page);
 void page_draw(void);
 void page_leave(void);
@@ -270,5 +289,20 @@ void char_page_menu(int id);
 void char_menus_update(void);
 void char_view_reset(void);
 void char_new_charset(void); /* Charset > New charset..., from any page */
+
+/* map_page.c */
+void map_page_show(void);
+void map_page_draw(void);
+void map_page_leave(void);
+void map_page_button(UWORD code, WORD x, WORD y);
+void map_page_move(WORD x, WORD y);
+void map_page_key(UWORD raw, UWORD qual);
+void map_page_vanilla(UWORD ch, UWORD qual);
+int map_page_escape(void); /* 1: Esc was used (the selection dropped) */
+void map_page_tick(void);
+void map_page_menu(int id);
+void map_menus_update(void);
+void map_view_reset(void);
+void map_new_map(void); /* Map > New map..., from the project page too */
 
 #endif

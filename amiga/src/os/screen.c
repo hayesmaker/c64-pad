@@ -103,6 +103,20 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Duplicate charset", NULL, 0, 0, (APTR)M_CS_DUP},
     {NM_ITEM, (STRPTR) "Rename charset...", NULL, 0, 0, (APTR)M_CS_RENAME},
     {NM_ITEM, (STRPTR) "Delete charset...", NULL, 0, 0, (APTR)M_CS_DELETE},
+    {NM_TITLE, (STRPTR) "Map", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "New map...", NULL, 0, 0, (APTR)M_MAP_NEW},
+    {NM_ITEM, (STRPTR) "Duplicate map", NULL, 0, 0, (APTR)M_MAP_DUP},
+    {NM_ITEM, (STRPTR) "Rename map...", NULL, 0, 0, (APTR)M_MAP_RENAME},
+    {NM_ITEM, (STRPTR) "Delete map...", NULL, 0, 0, (APTR)M_MAP_DELETE},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Switch charset...", NULL, 0, 0, (APTR)M_MAP_SWITCH},
+    {NM_ITEM, (STRPTR) "Use brush as blank char", NULL, 0, 0, (APTR)M_MAP_BLANK},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Grid on/off (G)", NULL, 0, 0, (APTR)M_MAP_GRID},
+    {NM_ITEM, (STRPTR) "Zoom in (+)", NULL, 0, 0, (APTR)M_MAP_ZOOM_IN},
+    {NM_ITEM, (STRPTR) "Zoom out (-)", NULL, 0, 0, (APTR)M_MAP_ZOOM_OUT},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Next map", NULL, 0, 0, (APTR)M_MAP_NEXT},
     {NM_TITLE, (STRPTR) "Settings", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Screen mode...", NULL, 0, 0, (APTR)M_SCREEN_MODE},
     {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
@@ -126,7 +140,8 @@ void screen_set_palette(const C64Palette *pal) {
 /* Menu titles, long and short (for low resolution screens). */
 static const char *const titles[][2] = {{"Project", "File"}, {"Edit", "Edit"},
                                         {"Sprite", "Sprite"}, {"Chars", "Chars"},
-                                        {"Charset", "Set"},   {"Settings", "Prefs"}};
+                                        {"Charset", "Set"},   {"Map", "Map"},
+                                        {"Settings", "Prefs"}};
 
 static int make_menus(int short_titles) {
   struct NewMenu *nm;
@@ -283,6 +298,7 @@ void menus_update(void) {
   if (!app.win || !app.menus) return;
   sprite_menus_update();
   char_menus_update();
+  map_menus_update();
   if (app.project) {
     OnMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
     OnMenu(app.win, FULLMENUNUM(0, 4, NOSUB));

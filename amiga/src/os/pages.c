@@ -639,6 +639,7 @@ static void draw_project(void) {
 void page_leave(void) {
   if (app.page == PAGE_SPRITES) sprite_page_leave();
   if (app.page == PAGE_CHARS) char_page_leave();
+  if (app.page == PAGE_MAP) map_page_leave();
   if (app.glist) {
     sync_fields();
     if (app.win) RemoveGList(app.win, app.glist, -1);
@@ -661,6 +662,12 @@ void page_draw(void) {
     char_page_draw();
     return;
   }
+  if (app.page == PAGE_MAP) {
+    ws_tip_forget();
+    compute_layout();
+    map_page_draw();
+    return;
+  }
   compute_layout();
   if (app.page == PAGE_LIST) draw_list();
   else draw_project();
@@ -677,13 +684,15 @@ void page_show(PageId page) {
   if (page != PAGE_LIST && !app.project) page = PAGE_LIST;
   if (page == PAGE_SPRITES && c64_count(app.project, "spriteSets") == 0) page = PAGE_PROJECT;
   if (page == PAGE_CHARS && c64_count(app.project, "charsets") == 0) page = PAGE_PROJECT;
+  if (page == PAGE_MAP && c64_count(app.project, "maps") == 0) page = PAGE_PROJECT;
   app.page = page;
   /* the screen's title bar names the worksheet */
   SetWindowTitles(app.win, (UBYTE *)~0,
                   (UBYTE *)(page == PAGE_SPRITES ? APP_NAME " - Sprite Worksheet"
                             : page == PAGE_CHARS ? APP_NAME " - Character Worksheet"
+                            : page == PAGE_MAP   ? APP_NAME " - Screen Worksheet"
                                                  : APP_NAME));
-  if (page == PAGE_SPRITES || page == PAGE_CHARS) compute_layout(); /* the sheet and tabs */
+  if (page == PAGE_SPRITES || page == PAGE_CHARS || page == PAGE_MAP) compute_layout();
   if (page == PAGE_SPRITES) {
     sprite_page_show();
     menus_update();
@@ -691,6 +700,11 @@ void page_show(PageId page) {
   }
   if (page == PAGE_CHARS) {
     char_page_show();
+    menus_update();
+    return;
+  }
+  if (page == PAGE_MAP) {
+    map_page_show();
     menus_update();
     return;
   }
@@ -732,7 +746,7 @@ static void asset_clicked(int hit) {
     return;
   }
   row += *first;
-  if (base == HIT_MAPS) set_status("The Screen Worksheet arrives in phase 4.");
+  if (base == HIT_MAPS) open_map(row);
   else if (base == HIT_CHARSETS) open_charset(row);
   else open_sprite_set(row);
 }
@@ -763,6 +777,17 @@ void open_charset(int index) {
   page_show(PAGE_CHARS);
 }
 
+void open_map(int index) {
+  if (!app.project || index < 0 || (size_t)index >= c64_count(app.project, "maps")) return;
+  if (index != app.mv.map) {
+    app.mv.map = index;
+    app.mv.vx = app.mv.vy = 0;
+    app.mv.has_sel = 0;
+    app.mv.sheet_top = 0;
+  }
+  page_show(PAGE_MAP);
+}
+
 void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
   int hit = hit_at(x, y);
   switch (hit) {
@@ -789,6 +814,9 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
     case HIT_TAB_CHARS:
       open_charset(app.cv.cs);
       return;
+    case HIT_TAB_SCREEN:
+      open_map(app.mv.map);
+      return;
     case HIT_LIST_UP:
       list_scroll_to(app.list_top - app.list_rows + 1);
       return;
@@ -813,9 +841,10 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
 }
 
 void page_button(UWORD code, WORD x, WORD y, ULONG secs, ULONG micros) {
-  if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS) {
+  if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS || app.page == PAGE_MAP) {
     if (app.page == PAGE_SPRITES) sprite_page_button(code, x, y);
-    else char_page_button(code, x, y);
+    else if (app.page == PAGE_CHARS) char_page_button(code, x, y);
+    else map_page_button(code, x, y);
     if (code == SELECTDOWN && hit_at(x, y) < HIT_SHEET) page_click(x, y, secs, micros);
   } else if (code == SELECTDOWN) {
     page_click(x, y, secs, micros);
@@ -825,6 +854,7 @@ void page_button(UWORD code, WORD x, WORD y, ULONG secs, ULONG micros) {
 void page_move(WORD x, WORD y) {
   if (app.page == PAGE_SPRITES) sprite_page_move(x, y);
   else if (app.page == PAGE_CHARS) char_page_move(x, y);
+  else if (app.page == PAGE_MAP) map_page_move(x, y);
 }
 
 void page_key(UWORD raw, UWORD qual) {
@@ -835,6 +865,10 @@ void page_key(UWORD raw, UWORD qual) {
   }
   if (app.page == PAGE_CHARS) {
     char_page_key(raw, qual);
+    return;
+  }
+  if (app.page == PAGE_MAP) {
+    map_page_key(raw, qual);
     return;
   }
   if (app.page != PAGE_LIST) return;
@@ -880,6 +914,7 @@ void page_tick(void) {
   if (!app.project) return;
   if (app.page == PAGE_SPRITES) sprite_page_tick();
   else if (app.page == PAGE_CHARS) char_page_tick();
+  else if (app.page == PAGE_MAP) map_page_tick();
   else sync_fields();
   if (app.dirty && !was_dirty && app.page != PAGE_LIST) draw_status();
   if (!app.dirty) return;
@@ -961,6 +996,7 @@ void project_close(void) {
   undo_clear(&app.undo);
   sprite_view_reset();
   char_view_reset();
+  map_view_reset();
   memset(app.asset_first, 0, sizeof app.asset_first);
   screen_set_palette(c64_palette_find(NULL));
   show_list();
@@ -970,6 +1006,7 @@ static void project_adopt(JNode *p, const char *path) {
   undo_clear(&app.undo);
   sprite_view_reset();
   char_view_reset();
+  map_view_reset();
   memset(app.asset_first, 0, sizeof app.asset_first);
   app.project = p;
   strncpy(app.project_path, path, PATH_MAX_LEN - 1);
