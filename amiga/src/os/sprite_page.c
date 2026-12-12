@@ -631,7 +631,7 @@ static void tip_track(WORD x, WORD y) {
 #define tip_dismiss ws_tip_dismiss
 
 void sprite_page_draw(void) {
-  ws_tip_forget();
+  ws_tip_hide();
   if (!cur_set()) return;
   layout();
   draw_left(); /* and the title row */

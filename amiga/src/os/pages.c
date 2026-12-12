@@ -18,6 +18,7 @@
 #include "core/model.h"
 #include "core/text.h"
 #include "os/app.h"
+#include "os/ws.h"
 
 /* Autosave once editing has paused this long (INTUITICKS, ~10 a second). */
 #define AUTOSAVE_TICKS 15
@@ -58,12 +59,15 @@ static const char *const field_labels[2][4] = {
     {"Name", "Program", "Designed", "Palette"},
 };
 
-static void compute_layout(void) {
+/* The page's layout; with draw, the sheet and its tabs are drawn afresh
+   (and every clickable area forgotten). */
+static void layout_page(int draw) {
   struct RastPort *rp = app.win->RPort;
   WORD date_w = (WORD)(text_width("0000-00-00") + 24);
   WORD pal_w = (WORD)(text_width("Community Colors") + 36);
   WORD half, i;
-  draw_sheet(&lay.x0, &lay.y0, &lay.x1, &lay.y1);
+  if (draw) draw_sheet(&lay.x0, &lay.y0, &lay.x1, &lay.y1);
+  else sheet_area(&lay.x0, &lay.y0, &lay.x1, &lay.y1);
   lay.content_y = (WORD)(lay.y0 + rp->TxHeight + 14);
   lay.status_y = (WORD)(lay.y1 - rp->TxHeight - 2);
   lay.field_h = (WORD)(rp->TxHeight + 6);
@@ -108,8 +112,10 @@ static void compute_layout(void) {
   for (i = 0; i < 4; i++) lay.fx[i] = (WORD)(lay.lx[i] + lay.label_w);
 }
 
+static void compute_layout(void) { layout_page(1); }
+
 void page_frame(WORD *x0, WORD *y0, WORD *x1, WORD *y1, WORD *status_y) {
-  compute_layout();
+  layout_page(0);
   *x0 = lay.x0;
   *y0 = lay.y0;
   *x1 = lay.x1;
@@ -597,10 +603,14 @@ void page_leave(void) {
 
 void page_draw(void) {
   if (app.page == PAGE_SPRITES) {
+    ws_tip_forget();
+    compute_layout(); /* the sheet and tabs */
     sprite_page_draw();
     return;
   }
   if (app.page == PAGE_CHARS) {
+    ws_tip_forget();
+    compute_layout();
     char_page_draw();
     return;
   }
@@ -625,6 +635,7 @@ void page_show(PageId page) {
                   (UBYTE *)(page == PAGE_SPRITES ? APP_NAME " - Sprite Worksheet"
                             : page == PAGE_CHARS ? APP_NAME " - Character Worksheet"
                                                  : APP_NAME));
+  if (page == PAGE_SPRITES || page == PAGE_CHARS) compute_layout(); /* the sheet and tabs */
   if (page == PAGE_SPRITES) {
     sprite_page_show();
     menus_update();

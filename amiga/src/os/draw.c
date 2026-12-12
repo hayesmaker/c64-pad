@@ -116,6 +116,15 @@ static const struct {
 
 static WORD tab_width(void) { return (WORD)(text_width("PROJECTS") + 12); }
 
+void sheet_area(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1) {
+  WORD w = app.win->Width, h = app.win->Height;
+  WORD sx0 = 6, sy0 = 3, sx1 = (WORD)(w - tab_width() - 4), sy1 = (WORD)(h - 4);
+  *ix0 = (WORD)(sx0 + 10);
+  *iy0 = (WORD)(sy0 + 6);
+  *ix1 = (WORD)(sx1 - 10);
+  *iy1 = (WORD)(sy1 - 4);
+}
+
 void draw_sheet(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1) {
   WORD w = app.win->Width, h = app.win->Height;
   WORD tw = tab_width();

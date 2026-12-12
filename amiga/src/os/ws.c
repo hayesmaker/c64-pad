@@ -283,7 +283,7 @@ static struct {
   WORD x, y, w, h;
 } tip = {-1, 0, 0, NULL, 0, 0, 0, NULL, 0, 0, 0, 0};
 
-static void tip_hide(void) {
+void ws_tip_hide(void) {
   struct RastPort save;
   if (!tip.bm) return;
   InitRastPort(&save);
@@ -322,7 +322,7 @@ static void tip_show(void) {
 
 void ws_tip_hover(int key, const char *text, int place, WORD x, WORD y, WORD x_max) {
   if (key == tip.key) return;
-  tip_hide();
+  ws_tip_hide();
   tip.key = key;
   tip.ticks = 0;
   tip.text = text;
@@ -337,7 +337,7 @@ void ws_tip_tick(void) {
 }
 
 void ws_tip_dismiss(void) {
-  tip_hide();
+  ws_tip_hide();
   tip.ticks = -32000;
 }
 

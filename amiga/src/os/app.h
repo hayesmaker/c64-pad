@@ -180,6 +180,8 @@ void draw_fill(WORD x0, WORD y0, WORD x1, WORD y1, ULONG pen);
 void draw_hline(WORD x0, WORD x1, WORD y, ULONG pen);
 /* The desk, sheet and edge tabs; returns the sheet's inner area. */
 void draw_sheet(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1);
+/* The area inside the sheet, as draw_sheet gives it, without drawing. */
+void sheet_area(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1);
 /* An uppercase title with the worksheet's double rule; returns y below. */
 WORD draw_title(WORD x0, WORD x1, WORD y, const char *latin1);
 void draw_stipple(WORD x0, WORD y0, WORD x1, WORD y1, ULONG pen_a, ULONG pen_b);

@@ -625,7 +625,7 @@ static void tip_track(WORD x, WORD y) {
 /* ---- the whole page */
 
 void char_page_draw(void) {
-  ws_tip_forget();
+  ws_tip_hide();
   if (!cur_cs()) return;
   layout();
   draw_title_row();

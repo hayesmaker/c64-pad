@@ -101,7 +101,8 @@ enum { WS_TIP_RIGHT, WS_TIP_ABOVE };
 void ws_tip_hover(int key, const char *text, int place, WORD x, WORD y, WORD x_max);
 void ws_tip_tick(void);
 void ws_tip_dismiss(void); /* a click or key: until the pointer moves on */
-void ws_tip_forget(void);  /* the page is being redrawn: drop the box */
+void ws_tip_hide(void);    /* put back what the box covers (the pointer stays) */
+void ws_tip_forget(void);  /* the whole window is being redrawn: drop the box */
 void ws_tip_reset(void);   /* leaving the page */
 
 /* ---- the right button: erases over a grid, opens menus elsewhere */
