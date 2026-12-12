@@ -315,24 +315,6 @@ static void draw_data(void) {
 
 /* ---- sprite images (preview, strip) */
 
-/* Draws a sprite at sx x sy screen pixels per hires pixel. */
-static void draw_sprite_image(const JNode *set, const JNode *sprite, WORD x, WORD y, WORD sx,
-                              WORD sy, int with_overlay, ULONG bg) {
-  int8_t px[SPRITE_WIDTH * SPRITE_HEIGHT];
-  int row, col;
-  c64_render_sprite(set, sprite, with_overlay, px);
-  for (row = 0; row < SPRITE_HEIGHT; row++) {
-    col = 0;
-    while (col < SPRITE_WIDTH) {
-      int c = px[row * SPRITE_WIDTH + col], end = col + 1;
-      while (end < SPRITE_WIDTH && px[row * SPRITE_WIDTH + end] == c) end++;
-      draw_fill((WORD)(x + col * sx), (WORD)(y + row * sy), (WORD)(x + end * sx - 1),
-                (WORD)(y + (row + 1) * sy - 1), c >= 0 ? (ULONG)PEN_C64(c) : bg);
-      col = end;
-    }
-  }
-}
-
 /* The sprite (or animation frame) the preview shows. */
 static JNode *preview_sprite(void) {
   JNode *set = cur_set();
@@ -374,7 +356,7 @@ static void draw_preview(void) {
     w = (WORD)(sx * SPRITE_WIDTH);
     h = (WORD)(sy * SPRITE_HEIGHT);
   }
-  draw_sprite_image(set, s, (WORD)((x0 + x1 - w) / 2), (WORD)((y0 + y1 - h) / 2), sx, sy, 1, bg);
+  ws_sprite_image(set, s, (WORD)((x0 + x1 - w) / 2), (WORD)((y0 + y1 - h) / 2), sx, sy, 1, bg);
 }
 
 /* ---- the left column */
@@ -506,7 +488,7 @@ static void draw_strip(void) {
     char num[12];
     long base = c64_overlay_base(set, (size_t)i);
     draw_fill(x, y, x1, y1, PEN_C64(SV.bg < 0 ? 6 : SV.bg));
-    draw_sprite_image(set, s, (WORD)(x + 2), (WORD)(y + 2), wide(L.unit), L.unit, 1,
+    ws_sprite_image(set, s, (WORD)(x + 2), (WORD)(y + 2), wide(L.unit), L.unit, 1,
                       (ULONG)PEN_C64(SV.bg < 0 ? 6 : SV.bg));
     snprintf(num, sizeof num, "%d", i);
     draw_text((WORD)(x + 2), (WORD)(y1 - RP->TxHeight), PEN_PAPER, num);

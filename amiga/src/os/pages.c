@@ -19,6 +19,8 @@
 #include "core/text.h"
 #include "os/app.h"
 #include "os/ws.h"
+#include "core/charset.h"
+#include "core/sprites.h"
 
 /* Autosave once editing has paused this long (INTUITICKS, ~10 a second). */
 #define AUTOSAVE_TICKS 15
@@ -458,21 +460,60 @@ static void wrap_text(WORD x0, WORD x1, WORD y, int max_lines, ULONG pen,
 /* Which of the columns (0 sprites, 1 chars, 2 maps) a hit base is. */
 static int column_of(int hit_base) { return (hit_base - HIT_SPRITES) / 100; }
 
-/* Rows that fit under a column's heading (all three alike), as last drawn. */
-static int last_rows;
+/* Each column as last drawn: the height under its heading and one item's
+   height (a line, or a card with a picture). */
+static WORD col_room[3], col_item_h[3];
 
-static int column_rows(WORD y, WORD y1) {
-  WORD lh = line_height();
-  last_rows = (y1 - y - lh - 4) / lh;
-  return last_rows;
+/* Pages of a column: the first shows what fits above "more"; later ones
+   have "previous" at the top as well (the last may need no "more"). */
+static int column_shown(int col, int first, int n) {
+  WORD nav = line_height(), room = (WORD)(col_room[col] - (first > 0 ? nav : 0));
+  int k;
+  if ((long)(n - first) * col_item_h[col] <= room) return n - first;
+  k = (room - nav) / col_item_h[col];
+  return k < 1 ? 1 : k;
 }
 
-/* Pages of a column: the first shows rows-1 items and "more", later
-   ones "previous", rows-2 items and "more" (the last may fit one more). */
-static int column_shown(int first, int rows, int n) {
-  int room = rows - (first > 0 ? 1 : 0);
-  if (rows < 3) return n - first < rows ? n - first : rows - 1;
-  return n - first <= room ? n - first : room - 1;
+static WORD unit(void) { return (WORD)(app.tall ? 2 : 1); }
+
+static WORD hwide(WORD h) {
+  WORD w = (WORD)((LONG)h * app.aspect_x100 / 100);
+  return w < 1 ? 1 : w;
+}
+
+/* A card's picture: the set's first sprites, or the charset's first chars. */
+static WORD picture_h(int hit_base) {
+  if (hit_base == HIT_SPRITES) return (WORD)(SPRITE_HEIGHT * unit() + 4);
+  if (hit_base == HIT_CHARSETS) return (WORD)(16 * unit() + 4);
+  return 0;
+}
+
+static void draw_picture(const JNode *a, int hit_base, WORD x0, WORD x1, WORD y) {
+  WORD sx = hwide(unit()), sy = unit(), h = picture_h(hit_base);
+  if (hit_base == HIT_SPRITES) {
+    WORD w = (WORD)(SPRITE_WIDTH * sx);
+    size_t i, n = c64_sprite_count(a);
+    int k = (x1 - x0 - 2) / (w + 4);
+    draw_fill(x0, y, x1, (WORD)(y + h - 1), PEN_C64(6));
+    for (i = 0; i < n && (int)i < k; i++) {
+      ws_sprite_image(a, c64_sprite_at(a, i), (WORD)(x0 + 2 + i * (w + 4)), (WORD)(y + 2), sx, sy, 1,
+                      (ULONG)PEN_C64(6));
+    }
+  } else {
+    WORD cw = (WORD)(8 * sx);
+    int cols = (x1 - x0 - 4) / cw, r, c;
+    size_t count = c64_char_count(a);
+    draw_fill(x0, y, x1, (WORD)(y + h - 1),
+              (ULONG)PEN_C64(c64_charset_register(a, SLOT_BACKGROUND)));
+    for (r = 0; r < 2; r++) {
+      for (c = 0; c < cols; c++) {
+        size_t i = (size_t)(r * cols + c);
+        if (i >= count) break;
+        ws_char_image(a, i, 0, (WORD)(x0 + 2 + c * cw), (WORD)(y + 2 + r * 8 * sy), sx, sy);
+      }
+    }
+  }
+  draw_frame(x0, y, x1, (WORD)(y + h - 1), PEN_RULE);
 }
 
 static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *title,
@@ -481,11 +522,14 @@ static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *tit
   WORD lh = line_height();
   size_t i, n = items ? items->u.arr.n : 0;
   char head[48], name[80], detail[48];
-  int rows = column_rows(y, y1), col = column_of(hit_base), *first = &app.asset_first[col];
+  int col = column_of(hit_base), *first = &app.asset_first[col];
+  int cards = app.prefs.thumbnails && picture_h(hit_base) > 0;
   int shown, row = 0;
 
-  if (*first >= (int)n || rows < 3) *first = 0;
-  shown = column_shown(*first, rows, (int)n);
+  col_room[col] = (WORD)(y1 - y - lh - 4);
+  col_item_h[col] = (WORD)(cards ? lh + picture_h(hit_base) + 6 : lh);
+  if (*first >= (int)n) *first = 0;
+  shown = column_shown(col, *first, (int)n);
   snprintf(head, sizeof head, "%s (%lu)", title, (unsigned long)n);
   draw_text_fit(x0, y, (WORD)(x1 - x0), PEN_TEXT, head);
   draw_hline(x0, x1, (WORD)(y + lh - 2), PEN_RULE_SOFT);
@@ -530,8 +574,9 @@ static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *tit
                     name[0] ? name : "(unnamed)");
       draw_text((WORD)(x1 - dw), y, PEN_MUTED, detail);
     }
-    add_hit(x0, y, x1, (WORD)(y + lh - 1), hit_base + row);
-    y = (WORD)(y + lh);
+    if (cards) draw_picture(a, hit_base, x0, x1, (WORD)(y + lh));
+    add_hit(x0, y, x1, (WORD)(y + col_item_h[col] - 1), hit_base + row);
+    y = (WORD)(y + col_item_h[col]);
   }
   if (i < n) {
     snprintf(detail, sizeof detail, "+ %lu more", (unsigned long)(n - i));
@@ -669,18 +714,16 @@ static void show_list(void) {
   if (app.list_sel >= app.list_rows) list_select(app.list_sel);
 }
 
-static int asset_rows(void) { return last_rows; }
-
 static void asset_clicked(int hit) {
   int base = hit >= HIT_MAPS ? HIT_MAPS : hit >= HIT_CHARSETS ? HIT_CHARSETS : HIT_SPRITES;
   int col = column_of(base), row = hit - base, *first = &app.asset_first[col];
   if (row == ASSET_MORE || row == ASSET_BACK) {
-    int rows = asset_rows();
     if (row == ASSET_MORE) {
-      *first += column_shown(*first, rows, 1 << 30);
+      *first += column_shown(col, *first, 1 << 30);
     } else {
-      *first -= rows - 2;
-      if (*first < rows - 1) *first = 0;
+      /* back a middle page; the first page holds a little more */
+      *first -= column_shown(col, 1, 1 << 30);
+      if (*first < column_shown(col, 0, 1 << 30)) *first = 0;
     }
     page_draw();
     return;

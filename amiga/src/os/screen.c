@@ -104,6 +104,8 @@ static struct NewMenu new_menus[] = {
     {NM_TITLE, (STRPTR) "Settings", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Screen mode...", NULL, 0, 0, (APTR)M_SCREEN_MODE},
     {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Show thumbnails", (STRPTR) "T", CHECKIT | MENUTOGGLE, 0, (APTR)M_THUMBNAILS},
     {NM_END, NULL, NULL, 0, 0, NULL},
 };
 
@@ -199,6 +201,15 @@ int screen_open(void) {
   measure_aspect();
 
   app.vi = GetVisualInfo(app.scr, TAG_END);
+  {
+    /* Settings > Show thumbnails starts ticked as the prefs say */
+    struct NewMenu *nm;
+    for (nm = new_menus; nm->nm_Type != NM_END; nm++) {
+      if ((ULONG)nm->nm_UserData != M_THUMBNAILS) continue;
+      if (app.prefs.thumbnails) nm->nm_Flags |= CHECKED;
+      else nm->nm_Flags &= ~CHECKED;
+    }
+  }
   if (app.vi) app.menus = CreateMenus(new_menus, TAG_END);
   if (app.menus && LayoutMenus(app.menus, app.vi, GTMN_NewLookMenus, TRUE, TAG_END)) {
     SetMenuStrip(app.win, app.menus);
@@ -303,4 +314,23 @@ void choose_screen_mode(void) {
   }
   if (req) FreeAslRequest(req);
   if (AslBase) CloseLibrary(AslBase);
+}
+
+void toggle_thumbnails(int from_menu) {
+  struct MenuItem *it = app.menus ? ItemAddress(app.menus, FULLMENUNUM(MENU_SETTINGS, ITEM_THUMBNAILS, NOSUB)) : NULL;
+  if (from_menu && it) {
+    /* Intuition has ticked or unticked it already */
+    app.prefs.thumbnails = (it->Flags & CHECKED) != 0;
+  } else {
+    app.prefs.thumbnails = !app.prefs.thumbnails;
+    if (it) {
+      ClearMenuStrip(app.win);
+      if (app.prefs.thumbnails) it->Flags |= CHECKED;
+      else it->Flags &= ~CHECKED;
+      ResetMenuStrip(app.win, app.menus);
+    }
+  }
+  prefs_save();
+  if (app.page == PAGE_PROJECT) page_draw();
+  set_status(app.prefs.thumbnails ? "Thumbnails on (T hides them)." : "Thumbnails off (T shows them).");
 }

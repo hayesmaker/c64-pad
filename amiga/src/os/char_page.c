@@ -287,19 +287,7 @@ static void draw_data(void) {
 
 /* Char i on ECM background k at (x, y), sx x sy screen pixels a pixel. */
 static void draw_char_image(size_t i, int k, WORD x, WORD y, WORD sx, WORD sy) {
-  uint8_t c[64];
-  int row, col;
-  c64_render_char(cur_cs(), i, k, c);
-  for (row = 0; row < 8; row++) {
-    col = 0;
-    while (col < 8) {
-      int v = c[row * 8 + col], end = col + 1;
-      while (end < 8 && c[row * 8 + end] == v) end++;
-      draw_fill((WORD)(x + col * sx), (WORD)(y + row * sy), (WORD)(x + end * sx - 1),
-                (WORD)(y + (row + 1) * sy - 1), (ULONG)PEN_C64(v));
-      col = end;
-    }
-  }
+  ws_char_image(cur_cs(), i, k, x, y, sx, sy);
 }
 
 /* The char tiled, or in ECM on each of the four backgrounds. */

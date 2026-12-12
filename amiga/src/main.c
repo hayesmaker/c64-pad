@@ -70,6 +70,7 @@ static void menu_pick(UWORD code) {
     case M_QUIT: quit(); break;
     case M_SCREEN_MODE: choose_screen_mode(); break;
     case M_DRAWER: choose_projects_dir(); break;
+    case M_THUMBNAILS: toggle_thumbnails(1); break;
     default:
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
@@ -109,6 +110,8 @@ static void run(void) {
             sprite_page_vanilla(code, qual);
           } else if (app.page == PAGE_CHARS) {
             char_page_vanilla(code, qual);
+          } else if (app.page == PAGE_PROJECT && (code == 't' || code == 'T')) {
+            toggle_thumbnails(0);
           }
           break;
         case IDCMP_GADGETUP: page_gadget((struct Gadget *)iaddr, code); break;

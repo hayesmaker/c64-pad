@@ -11,6 +11,7 @@ typedef struct Prefs {
   int has_screen_mode;         /* 0: use the Workbench's mode */
   unsigned long screen_mode;   /* display ID */
   char projects_dir[PREFS_PATH_MAX];
+  int thumbnails;              /* the project page shows pictures */
 } Prefs;
 
 void prefs_defaults(Prefs *p);

@@ -45,7 +45,8 @@ enum {
   M_CS_NEW,
   M_CS_DUP,
   M_CS_RENAME,
-  M_CS_DELETE
+  M_CS_DELETE,
+  M_THUMBNAILS
 };
 
 /* Menu and item numbers, for OnMenu / OffMenu (bars count as items). */
@@ -78,6 +79,10 @@ enum {
   ITEM_CS_DELETE = 15
 };
 
+enum { ITEM_THUMBNAILS = 3 };
+
 void choose_screen_mode(void);
+/* Settings > Show thumbnails, from the menu (from_menu) or the T key. */
+void toggle_thumbnails(int from_menu);
 
 #endif

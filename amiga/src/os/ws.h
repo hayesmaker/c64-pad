@@ -46,6 +46,15 @@ int ws_grid_hit(const WsGrid *g, WORD mx, WORD my, int clamp, int *x, int *y);
 void ws_data_draw(const WsGrid *g, int hit_id);
 void ws_data_row(const WsGrid *g, int y);
 
+/* ---- pictures */
+
+struct JNode;
+/* A sprite at sx x sy screen pixels a hires pixel; bg for see-through. */
+void ws_sprite_image(const struct JNode *set, const struct JNode *sprite, WORD x, WORD y, WORD sx,
+                     WORD sy, int with_overlay, ULONG bg);
+/* Char i of a charset on ECM background k, sx x sy screen pixels a pixel. */
+void ws_char_image(const struct JNode *cs, size_t i, int k, WORD x, WORD y, WORD sx, WORD sy);
+
 /* ---- the tool rail */
 
 typedef struct WsTool {

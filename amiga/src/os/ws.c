@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/charset.h"
+#include "core/sprites.h"
 #include "os/app.h"
 
 #define RP (app.win->RPort)
@@ -135,6 +137,41 @@ void ws_data_draw(const WsGrid *g, int hit_id) {
   for (y = 0; y < g->h; y++) ws_data_row(g, y);
   add_hit(g->data_x, (WORD)(g->gy - g->label_h), (WORD)(g->data_x + g->data_w),
           (WORD)(g->gy + g->h * g->ch), hit_id);
+}
+
+/* ---- pictures */
+
+void ws_sprite_image(const JNode *set, const JNode *sprite, WORD x, WORD y, WORD sx, WORD sy,
+                     int with_overlay, ULONG bg) {
+  int8_t px[SPRITE_WIDTH * SPRITE_HEIGHT];
+  int row, col;
+  c64_render_sprite(set, sprite, with_overlay, px);
+  for (row = 0; row < SPRITE_HEIGHT; row++) {
+    col = 0;
+    while (col < SPRITE_WIDTH) {
+      int c = px[row * SPRITE_WIDTH + col], end = col + 1;
+      while (end < SPRITE_WIDTH && px[row * SPRITE_WIDTH + end] == c) end++;
+      draw_fill((WORD)(x + col * sx), (WORD)(y + row * sy), (WORD)(x + end * sx - 1),
+                (WORD)(y + (row + 1) * sy - 1), c >= 0 ? (ULONG)PEN_C64(c) : bg);
+      col = end;
+    }
+  }
+}
+
+void ws_char_image(const JNode *cs, size_t i, int k, WORD x, WORD y, WORD sx, WORD sy) {
+  uint8_t c[64];
+  int row, col;
+  c64_render_char(cs, i, k, c);
+  for (row = 0; row < 8; row++) {
+    col = 0;
+    while (col < 8) {
+      int v = c[row * 8 + col], end = col + 1;
+      while (end < 8 && c[row * 8 + end] == v) end++;
+      draw_fill((WORD)(x + col * sx), (WORD)(y + row * sy), (WORD)(x + end * sx - 1),
+                (WORD)(y + (row + 1) * sy - 1), (ULONG)PEN_C64(v));
+      col = end;
+    }
+  }
 }
 
 /* ---- the tool rail */
