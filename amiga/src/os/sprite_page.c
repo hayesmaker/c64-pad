@@ -27,6 +27,7 @@
 #include "core/text.h"
 #include "os/app.h"
 #include "os/menu_ids.h"
+#include "os/ws.h"
 
 #define RP (app.win->RPort)
 #define SV (app.sv)
@@ -74,38 +75,31 @@ enum {
 
 #define GID_SPRITE_NAME 20
 
-/* 7x7 rail icons */
-static const char *const icons[RAIL_COUNT][7] = {
-    {".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"},
-    {".......", "...####", "..#..##", ".#..##.", "####.#.", "#..##..", "####..."},
-    {"..#....", ".#.#...", "#...#..", ".#...#.", "..#.##.", "...#.#.", ".....#."},
-    {"...#...", "#.....#", "##.#.##", "###.###", "##.#.##", "#.....#", "...#..."},
-    {"#######", ".#####.", "..###..", "#.#.#.#", "..###..", ".#####.", "#######"},
-    {"...#...", "..###..", ".#####.", "...#...", "...#...", "...#...", "......."},
-    {".......", "...#...", "...#...", "...#...", ".#####.", "..###..", "...#..."},
-    {".......", "..#....", ".##....", "#######", ".##....", "..#....", "......."},
-    {".......", "....#..", "....##.", "#######", "....##.", "....#..", "......."},
-    {"#######", "#...###", "#...###", "#...###", "#...###", "#...###", "#######"},
-    {"..###..", "#######", ".#####.", ".#.#.#.", ".#.#.#.", ".#.#.#.", "..###.."},
+static const WsTool tools[RAIL_COUNT] = {
+    {{".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"}, "Draw (D)", 0},
+    {{".......", "...####", "..#..##", ".#..##.", "####.#.", "#..##..", "####..."},
+     "Erase (E, or the right button)", 0},
+    {{"..#....", ".#.#...", "#...#..", ".#...#.", "..#.##.", "...#.#.", ".....#."}, "Fill (F)", 0},
+    {{"...#...", "#.....#", "##.#.##", "###.###", "##.#.##", "#.....#", "...#..."},
+     "Flip horizontally (H)", 1},
+    {{"#######", ".#####.", "..###..", "#.#.#.#", "..###..", ".#####.", "#######"},
+     "Flip vertically (V)", 0},
+    {{"...#...", "..###..", ".#####.", "...#...", "...#...", "...#...", "......."},
+     "Shift up, wrapping (Shift+cursor up)", 1},
+    {{".......", "...#...", "...#...", "...#...", ".#####.", "..###..", "...#..."},
+     "Shift down, wrapping (Shift+cursor down)", 0},
+    {{".......", "..#....", ".##....", "#######", ".##....", "..#....", "......."},
+     "Shift left, wrapping (Shift+cursor left)", 0},
+    {{".......", "....#..", "....##.", "#######", "....##.", "....#..", "......."},
+     "Shift right, wrapping (Shift+cursor right)", 0},
+    {{"#######", "#...###", "#...###", "#...###", "#...###", "#...###", "#######"}, "Invert (I)", 1},
+    {{"..###..", "#######", ".#####.", ".#.#.#.", ".#.#.#.", ".#.#.#.", "..###.."},
+     "Clear the sprite", 0},
 };
 
-static const char *const rail_names[RAIL_COUNT] = {
-    "Draw (D)",
-    "Erase (E, or the right button)",
-    "Fill (F)",
-    "Flip horizontally (H)",
-    "Flip vertically (V)",
-    "Shift up, wrapping (Shift+cursor up)",
-    "Shift down, wrapping (Shift+cursor down)",
-    "Shift left, wrapping (Shift+cursor left)",
-    "Shift right, wrapping (Shift+cursor right)",
-    "Invert (I)",
-    "Clear the sprite",
-};
-
-/* where draw_rail put each tool, and draw_strip the add button, for
-   their tooltips */
-static WORD rail_top[RAIL_COUNT], rail_bottom[RAIL_COUNT];
+static WsRail rail;
+static WsGrid G;
+/* where draw_strip put the add button, for its tooltip */
 static WORD add_y0;
 
 /* ---- layout */
@@ -168,7 +162,7 @@ void sprite_view_reset(void) {
   SV.bg = -1;
 }
 
-static WORD wide(WORD h) { return (WORD)((LONG)h * app.aspect_x100 / 100); }
+#define wide ws_wide
 
 static void layout(void) {
   struct RastPort *rp = RP;
@@ -224,6 +218,28 @@ static void layout(void) {
   L.data_x = (WORD)(L.gx + L.cw * SPRITE_WIDTH + 10);
   L.data_w = (WORD)(3 * (text_width("$FF") + 8));
   if (L.ch < rp->TxHeight || L.data_x + L.data_w > L.x1) L.data_w = 0;
+
+  rail.tools = tools;
+  rail.n = RAIL_COUNT;
+  rail.x = L.rail_x;
+  rail.y = L.rail_y;
+  rail.w = L.rail_w;
+  rail.h = L.rail_h;
+  rail.bottom = (WORD)(L.gy + SPRITE_HEIGHT * L.ch);
+  rail.hit_base = H_RAIL;
+
+  G.w = SPRITE_WIDTH;
+  G.h = SPRITE_HEIGHT;
+  G.bytes_per_row = 3;
+  G.heavy_rows = 7;
+  G.gx = L.gx;
+  G.gy = L.gy;
+  G.cw = L.cw;
+  G.ch = L.ch;
+  G.rows_x = L.rows_x;
+  G.label_h = L.lh;
+  G.data_x = L.data_x;
+  G.data_w = L.data_w;
 }
 
 /* ---- colours of things */
@@ -242,8 +258,6 @@ static int pixel_color(const JNode *set, const JNode *sprite, int hx, int y) {
   return (int)c64_int(sprite, "color", 0);
 }
 
-static ULONG bg_pen(void) { return SV.bg < 0 ? PEN_PAPER : (ULONG)PEN_C64(SV.bg); }
-
 /* The other half of the selected sprite's overlay pair, drawn faded. */
 static JNode *pair_other(int *other_on_top) {
   JNode *set = cur_set();
@@ -261,113 +275,39 @@ static JNode *pair_other(int *other_on_top) {
 
 /* The faded partner of the selected sprite, worked out once per redraw. */
 static JNode *cell_other;
-static int cell_on_top;
 
-static void prepare_cells(void) { cell_other = pair_other(&cell_on_top); }
+static int grid_color(int hx, int y) { return pixel_color(cur_set(), cur_sprite(), hx, y); }
+
+static int grid_other(int hx, int y) { return pixel_color(cur_set(), cell_other, hx, y); }
+
+/* The grid's view of the selected sprite, before drawing on it. */
+static void prepare_cells(void) {
+  G.mc = cur_mc();
+  G.data = c64_sprite_data(cur_sprite());
+  G.color = grid_color;
+  cell_other = pair_other(&G.other_on_top);
+  G.other = cell_other ? grid_other : NULL;
+  G.bg = SV.bg;
+  G.no_minor = SV.no_minor;
+  G.hex = SV.hex;
+}
 
 static void draw_cell(int hx, int y) {
-  JNode *set = cur_set(), *sprite = cur_sprite(), *other = cell_other;
-  int mc = cur_mc(), on_top = cell_on_top, e, o = -1, span = mc ? 2 : 1;
-  WORD x0, y0, x1, y1;
-  if (!sprite) return;
-  if (mc) hx &= ~1;
-  e = pixel_color(set, sprite, hx, y);
-  if (other) o = pixel_color(set, other, hx, y);
-  x0 = (WORD)(L.gx + hx * L.cw + 1);
-  y0 = (WORD)(L.gy + y * L.ch + 1);
-  x1 = (WORD)(L.gx + (hx + span) * L.cw - 1);
-  y1 = (WORD)(L.gy + (y + 1) * L.ch - 1);
-  if (SV.no_minor) {
-    /* only the heavy lines: cells meet, except at a byte or 7-row line */
-    if (hx % 8) x0--;
-    if (y % 7) y0--;
-  } else {
-    if (L.cw < 4) x0--;
-    if (L.ch < 4) y0--;
-  }
-  if (e >= 0) draw_fill(x0, y0, x1, y1, (ULONG)PEN_C64(e));
-  else if (SV.bg < 0) draw_stipple(x0, y0, x1, y1, PEN_RULE_SOFT, PEN_PAPER);
-  else draw_fill(x0, y0, x1, y1, bg_pen());
-  /* the layer not being edited: a dot, under or over the edited one */
-  if (o >= 0 && (on_top || e < 0)) {
-    WORD w = (WORD)(x1 - x0 + 1), h = (WORD)(y1 - y0 + 1);
-    WORD dx = (WORD)(w / 3), dy = (WORD)(h / 3);
-    if (dx < 1) dx = 0;
-    if (dy < 1) dy = 0;
-    draw_fill((WORD)(x0 + dx), (WORD)(y0 + dy), (WORD)(x1 - dx), (WORD)(y1 - dy),
-              (ULONG)PEN_C64(o));
-  }
+  if (cur_sprite()) ws_grid_cell(&G, hx, y);
 }
 
 static void draw_grid(void) {
-  WORD w = (WORD)(L.cw * SPRITE_WIDTH), h = (WORD)(L.ch * SPRITE_HEIGHT), i;
-  int x, y, mc = cur_mc();
-  char label[8];
   prepare_cells();
-  /* lines: minor between pixels, heavy every byte and every 7 rows */
-  draw_fill(L.gx, L.gy, (WORD)(L.gx + w), (WORD)(L.gy + h), PEN_GRID_MINOR);
-  for (i = 0; i <= SPRITE_WIDTH; i += 8) {
-    draw_fill((WORD)(L.gx + i * L.cw), L.gy, (WORD)(L.gx + i * L.cw), (WORD)(L.gy + h), PEN_RULE);
-  }
-  for (i = 0; i <= SPRITE_HEIGHT; i += 7) {
-    draw_hline(L.gx, (WORD)(L.gx + w), (WORD)(L.gy + i * L.ch), PEN_RULE);
-  }
-  for (y = 0; y < SPRITE_HEIGHT; y++) {
-    for (x = 0; x < SPRITE_WIDTH; x += mc ? 2 : 1) draw_cell(x, y);
-  }
-  /* byte labels above, row numbers beside */
-  draw_fill(L.gx, (WORD)(L.gy - L.lh), (WORD)(L.gx + w), (WORD)(L.gy - 1), PEN_PAPER);
-  for (i = 0; i < 3; i++) {
-    WORD cx = (WORD)(L.gx + i * 8 * L.cw + 4 * L.cw);
-    snprintf(label, sizeof label, L.cw * 8 >= text_width("BYTE 0") + 4 ? "BYTE %d" : "%d",
-             (int)i);
-    draw_text((WORD)(cx - text_width(label) / 2), (WORD)(L.gy - L.lh + 1), PEN_MUTED, label);
-  }
-  draw_fill(L.rows_x, L.gy, (WORD)(L.gx - 2), (WORD)(L.gy + h), PEN_PAPER);
-  if (L.ch >= RP->TxHeight) {
-    for (y = 0; y < SPRITE_HEIGHT; y++) {
-      snprintf(label, sizeof label, "%d", y + 1);
-      draw_text_right((WORD)(L.gx - 4), (WORD)(L.gy + y * L.ch + (L.ch - RP->TxHeight) / 2),
-                      PEN_MUTED, label);
-    }
-  } else {
-    for (y = 0; y < SPRITE_HEIGHT; y += 7) {
-      snprintf(label, sizeof label, "%d", y + 1);
-      draw_text_right((WORD)(L.gx - 4), (WORD)(L.gy + y * L.ch), PEN_MUTED, label);
-    }
-  }
+  if (cur_sprite()) ws_grid_draw(&G);
 }
 
 /* ---- data bytes beside the grid */
 
-static void draw_data_row(int y) {
-  const uint8_t *d = c64_sprite_data(cur_sprite());
-  WORD bw = (WORD)(L.data_w / 3), ry = (WORD)(L.gy + y * L.ch);
-  int i;
-  char t[8];
-  if (!L.data_w || !d) return;
-  draw_fill(L.data_x, ry, (WORD)(L.data_x + L.data_w), (WORD)(ry + L.ch - 1), PEN_PAPER);
-  for (i = 0; i < 3; i++) {
-    int v = d[y * 3 + i];
-    snprintf(t, sizeof t, SV.hex ? "$%02X" : "%d", v);
-    draw_text_right((WORD)(L.data_x + (i + 1) * bw - 6),
-                    (WORD)(ry + (L.ch - RP->TxHeight) / 2), v ? PEN_TEXT : PEN_RULE, t);
-  }
-  if (y == 6 || y == 13) {
-    draw_hline(L.data_x, (WORD)(L.data_x + L.data_w), (WORD)(ry + L.ch), PEN_RULE_SOFT);
-  }
-}
+static void draw_data_row(int y) { ws_data_row(&G, y); }
 
 static void draw_data(void) {
-  int y;
-  remove_hits(H_DATA, H_DATA);
-  if (!L.data_w) return;
-  draw_fill(L.data_x, (WORD)(L.gy - L.lh), (WORD)(L.data_x + L.data_w), (WORD)(L.gy - 1),
-            PEN_PAPER);
-  draw_text(L.data_x, (WORD)(L.gy - L.lh + 1), PEN_MUTED, SV.hex ? "DATA (HEX)" : "DATA");
-  for (y = 0; y < SPRITE_HEIGHT; y++) draw_data_row(y);
-  add_hit(L.data_x, (WORD)(L.gy - L.lh), (WORD)(L.data_x + L.data_w),
-          (WORD)(L.gy + SPRITE_HEIGHT * L.ch), H_DATA);
+  prepare_cells();
+  ws_data_draw(&G, H_DATA);
 }
 
 /* ---- sprite images (preview, strip) */
@@ -456,59 +396,21 @@ static int pen_color(int value) {
   return (int)c64_int(set, value == 1 ? "multicolor1" : "multicolor2", 0) & 15;
 }
 
-static void draw_toggle(WORD x0, WORD y, WORD x1, const char *label, int on, int id) {
-  WORD h = (WORD)(L.lh + 1);
-  draw_fill(x0, y, x1, (WORD)(y + h), on ? PEN_ACCENT : PEN_PAPER);
-  draw_frame(x0, y, x1, (WORD)(y + h), on ? PEN_PRIMARY : PEN_RULE_SOFT);
-  draw_text((WORD)((x0 + x1 - text_width(label)) / 2), (WORD)(y + 3),
-            on ? PEN_PRIMARY : PEN_TEXT, label);
-  add_hit(x0, y, x1, (WORD)(y + h), id);
-}
+#define draw_toggle ws_toggle
 
 static void draw_pens(void) {
-  int mc = cur_mc(), n = mc ? 4 : 2, v, pen = *cur_pen();
-  WORD x0 = L.x0, x1 = (WORD)(L.x0 + L.left_w), sw = wide((WORD)(L.pen_h - 4));
-  char buf[48];
-  remove_hits(H_PEN, H_PEN + 3);
-  draw_fill(x0, L.pens_y, x1, (WORD)(L.pens_y + 4 * L.pen_h), PEN_PAPER);
+  WsPen pens[4];
+  int mc = cur_mc(), n = mc ? 4 : 2, v;
   for (v = 0; v < n; v++) {
-    WORD y = (WORD)(L.pens_y + v * L.pen_h);
-    int c = pen_color(v);
-    if (v == pen) {
-      draw_fill(x0, y, x1, (WORD)(y + L.pen_h - 1), PEN_ACCENT);
-      draw_fill(x0, y, (WORD)(x0 + 1), (WORD)(y + L.pen_h - 1), PEN_PRIMARY);
-    }
-    if (c >= 0) {
-      draw_fill((WORD)(x0 + 4), (WORD)(y + 2), (WORD)(x0 + 4 + sw), (WORD)(y + L.pen_h - 3),
-                (ULONG)PEN_C64(c));
-    } else {
-      draw_frame((WORD)(x0 + 4), (WORD)(y + 2), (WORD)(x0 + 4 + sw), (WORD)(y + L.pen_h - 3),
-                 PEN_RULE);
-    }
-    draw_frame((WORD)(x0 + 4), (WORD)(y + 2), (WORD)(x0 + 4 + sw), (WORD)(y + L.pen_h - 3),
-               PEN_RULE);
-    draw_text_fit((WORD)(x0 + sw + 10), (WORD)(y + 2), (WORD)(x1 - x0 - sw - 12),
-                  v == pen ? PEN_PRIMARY : PEN_TEXT, pen_label(v, buf, sizeof buf));
-    add_hit(x0, y, x1, (WORD)(y + L.pen_h - 1), H_PEN + v);
+    pen_label(v, pens[v].label, sizeof pens[v].label);
+    if (v == 0) strcpy(pens[v].label, "Transparent");
+    pens[v].color = pen_color(v);
   }
+  ws_pens_draw(L.x0, (WORD)(L.x0 + L.left_w), L.pens_y, L.pen_h, pens, n, *cur_pen(), H_PEN, 4);
 }
 
 static void draw_palette(void) {
-  int c, sel = pen_color(*cur_pen());
-  remove_hits(H_COLOR, H_COLOR + 15);
-  for (c = 0; c < 16; c++) {
-    WORD x = (WORD)(L.x0 + (c % 8) * L.pal_cw), y = (WORD)(L.pal_y + (c / 8) * L.pal_ch);
-    WORD x1 = (WORD)(x + L.pal_cw - 2), y1 = (WORD)(y + L.pal_ch - 2);
-    draw_fill(x, y, (WORD)(x1 + 1), (WORD)(y1 + 1), PEN_PAPER);
-    draw_fill(x, y, x1, y1, (ULONG)PEN_C64(c));
-    if (c == sel) {
-      draw_frame(x, y, x1, y1, PEN_TEXT);
-      draw_frame((WORD)(x + 1), (WORD)(y + 1), (WORD)(x1 - 1), (WORD)(y1 - 1), PEN_PAPER);
-    } else {
-      draw_frame(x, y, x1, y1, PEN_RULE_SOFT);
-    }
-    add_hit(x, y, x1, y1, H_COLOR + c);
-  }
+  ws_palette_draw(L.x0, L.pal_y, L.pal_cw, L.pal_ch, pen_color(*cur_pen()), H_COLOR);
 }
 
 static void draw_title_row(void);
@@ -544,44 +446,12 @@ static void draw_left(void) {
 
 /* ---- the rail */
 
-static void draw_rail(void) {
-  int i;
-  WORD y = L.rail_y;
-  WORD py = (WORD)((L.rail_h - 2) / 7), px = wide(py);
-  if (py < 1) py = 1;
-  if (px < 1) px = 1;
-  remove_hits(H_RAIL, H_RAIL + RAIL_COUNT - 1);
-  draw_fill(L.rail_x, L.rail_y, (WORD)(L.rail_x + L.rail_w), (WORD)(L.gy + SPRITE_HEIGHT * L.ch),
-            PEN_PAPER);
-  for (i = 0; i < RAIL_COUNT; i++) {
-    int on = (i == RAIL_DRAW && SV.tool == SP_TOOL_DRAW) ||
-             (i == RAIL_ERASE && SV.tool == SP_TOOL_ERASE) ||
-             (i == RAIL_FILL && SV.tool == SP_TOOL_FILL);
-    WORD x0 = L.rail_x, x1 = (WORD)(L.rail_x + L.rail_w), y1 = (WORD)(y + L.rail_h - 1);
-    WORD ix = (WORD)((x0 + x1 + 1 - 7 * px) / 2), iy = (WORD)((y + y1 + 1 - 7 * py) / 2);
-    int r, c;
-    if (i == RAIL_FLIP_H || i == RAIL_UP || i == RAIL_INVERT) {
-      draw_hline((WORD)(x0 + 3), (WORD)(x1 - 3), (WORD)(y + 1), PEN_RULE_SOFT);
-      y = (WORD)(y + 4);
-      y1 = (WORD)(y + L.rail_h - 1);
-      iy = (WORD)((y + y1 + 1 - 7 * py) / 2);
-    }
-    draw_fill(x0, y, x1, y1, on ? PEN_PRIMARY : PEN_PAPER);
-    draw_frame(x0, y, x1, y1, on ? PEN_PRIMARY : PEN_RULE_SOFT);
-    for (r = 0; r < 7; r++) {
-      for (c = 0; c < 7; c++) {
-        if (icons[i][r][c] == '#') {
-          draw_fill((WORD)(ix + c * px), (WORD)(iy + r * py), (WORD)(ix + (c + 1) * px - 1),
-                    (WORD)(iy + (r + 1) * py - 1), on ? PEN_PAPER : PEN_TEXT);
-        }
-      }
-    }
-    add_hit(x0, y, x1, y1, H_RAIL + i);
-    rail_top[i] = y;
-    rail_bottom[i] = y1;
-    y = (WORD)(y1 + 2);
-  }
+static int tool_on(int i) {
+  return (i == RAIL_DRAW && SV.tool == SP_TOOL_DRAW) || (i == RAIL_ERASE && SV.tool == SP_TOOL_ERASE) ||
+         (i == RAIL_FILL && SV.tool == SP_TOOL_FILL);
 }
+
+static void draw_rail(void) { ws_rail_draw(&rail, tool_on); }
 
 /* ---- the strip of sprites and the title row */
 
@@ -655,15 +525,7 @@ static void draw_strip(void) {
 }
 
 /* A button, greyed out when it would do nothing. */
-static WORD button(WORD x1, WORD y, const char *label, int primary, int enabled, int id) {
-  WORD x0 = draw_button(x1, y, label, primary, id);
-  if (!enabled) {
-    draw_fill((WORD)(x0 + 1), (WORD)(y + 1), (WORD)(x1 - 1), (WORD)(y + line_height() + 1),
-              PEN_PAPER);
-    draw_text((WORD)(x0 + 8), (WORD)(y + 3), PEN_RULE_SOFT, label);
-  }
-  return x0;
-}
+#define button ws_button
 
 /* "<SET NAME> [3]" (with the layer of an overlay pair), the set name
    upper-cased (ASCII) and cut to fit in w. */
@@ -673,21 +535,12 @@ static void title_text(char *out, size_t size, WORD w) {
   long base = c64_overlay_base(set, (size_t)SV.sprite);
   long over = c64_overlay_of(set, (size_t)SV.sprite);
   char name[64], suffix[24];
-  size_t n, i;
   c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
                 sizeof name, 1);
-  for (i = 0; name[i]; i++) {
-    if (name[i] >= 'a' && name[i] <= 'z') name[i] = (char)(name[i] - 32);
-  }
   if (c64_sprite_count(set) == 0) suffix[0] = 0;
   else snprintf(suffix, sizeof suffix, " [%d%s]", SV.sprite,
                 base >= 0 ? " FRONT" : over >= 0 ? " BACK" : "");
-  snprintf(out, size, "%s%s", name, suffix);
-  if (text_width(out) <= w) return;
-  for (n = strlen(name); n > 1; n--) {
-    snprintf(out, size, "%.*s...%s", (int)(n - 1), name, suffix);
-    if (text_width(out) <= w) return;
-  }
+  ws_title_fit(out, size, name, suffix, w);
 }
 
 static void draw_title_row(void) {
@@ -758,82 +611,25 @@ static void create_name_gadget(void) {
   AddGList(app.win, app.glist, (UWORD)~0, -1, NULL);
 }
 
-/* ---- tooltips on the tool rail: after the pointer rests on a tool for
-   about 0.4s, its name in a box beside it. The screen under the box is
-   kept and put back. */
+/* ---- tooltips: the rail's tools and the add button */
 
-/* the tip being waited for or shown: a rail tool (0..RAIL_COUNT-1),
-   TIP_ADD, or -1 */
-#define TIP_ADD RAIL_COUNT
-static int tip_hover = -1;
-static int tip_ticks;        /* INTUITICKS on it; negative after a click */
-static struct BitMap *tip_bm;
-static WORD tip_x, tip_y, tip_w, tip_h;
-
-static void tip_hide(void) {
-  struct RastPort save;
-  if (!tip_bm) return;
-  InitRastPort(&save);
-  save.BitMap = tip_bm;
-  ClipBlit(&save, 0, 0, RP, tip_x, tip_y, tip_w, tip_h, 0xC0);
-  WaitBlit();
-  FreeBitMap(tip_bm);
-  tip_bm = NULL;
-}
-
-/* A redraw is under way: the box is gone, and nothing to put back. */
-static void tip_forget(void) {
-  if (tip_bm) {
-    FreeBitMap(tip_bm);
-    tip_bm = NULL;
-  }
-}
-
-static void tip_show(int r) {
-  struct RastPort save;
-  const char *text = r == TIP_ADD ? "Add a sprite (Right Amiga + +)" : rail_names[r];
-  WORD lh = RP->TxHeight;
-  tip_w = (WORD)(text_width(text) + 12);
-  tip_h = (WORD)(lh + 6);
-  if (r == TIP_ADD) {
-    /* above the button, right edges lined up */
-    tip_x = (WORD)(L.x1 - tip_w + 1);
-    tip_y = (WORD)(add_y0 - tip_h - 3);
-    if (tip_x < L.x0) tip_x = L.x0;
-  } else {
-    tip_x = (WORD)(L.rail_x + L.rail_w + 4);
-    tip_y = (WORD)((rail_top[r] + rail_bottom[r] + 1 - tip_h) / 2);
-  }
-  if (tip_x + tip_w > L.x1 + 1) tip_w = (WORD)(L.x1 + 1 - tip_x);
-  if (tip_w < 16) return;
-  tip_bm = AllocBitMap((ULONG)tip_w, (ULONG)tip_h, RP->BitMap->Depth, 0, RP->BitMap);
-  if (!tip_bm) return;
-  InitRastPort(&save);
-  save.BitMap = tip_bm;
-  ClipBlit(RP, tip_x, tip_y, &save, 0, 0, tip_w, tip_h, 0xC0);
-  WaitBlit();
-  draw_fill(tip_x, tip_y, (WORD)(tip_x + tip_w - 1), (WORD)(tip_y + tip_h - 1), PEN_TEXT);
-  draw_text_fit((WORD)(tip_x + 6), (WORD)(tip_y + 3), (WORD)(tip_w - 12), PEN_PAPER, text);
-}
-
-/* The pointer moved: a new tool starts the wait over. */
 static void tip_track(WORD x, WORD y) {
   int h = SV.stroking ? -1 : hit_at(x, y);
-  int r = h >= H_RAIL && h < H_RAIL + RAIL_COUNT ? h - H_RAIL : h == H_ADD ? TIP_ADD : -1;
-  if (r == tip_hover) return;
-  tip_hide();
-  tip_hover = r;
-  tip_ticks = 0;
+  if (h >= H_RAIL && h < H_RAIL + RAIL_COUNT) {
+    int r = h - H_RAIL;
+    ws_tip_hover(r, tools[r].name, WS_TIP_RIGHT, (WORD)(L.rail_x + L.rail_w + 4),
+                 (WORD)((rail.top[r] + rail.bot[r] + 1) / 2), L.x1);
+  } else if (h == H_ADD) {
+    ws_tip_hover(RAIL_COUNT, "Add a sprite (Right Amiga + +)", WS_TIP_ABOVE, L.x1, add_y0, L.x1);
+  } else {
+    ws_tip_hover(-1, NULL, 0, 0, 0, 0);
+  }
 }
 
-/* A click or key: away with it, until the pointer moves to another tool. */
-static void tip_dismiss(void) {
-  tip_hide();
-  tip_ticks = -32000;
-}
+#define tip_dismiss ws_tip_dismiss
 
 void sprite_page_draw(void) {
-  tip_forget();
+  ws_tip_forget();
   if (!cur_set()) return;
   layout();
   draw_left(); /* and the title row */
@@ -865,16 +661,10 @@ void sprite_page_show(void) {
 static void sync_name(void);
 
 void sprite_page_leave(void) {
-  tip_dismiss();
-  tip_hover = -1;
+  ws_tip_reset();
   sync_name();
   SV.stroking = 0;
-  if (app.rmb_trapped && app.win) {
-    Forbid();
-    app.win->Flags &= ~WFLG_RMBTRAP;
-    Permit();
-  }
-  app.rmb_trapped = 0;
+  ws_rmb_trap(0);
   undo_close_group(&app.undo, id_of(cur_set()));
   g_name = NULL; /* page_leave frees the gadget list */
 }
@@ -1036,14 +826,9 @@ static void do_undo(int redo) {
 /* ---- the grid under the mouse */
 
 static int grid_cell(WORD mx, WORD my, int *x, int *y) {
-  int hx, row;
-  if (!cur_sprite() || mx < L.gx || my < L.gy) return 0;
-  hx = (mx - L.gx) / L.cw;
-  row = (my - L.gy) / L.ch;
-  if (hx >= SPRITE_WIDTH || row >= SPRITE_HEIGHT) return 0;
-  *x = cur_mc() ? hx >> 1 : hx;
-  *y = row;
-  return 1;
+  if (!cur_sprite()) return 0;
+  G.mc = cur_mc();
+  return ws_grid_hit(&G, mx, my, 0, x, y);
 }
 
 static int paint_cell(int x, int y, void *ctx) {
@@ -1081,16 +866,8 @@ static void stroke_start(int value, WORD mx, WORD my) {
 static void stroke_move(WORD mx, WORD my) {
   int x, y;
   if (!SV.stroking) return;
-  if (!grid_cell(mx, my, &x, &y)) {
-    /* off the grid: clamp, so a fast stroke still reaches the edge */
-    int hx = (mx - L.gx) / (L.cw ? L.cw : 1), row = (my - L.gy) / (L.ch ? L.ch : 1);
-    if (hx < 0) hx = 0;
-    if (hx >= SPRITE_WIDTH) hx = SPRITE_WIDTH - 1;
-    if (row < 0) row = 0;
-    if (row >= SPRITE_HEIGHT) row = SPRITE_HEIGHT - 1;
-    x = cur_mc() ? hx >> 1 : hx;
-    y = row;
-  }
+  /* off the grid it clamps, so a fast stroke still reaches the edge */
+  ws_grid_hit(&G, mx, my, 1, &x, &y);
   if (x == SV.last_x && y == SV.last_y) return;
   bm_line(SV.last_x, SV.last_y, x, y, paint_cell, NULL);
   SV.last_x = x;
@@ -1112,13 +889,8 @@ static void stroke_end(void) {
 
 /* The right button erases over the grid and opens the menus elsewhere. */
 static void update_rmb_trap(WORD mx, WORD my) {
-  int x, y, over = grid_cell(mx, my, &x, &y) || SV.stroking;
-  if (over == app.rmb_trapped) return;
-  Forbid();
-  if (over) app.win->Flags |= WFLG_RMBTRAP;
-  else app.win->Flags &= ~WFLG_RMBTRAP;
-  Permit();
-  app.rmb_trapped = over;
+  int x, y;
+  ws_rmb_trap(grid_cell(mx, my, &x, &y) || SV.stroking);
 }
 
 /* ---- set and sprite actions */
@@ -1319,7 +1091,7 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
     else if (r == RAIL_ERASE) set_tool(SP_TOOL_ERASE);
     else if (r == RAIL_FILL) set_tool(SP_TOOL_FILL);
     else transform(r);
-    set_status(rail_names[r]);
+    set_status(tools[r].name);
     return;
   }
   if (hit >= H_COLOR && hit < H_COLOR + 16) {
@@ -1440,7 +1212,7 @@ void sprite_page_gadget(struct Gadget *g, UWORD code) {
 
 void sprite_page_tick(void) {
   sync_name();
-  if (tip_hover >= 0 && !tip_bm && ++tip_ticks == 4) tip_show(tip_hover);
+  ws_tip_tick();
   if (SV.playing && SV.anim >= 0) {
     JNode *anims = c64_animations(cur_set());
     long speed = anims && (size_t)SV.anim < anims->u.arr.n
