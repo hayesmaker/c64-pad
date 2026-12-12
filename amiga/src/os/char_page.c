@@ -96,7 +96,7 @@ typedef struct ChLayout {
   WORD x0, y0, x1, y1, status_y, content_y, lh, unit;
   WORD left_w, row_y, pens_y, pen_h, pal_y, pal_cw, pal_ch, prev_y, prev_h;
   /* the sheet: chars of cw x chh at a pitch, label_w for "$00" labels */
-  WORD head_y, sh_x, sh_y, cw, chh, pitch_x, pitch_y, label_w;
+  WORD sh_x, sh_y, cw, chh, pitch_x, pitch_y, label_w, arrows_x;
   int cols, vis_rows;
   WORD rows_bottom; /* the grid area ends above here */
 } ChLayout;
@@ -156,13 +156,13 @@ static void clamp_selection(void) {
 static void layout_sheet(WORD width) {
   static const int cols[2] = {32, 16};
   int c, gap, lab;
-  WORD lw = (WORD)(text_width("$000") + 6);
+  WORD lw = (WORD)(text_width("$000") + 6), aw = (WORD)(text_width("^") + 8);
   L.chh = (WORD)(8 * L.unit);
   L.cw = (WORD)(8 * (wide(L.unit) > 0 ? wide(L.unit) : 1));
   for (c = 0; c < 2; c++) {
     for (gap = 1; gap >= 0; gap--) {
       for (lab = 1; lab >= 0; lab--) {
-        WORD need = (WORD)(cols[c] * (L.cw + gap) + (lab ? lw : 0));
+        WORD need = (WORD)(cols[c] * (L.cw + gap) + (lab ? lw : 0) + aw);
         if (need <= width || (c == 1 && gap == 0 && lab == 0)) {
           L.cols = cols[c];
           L.pitch_x = (WORD)(L.cw + gap);
@@ -188,9 +188,9 @@ static void layout(void) {
   L.vis_rows = 256 / L.cols;
   sheet_h = (WORD)(L.vis_rows * L.pitch_y);
   L.sh_y = (WORD)(L.status_y - 6 - sheet_h);
-  L.head_y = (WORD)(L.sh_y - L.lh - 3);
   L.sh_x = (WORD)(L.x0 + L.label_w);
-  L.rows_bottom = (WORD)(L.head_y - 6);
+  L.arrows_x = (WORD)(L.sh_x + L.cols * L.pitch_x + 4);
+  L.rows_bottom = (WORD)(L.sh_y - 6);
 
   /* left column */
   L.left_w = (WORD)(text_width("Multicolour 1 \267 Light") + wide(L.lh) + 10);
@@ -202,6 +202,9 @@ static void layout(void) {
   if (L.pal_ch > L.lh) L.pal_ch = L.lh;
   if (L.pal_ch < 6) L.pal_ch = 6;
   L.pal_y = (WORD)(L.pens_y + 4 * L.pen_h + 4);
+  /* two rows of the palette in what is left above the sheet */
+  if (L.pal_y + 2 * L.pal_ch > L.rows_bottom) L.pal_ch = (WORD)((L.rows_bottom - L.pal_y) / 2);
+  if (L.pal_ch < 5) L.pal_ch = 5;
   L.prev_y = (WORD)(L.pal_y + 2 * L.pal_ch + 6);
   L.prev_h = (WORD)(L.rows_bottom - L.prev_y);
   if (L.prev_h < 2 * L.chh + 8) L.prev_h = 0;
@@ -212,19 +215,24 @@ static void layout(void) {
   G.gy = (WORD)(L.content_y + L.lh);
   avail_h = (WORD)(L.rows_bottom - G.gy);
   ch = (WORD)(avail_h / 8);
+  /* tools in pairs, or threes if pairs don't fit at a usable size */
+  rail.cols = 2;
   rail.h = (WORD)(avail_h / 6 - 2);
+  if (rail.h < 10) {
+    rail.cols = 3;
+    rail.h = (WORD)(avail_h / 4 - 2);
+  }
   if (rail.h > L.lh + 4) rail.h = (WORD)(L.lh + 4);
   if (rail.h < 9) rail.h = 9;
   rail.w = (WORD)(wide((WORD)(rail.h - 2)) + 2);
   rail.x = (WORD)(L.x0 + L.left_w + 12);
   rail.y = G.gy;
-  rail.cols = 2;
   rail.tools = tools;
   rail.n = RAIL_COUNT;
   rail.hit_base = H_RAIL;
-  rail_rows_h = ws_rail_height(tools, RAIL_COUNT, rail.h, 2);
+  rail_rows_h = ws_rail_height(tools, RAIL_COUNT, rail.h, rail.cols);
   rail.bottom = (WORD)(rail.y + rail_rows_h);
-  G.rows_x = (WORD)(rail.x + 2 * rail.w + 8);
+  G.rows_x = (WORD)(rail.x + rail.cols * (rail.w + 2) + 6);
   G.gx = (WORD)(G.rows_x + rows_w);
   G.data_w = (WORD)(text_width("$FF") + 14);
   avail_w = (WORD)(L.x1 - G.gx - G.data_w - 10);
@@ -383,47 +391,35 @@ static void sheet_scroll_to_selection(void) {
   if (CV.sheet_top < 0) CV.sheet_top = 0;
 }
 
-static void draw_chars_head(void) {
+/* The charset's mode and use, for the status line. */
+static void show_summary(void) {
   JNode *cs = cur_cs();
   size_t users = c64_maps_using_charset(app.project, cs);
   CharsetMode m = cur_mode();
   static const char *const mode_names[] = {"Hires", "Multicolour", "ECM", "Bitmap"};
   char t[96];
-  WORD right = L.x1;
-  remove_hits(H_PAGE_UP, H_PAGE_DOWN);
-  draw_fill(L.x0, (WORD)(L.head_y - 2), L.x1, (WORD)(L.sh_y - 2), PEN_PAPER);
-  draw_hline(L.x0, L.x1, (WORD)(L.head_y - 3), PEN_RULE_SOFT);
-  if (sheet_rows() > L.vis_rows) {
-    /* bitmap tiles past 256: a page at a time */
-    int first = CV.sheet_top * L.cols, last = first + L.vis_rows * L.cols - 1;
-    WORD aw = (WORD)(text_width(">") + 8);
-    if (last >= sheet_count()) last = sheet_count() - 1;
-    if (CV.sheet_top + L.vis_rows < sheet_rows()) {
-      draw_text((WORD)(right - aw + 4), L.head_y, PEN_TEXT, ">");
-      add_hit((WORD)(right - aw), (WORD)(L.head_y - 2), right, (WORD)(L.head_y + L.lh), H_PAGE_DOWN);
-    }
-    right = (WORD)(right - aw);
-    snprintf(t, sizeof t, "$%03X-$%03X", first, last);
-    right = (WORD)(right - text_width(t));
-    draw_text(right, L.head_y, PEN_MUTED, t);
-    if (CV.sheet_top > 0) {
-      draw_text((WORD)(right - aw), L.head_y, PEN_TEXT, "<");
-      add_hit((WORD)(right - aw - 4), (WORD)(L.head_y - 2), (WORD)(right - 2),
-              (WORD)(L.head_y + L.lh), H_PAGE_UP);
-    }
-    right = (WORD)(right - aw - 8);
-  }
-  if (CV.swapping) {
-    snprintf(t, sizeof t, "Swap $%02X with: pick a char (Esc cancels)", CV.sel);
-    draw_text_fit(L.x0, L.head_y, (WORD)(right - L.x0), PEN_PRIMARY, t);
-    return;
-  }
   snprintf(t, sizeof t, "%s \267 %lu %s%s \267 ", mode_names[m], (unsigned long)c64_char_count(cs),
            m == CS_BITMAP ? "tiles" : "chars", m == CS_ECM ? " on 4 backgrounds" : "");
   if (users == 0) strcat(t, "not used by a map yet");
   else snprintf(t + strlen(t), sizeof t - strlen(t), "used by %lu map%s", (unsigned long)users,
                 users == 1 ? "" : "s");
-  draw_text_fit(L.x0, L.head_y, (WORD)(right - L.x0), PEN_MUTED, t);
+  set_status(t);
+}
+
+/* A rule above the sheet; bitmap tiles past 256 page with ^ and v beside it. */
+static void draw_chars_frame(void) {
+  WORD bottom = (WORD)(L.sh_y + L.vis_rows * L.pitch_y);
+  remove_hits(H_PAGE_UP, H_PAGE_DOWN);
+  draw_hline(L.x0, L.x1, (WORD)(L.sh_y - 4), PEN_RULE_SOFT);
+  if (sheet_rows() <= L.vis_rows) return;
+  if (CV.sheet_top > 0) {
+    draw_text(L.arrows_x, L.sh_y, PEN_TEXT, "^");
+    add_hit((WORD)(L.arrows_x - 3), L.sh_y, L.x1, (WORD)(L.sh_y + L.lh), H_PAGE_UP);
+  }
+  if (CV.sheet_top + L.vis_rows < sheet_rows()) {
+    draw_text(L.arrows_x, (WORD)(bottom - RP->TxHeight), PEN_TEXT, "v");
+    add_hit((WORD)(L.arrows_x - 3), (WORD)(bottom - L.lh), L.x1, bottom, H_PAGE_DOWN);
+  }
 }
 
 static void draw_chars(void) {
@@ -432,8 +428,8 @@ static void draw_chars(void) {
   WORD x1 = (WORD)(L.sh_x + L.cols * L.pitch_x);
   sheet_scroll_to_selection();
   remove_hits(H_SHEET, H_SHEET);
-  draw_chars_head();
-  draw_fill(L.x0, (WORD)(L.sh_y - 1), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
+  draw_fill(L.x0, (WORD)(L.sh_y - 5), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
+  draw_chars_frame();
   for (r = 0; r < L.vis_rows; r++) {
     int row = CV.sheet_top + r;
     if (row >= sheet_rows()) break;
@@ -619,7 +615,7 @@ static void tip_track(WORD x, WORD y) {
   int h = CV.stroking ? -1 : hit_at(x, y);
   if (h >= H_RAIL && h < H_RAIL + RAIL_COUNT) {
     int r = h - H_RAIL;
-    ws_tip_hover(r, tools[r].name, WS_TIP_RIGHT, (WORD)(rail.x + 2 * rail.w + 6),
+    ws_tip_hover(r, tools[r].name, WS_TIP_RIGHT, (WORD)(rail.x + rail.cols * (rail.w + 2) + 4),
                  (WORD)((rail.top[r] + rail.bot[r] + 1) / 2), L.x1);
   } else {
     ws_tip_hover(-1, NULL, 0, 0, 0, 0);
@@ -643,6 +639,7 @@ void char_page_draw(void) {
 
 void char_page_show(void) {
   clamp_selection();
+  show_summary();
   char_page_draw();
 }
 
@@ -796,6 +793,7 @@ static void pick_entry(int e) {
   int i = cur_mode() == CS_ECM ? e & 63 : e;
   if (CV.swapping) {
     CV.swapping = 0;
+    show_summary();
     if (i != CV.sel) {
       int began = edit_begin();
       c64_char_swap(cur_cs(), (size_t)CV.sel, (size_t)i);
@@ -811,7 +809,11 @@ static void pick_entry(int e) {
 }
 
 static void start_swap(void) {
+  char t[64];
   CV.swapping = !CV.swapping;
+  snprintf(t, sizeof t, "Swap $%02X with: pick a char (Esc cancels)", CV.sel);
+  if (CV.swapping) set_status(t);
+  else show_summary();
   draw_chars();
 }
 
@@ -1005,6 +1007,13 @@ void char_page_button(UWORD code, WORD x, WORD y) {
       /* keep the selection on the page shown */
       CV.sel = CV.sheet_top * L.cols + CV.sel % (L.vis_rows * L.cols);
       if (CV.sel >= count()) CV.sel = count() - 1;
+      {
+        char t[40];
+        int last = (CV.sheet_top + L.vis_rows) * L.cols - 1;
+        snprintf(t, sizeof t, "Tiles $%03X-$%03X", CV.sheet_top * L.cols,
+                 last < count() ? last : count() - 1);
+        set_status(t);
+      }
       char_page_draw();
       break;
     case H_SET: next_charset(1); break;
@@ -1076,6 +1085,7 @@ void char_page_vanilla(UWORD ch, UWORD qual) {
 int char_page_escape(void) {
   if (!CV.swapping) return 0;
   CV.swapping = 0;
+  show_summary();
   draw_chars();
   return 1;
 }

@@ -60,7 +60,7 @@ typedef struct WsRail {
   WORD x, y, w, h; /* left, top, width, height of one tool */
   WORD bottom;     /* cleared down to here */
   int hit_base;    /* tool i is hit id hit_base + i */
-  int cols;        /* 2: tools in pairs side by side (no group rules) */
+  int cols;        /* 2 or more: tools in rows side by side (no group rules) */
   WORD top[16], bot[16]; /* where each tool went, for tooltips */
 } WsRail;
 

@@ -142,7 +142,7 @@ void ws_data_draw(const WsGrid *g, int hit_id) {
 WORD ws_rail_height(const WsTool *tools, int n, WORD h, int cols) {
   WORD total = 0;
   int i;
-  if (cols == 2) return (WORD)((n + 1) / 2 * (h + 2));
+  if (cols >= 2) return (WORD)((n + cols - 1) / cols * (h + 2));
   for (i = 0; i < n; i++) total = (WORD)(total + h + 2 + (tools[i].gap_before ? 4 : 0));
   return total;
 }
@@ -155,14 +155,14 @@ void ws_rail_draw(WsRail *r, int (*on)(int i)) {
   px = ws_wide(py);
   if (px < 1) px = 1;
   remove_hits(r->hit_base, r->hit_base + r->n - 1);
-  draw_fill(r->x, r->y, (WORD)(r->x + (r->cols == 2 ? 2 * r->w + 2 : r->w)), r->bottom, PEN_PAPER);
+  draw_fill(r->x, r->y, (WORD)(r->x + (r->cols >= 2 ? r->cols * (r->w + 2) - 2 : r->w)), r->bottom, PEN_PAPER);
   for (i = 0; i < r->n && i < 16; i++) {
     int chosen = on && on(i);
     WORD x0 = r->x, x1, y1, ix, iy;
     int row, c;
-    if (r->cols == 2) {
-      x0 = (WORD)(r->x + (i % 2) * (r->w + 2));
-      y = (WORD)(r->y + (i / 2) * (r->h + 2));
+    if (r->cols >= 2) {
+      x0 = (WORD)(r->x + (i % r->cols) * (r->w + 2));
+      y = (WORD)(r->y + (i / r->cols) * (r->h + 2));
     } else if (r->tools[i].gap_before) {
       draw_hline((WORD)(x0 + 3), (WORD)(x0 + r->w - 3), (WORD)(y + 1), PEN_RULE_SOFT);
       y = (WORD)(y + 4);
