@@ -101,6 +101,7 @@ static void run(void) {
         case IDCMP_VANILLAKEY:
           if (code == 27) {
             if (app.page == PAGE_CHARS && char_page_escape()) break;
+            if (app.page == PAGE_SPRITES && sprite_page_escape()) break;
             if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS) page_show(PAGE_PROJECT);
             else if (app.page == PAGE_PROJECT) show_projects();
             else quit();

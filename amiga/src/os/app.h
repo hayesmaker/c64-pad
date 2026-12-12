@@ -89,6 +89,8 @@ typedef struct SpriteView {
   int strip_top;            /* first sprite shown in the strip */
   int anim, playing;        /* animation index (-1 none) and preview */
   int anim_step, anim_frames;
+  /* editing the animation: the panel replaces the grid */
+  int anim_edit, frame_sel, frames_top, play_pos;
   /* a stroke in progress */
   int stroking, stroke_value, last_x, last_y;
   unsigned long stroke_seq;
@@ -250,6 +252,7 @@ void sprite_page_tick(void);
 void sprite_page_menu(int id);
 void sprite_menus_update(void);
 void sprite_view_reset(void); /* a project was opened or closed */
+int sprite_page_escape(void); /* 1: Esc was used (animation editing ended) */
 
 /* char_page.c */
 void char_page_show(void);

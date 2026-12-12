@@ -65,16 +65,32 @@ enum {
   H_UNDO,    /* the title row: H_UNDO..H_SET */
   H_REDO,
   H_ANIM,
+  H_EDIT,
   H_PLAY,
+  H_RENAME,
+  H_ADELETE,
+  H_DONE,
   H_SET,
-  H_PEN = HIT_SHEET + 20,    /* + pen value */
-  H_COLOR = HIT_SHEET + 30,  /* + C64 colour */
-  H_RAIL = HIT_SHEET + 50,   /* + RAIL_* */
+  H_SPEED_DN, /* the animation panel: H_SPEED_DN..H_FR_DOWN */
+  H_SPEED_UP,
+  H_LOOP,
+  H_PINGPONG,
+  H_FR_LEFT,
+  H_FR_REMOVE,
+  H_FR_RIGHT,
+  H_FR_UP,
+  H_FR_DOWN,
+  H_PEN = HIT_SHEET + 30,    /* + pen value */
+  H_COLOR = HIT_SHEET + 40,  /* + C64 colour */
+  H_RAIL = HIT_SHEET + 60,   /* + RAIL_* */
+  H_FRAME = HIT_SHEET + 72,  /* + frame shown (up to MAX_SHOWN_FRAMES) */
   H_THUMB = HIT_SHEET + 100, /* + sprite index */
   H_LAST = HIT_SHEET + 499
 };
 
 #define GID_SPRITE_NAME 20
+#define MAX_SHOWN_FRAMES 27
+#define MAX_FRAMES 256
 
 static const WsTool tools[RAIL_COUNT] = {
     {{".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"}, "Draw (D)", 0},
@@ -152,6 +168,7 @@ static void clamp_selection(void) {
     SV.anim = -1;
     SV.playing = 0;
   }
+  if (SV.anim < 0 || c64_sprite_count(cur_set()) == 0) SV.anim_edit = 0;
   if (SV.pen_hires > 1) SV.pen_hires = 1;
 }
 
@@ -296,10 +313,11 @@ static void prepare_cells(void) {
 }
 
 static void draw_cell(int hx, int y) {
-  if (cur_sprite()) ws_grid_cell(&G, hx, y);
+  if (cur_sprite() && !SV.anim_edit) ws_grid_cell(&G, hx, y);
 }
 
 static void draw_grid(void) {
+  if (SV.anim_edit) return;
   prepare_cells();
   if (cur_sprite()) ws_grid_draw(&G);
 }
@@ -309,6 +327,7 @@ static void draw_grid(void) {
 static void draw_data_row(int y) { ws_data_row(&G, y); }
 
 static void draw_data(void) {
+  if (SV.anim_edit) return;
   prepare_cells();
   ws_data_draw(&G, H_DATA);
 }
@@ -436,7 +455,9 @@ static int tool_on(int i) {
          (i == RAIL_FILL && SV.tool == SP_TOOL_FILL);
 }
 
-static void draw_rail(void) { ws_rail_draw(&rail, tool_on); }
+static void draw_rail(void) {
+  if (!SV.anim_edit) ws_rail_draw(&rail, tool_on);
+}
 
 /* ---- the strip of sprites and the title row */
 
@@ -528,6 +549,13 @@ static void title_text(char *out, size_t size, WORD w) {
   ws_title_fit(out, size, name, suffix, w);
 }
 
+static void anim_name(char *out, size_t size) {
+  JNode *anims = c64_animations(cur_set());
+  const JNode *nm = SV.anim >= 0 && anims ? j_get(anims->u.arr.items[SV.anim], "name") : NULL;
+  c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, out, size,
+                1);
+}
+
 static void draw_title_row(void) {
   JNode *set = cur_set();
   JNode *anims = c64_animations(set);
@@ -539,26 +567,227 @@ static void draw_title_row(void) {
   draw_fill(L.x0, y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
   bx = button(L.x1, y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
   bx = button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
+  if (SV.anim_edit) {
+    /* editing an animation: "<SET> . <ANIMATION>", Rename, Delete, Done */
+    const JNode *nm = j_get(set, "name");
+    char set_name[48], both[96];
+    bx = button((WORD)(bx - 10), y, "Done", 1, 1, H_DONE);
+    bx = button((WORD)(bx - 4), y, "Delete", 0, 1, H_ADELETE);
+    bx = button((WORD)(bx - 4), y, "Rename", 0, 1, H_RENAME);
+    c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0,
+                  set_name, sizeof set_name, 1);
+    anim_name(name, sizeof name);
+    snprintf(both, sizeof both, "%s \267 %s", set_name, name);
+    ws_title_fit(title, sizeof title, both, "", (WORD)(bx - 12 - L.x0));
+    draw_title(L.x0, L.x1, L.y0, title);
+    return;
+  }
   bx = button((WORD)(bx - 10), y, SV.playing ? "Stop" : "Play", SV.playing, SV.anim >= 0,
               H_PLAY);
-  if (SV.anim >= 0 && anims) {
-    const JNode *nm = j_get(anims->u.arr.items[SV.anim], "name");
-    c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
-                  sizeof name, 1);
-  } else {
-    strcpy(name, anims && anims->u.arr.n ? "None" : "None yet");
-  }
+  bx = button((WORD)(bx - 4), y, "Edit", 0, SV.anim >= 0, H_EDIT);
+  if (SV.anim >= 0) anim_name(name, sizeof name);
+  else strcpy(name, "None");
   snprintf(label, sizeof label, "Anim: %.14s", name);
   /* the Anim button goes if the title would not fit beside it */
   ax = (WORD)(bx - 4 - text_width(label) - 16);
   title_text(title, sizeof title, (WORD)(ax - 12 - L.x0));
   show_anim = text_width(title) <= ax - 12 - L.x0;
-  if (show_anim) button((WORD)(bx - 4), y, label, 0, anims && anims->u.arr.n, H_ANIM);
+  if (show_anim) button((WORD)(bx - 4), y, label, 0, 1, H_ANIM);
+  (void)anims;
   room = (WORD)((show_anim ? ax : bx) - 12 - L.x0);
   title_text(title, sizeof title, room);
   draw_title(L.x0, L.x1, L.y0, title);
   /* click the title for the next set */
   add_hit(L.x0, y, (WORD)(L.x0 + text_width(title) + 2), (WORD)(L.y0 + RP->TxHeight + 1), H_SET);
+}
+
+/* ---- the animation panel, in place of the rail, grid and data bytes
+   while an animation is edited */
+
+typedef struct AnimGeom {
+  WORD x0, x1, speed_y, head_y, fy0, fy1, fw, fh, img_h;
+  int per_row, rows;
+} AnimGeom;
+
+static AnimGeom AG;
+static int panel_shown; /* the middle holds the panel, not the grid */
+
+static JNode *cur_anim(void) {
+  JNode *anims = c64_animations(cur_set());
+  return anims && SV.anim >= 0 && (size_t)SV.anim < anims->u.arr.n ? anims->u.arr.items[SV.anim]
+                                                                     : NULL;
+}
+
+/* The animation's frames as sprite indices (gone sprites left out). */
+static size_t anim_frames(size_t *out, size_t max) {
+  const JNode *fr = j_get(cur_anim(), "frames");
+  size_t i, k = 0;
+  if (!fr || fr->type != J_ARRAY) return 0;
+  for (i = 0; i < fr->u.arr.n && k < max; i++) {
+    long s = c64_sprite_index(cur_set(), fr->u.arr.items[i]);
+    if (s >= 0) out[k++] = (size_t)s;
+  }
+  return k;
+}
+
+static int anim_loops(void) { return j_is_string(j_get(cur_anim(), "mode"), "loop"); }
+
+static long anim_speed(void) { return c64_int(cur_anim(), "speed", 8); }
+
+/* The frame the preview shows now, or -1. Ping-pong plays back without
+   repeating the ends. */
+static int play_position(void) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), len;
+  if (!SV.playing || n == 0) return -1;
+  len = !anim_loops() && n >= 3 ? 2 * n - 2 : n;
+  {
+    int s = SV.anim_step % len;
+    return s < n ? s : 2 * n - 2 - s;
+  }
+}
+
+static void anim_geom(void) {
+  WORD lh = L.lh;
+  AG.x0 = L.rail_x;
+  AG.x1 = L.x1;
+  AG.speed_y = L.content_y;
+  AG.head_y = (WORD)(AG.speed_y + lh + 8);
+  AG.fy0 = (WORD)(AG.head_y + lh + 6);
+  AG.fy1 = (WORD)(L.strip_y - 8);
+  AG.img_h = (WORD)(SPRITE_HEIGHT * L.unit + 4);
+  AG.fw = (WORD)(SPRITE_WIDTH * wide(L.unit) + 4);
+  AG.fh = (WORD)(AG.img_h + lh);
+  AG.per_row = (AG.x1 - AG.x0 + 6) / (AG.fw + 6);
+  if (AG.per_row < 1) AG.per_row = 1;
+  AG.rows = (AG.fy1 - AG.fy0 + 6) / (AG.fh + 6);
+  if (AG.rows < 1) AG.rows = 1;
+  while (AG.rows * AG.per_row > MAX_SHOWN_FRAMES) AG.rows--;
+}
+
+static void draw_frame_cell(int k, const size_t *f, int n) {
+  JNode *set = cur_set();
+  int vis = k - SV.frames_top * AG.per_row;
+  WORD x, y, x1, y1;
+  ULONG bg = (ULONG)PEN_C64(SV.bg < 0 ? 6 : SV.bg);
+  char t[24];
+  if (k < 0 || k >= n || vis < 0 || vis >= AG.per_row * AG.rows) return;
+  x = (WORD)(AG.x0 + (vis % AG.per_row) * (AG.fw + 6));
+  y = (WORD)(AG.fy0 + (vis / AG.per_row) * (AG.fh + 6));
+  x1 = (WORD)(x + AG.fw - 1);
+  y1 = (WORD)(y + AG.img_h - 1);
+  remove_hits(H_FRAME + vis, H_FRAME + vis);
+  draw_fill((WORD)(x - 2), (WORD)(y - 2), (WORD)(x1 + 2), (WORD)(y + AG.fh + 1), PEN_PAPER);
+  draw_fill(x, y, x1, y1, bg);
+  ws_sprite_image(set, c64_sprite_at(set, f[k]), (WORD)(x + 2), (WORD)(y + 2), wide(L.unit), L.unit,
+                  1, bg);
+  if (k == SV.frame_sel) {
+    draw_frame((WORD)(x - 1), (WORD)(y - 1), (WORD)(x1 + 1), (WORD)(y1 + 1), PEN_PRIMARY);
+    draw_frame((WORD)(x - 2), (WORD)(y - 2), (WORD)(x1 + 2), (WORD)(y1 + 2), PEN_PRIMARY);
+  } else {
+    draw_frame(x, y, x1, y1, PEN_RULE);
+  }
+  snprintf(t, sizeof t, "%d: spr %lu", k + 1, (unsigned long)f[k]);
+  draw_text_fit(x, (WORD)(y1 + 2), AG.fw, k == SV.frame_sel ? PEN_PRIMARY : PEN_MUTED, t);
+  /* the frame playing now: a bar under it */
+  if (k == SV.play_pos) {
+    draw_fill(x, (WORD)(y + AG.fh - 1), x1, (WORD)(y + AG.fh), PEN_PRIMARY);
+  }
+  add_hit((WORD)(x - 2), (WORD)(y - 2), (WORD)(x1 + 2), (WORD)(y + AG.fh), H_FRAME + vis);
+}
+
+/* A button at x0 (left edge); returns its right edge. */
+static WORD button_at(WORD x0, WORD y, const char *label, int enabled, int id) {
+  WORD x1 = (WORD)(x0 + text_width(label) + 16);
+  button(x1, y, label, 0, enabled, id);
+  return x1;
+}
+
+static void keep_frame_in_view(int n) {
+  int rows_total = (n + AG.per_row - 1) / AG.per_row, row;
+  if (SV.frame_sel >= 0) {
+    row = SV.frame_sel / AG.per_row;
+    if (row < SV.frames_top) SV.frames_top = row;
+    if (row >= SV.frames_top + AG.rows) SV.frames_top = row - AG.rows + 1;
+  }
+  if (SV.frames_top > rows_total - AG.rows) SV.frames_top = rows_total - AG.rows;
+  if (SV.frames_top < 0) SV.frames_top = 0;
+}
+
+/* "FRAMES (n)", with the selected frame's buttons and paging. */
+static void draw_frames_head(int n) {
+  int sel_ok = SV.frame_sel >= 0 && SV.frame_sel < n;
+  WORD bx;
+  char t[24];
+  remove_hits(H_FR_LEFT, H_FR_DOWN);
+  draw_fill(AG.x0, (WORD)(AG.head_y - 1), AG.x1, (WORD)(AG.head_y + L.lh + 3), PEN_PAPER);
+  snprintf(t, sizeof t, "FRAMES (%d)", n);
+  draw_text(AG.x0, (WORD)(AG.head_y + 3), PEN_MUTED, t);
+  bx = button(AG.x1, AG.head_y, ">", 0, sel_ok && SV.frame_sel < n - 1, H_FR_RIGHT);
+  bx = button((WORD)(bx - 4), AG.head_y, "Remove", 0, sel_ok, H_FR_REMOVE);
+  bx = button((WORD)(bx - 4), AG.head_y, "<", 0, sel_ok && SV.frame_sel > 0, H_FR_LEFT);
+  if ((n + AG.per_row - 1) / AG.per_row > AG.rows) {
+    int rows_total = (n + AG.per_row - 1) / AG.per_row;
+    bx = button((WORD)(bx - 10), AG.head_y, "v", 0, SV.frames_top + AG.rows < rows_total, H_FR_DOWN);
+    button((WORD)(bx - 4), AG.head_y, "^", 0, SV.frames_top > 0, H_FR_UP);
+  }
+}
+
+static void draw_anim_panel(void) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), k;
+  long speed = anim_speed();
+  WORD x, tw;
+  char t[48];
+  anim_geom();
+  if (SV.frame_sel >= n) SV.frame_sel = n - 1;
+  keep_frame_in_view(n);
+  SV.play_pos = play_position();
+  panel_shown = 1;
+  remove_hits(H_SPEED_DN, H_FR_DOWN);
+  remove_hits(H_FRAME, H_FRAME + MAX_SHOWN_FRAMES - 1);
+  draw_fill(AG.x0, L.content_y, AG.x1, (WORD)(L.strip_y - 6), PEN_PAPER);
+
+  /* speed, and loop or ping-pong */
+  {
+    WORD tgw = (WORD)(text_width("Ping-pong") + 16), tx = (WORD)(AG.x1 - 2 * tgw - 4);
+    ws_toggle(tx, AG.speed_y, (WORD)(tx + tgw), "Loop", anim_loops(), H_LOOP);
+    ws_toggle((WORD)(tx + tgw + 4), AG.speed_y, AG.x1, "Ping-pong", !anim_loops(), H_PINGPONG);
+    x = AG.x0;
+    draw_text(x, (WORD)(AG.speed_y + 3), PEN_MUTED, "Speed");
+    x = (WORD)(x + text_width("Speed") + 8);
+    x = button_at(x, AG.speed_y, "-", speed > 1, H_SPEED_DN);
+    snprintf(t, sizeof t, "%ld", speed);
+    tw = text_width("255");
+    draw_text((WORD)(x + 6 + tw - text_width(t)), (WORD)(AG.speed_y + 3), PEN_TEXT, t);
+    x = (WORD)(x + tw + 12);
+    x = button_at(x, AG.speed_y, "+", speed < 255, H_SPEED_UP);
+    /* 50 PAL frames a second: steps a second, to a tenth */
+    snprintf(t, sizeof t, "%ld.%ld/s", 50 / speed, (500 / speed) % 10);
+    if (x + 6 + text_width(t) < tx - 4) draw_text((WORD)(x + 6), (WORD)(AG.speed_y + 3), PEN_MUTED, t);
+  }
+
+  draw_frames_head(n);
+
+  if (n == 0) {
+    draw_text(AG.x0, (WORD)(AG.fy0 + 4), PEN_MUTED, "No frames yet.");
+    draw_text(AG.x0, (WORD)(AG.fy0 + 4 + L.lh), PEN_MUTED, "Click sprites below to add them.");
+    return;
+  }
+  for (k = 0; k < n; k++) draw_frame_cell(k, f, n);
+}
+
+/* The playing frame moved on: move its bar. */
+static void update_play_bar(void) {
+  size_t f[MAX_FRAMES];
+  int n, now, was = SV.play_pos;
+  if (!SV.anim_edit) return;
+  now = play_position();
+  if (now == was) return;
+  n = (int)anim_frames(f, MAX_FRAMES);
+  SV.play_pos = now;
+  draw_frame_cell(was, f, n);
+  draw_frame_cell(now, f, n);
 }
 
 /* ---- the whole page */
@@ -623,7 +852,14 @@ void sprite_page_draw(void) {
     draw_text(L.rail_x, (WORD)(L.content_y + 20), PEN_MUTED, "This set has no sprites yet.");
     draw_text(L.rail_x, (WORD)(L.content_y + 20 + L.lh), PEN_MUTED,
               "Choose + Add to make one.");
+  } else if (SV.anim_edit) {
+    draw_anim_panel();
   } else {
+    if (panel_shown) {
+      /* the panel is going: clear the middle for the grid */
+      draw_fill(L.rail_x, L.content_y, L.x1, (WORD)(L.strip_y - 6), PEN_PAPER);
+      panel_shown = 0;
+    }
     draw_rail();
     draw_grid();
     draw_data();
@@ -692,6 +928,7 @@ static void after_sprite_change(void) {
   draw_left();
   draw_grid();
   draw_data();
+  if (SV.anim_edit) draw_anim_panel();
   draw_strip();
 }
 
@@ -811,7 +1048,7 @@ static void do_undo(int redo) {
 /* ---- the grid under the mouse */
 
 static int grid_cell(WORD mx, WORD my, int *x, int *y) {
-  if (!cur_sprite()) return 0;
+  if (!cur_sprite() || SV.anim_edit) return 0;
   G.mc = cur_mc();
   return ws_grid_hit(&G, mx, my, 0, x, y);
 }
@@ -1039,20 +1276,191 @@ static void next_set(int delta) {
   open_sprite_set(((SV.set + delta) % n + n) % n);
 }
 
-static void next_animation(int delta) {
+/* ---- animations */
+
+static void enter_anim_edit(void) {
+  size_t f[MAX_FRAMES];
+  if (SV.anim < 0 || !cur_sprite()) return;
+  sync_name();
+  undo_close_group(&app.undo, id_of(cur_set()));
+  SV.anim_edit = 1;
+  SV.frame_sel = anim_frames(f, MAX_FRAMES) ? 0 : -1;
+  SV.frames_top = 0;
+  SV.playing = 1;
+  SV.anim_step = SV.anim_frames = 0;
+  ws_rmb_trap(0);
+  sprite_page_draw();
+  set_status("Click sprites below to add frames. Del removes the selected one; Esc when done.");
+}
+
+static void leave_anim_edit(void) {
+  SV.anim_edit = 0;
+  SV.playing = 0;
+  sprite_page_draw();
+}
+
+int sprite_page_escape(void) {
+  if (!SV.anim_edit) return 0;
+  leave_anim_edit();
+  return 1;
+}
+
+static void new_animation(void) {
+  int began = edit_begin(0);
+  if (c64_add_animation(cur_set()) <= 0) set_status("Not enough memory for an animation.");
+  if (edit_end(began, NULL)) {
+    SV.anim = (int)c64_animations(cur_set())->u.arr.n - 1;
+    enter_anim_edit();
+  }
+}
+
+/* The Anim button: None, each animation, or a new one. */
+static void choose_animation(void) {
   JNode *anims = c64_animations(cur_set());
-  int n = anims ? (int)anims->u.arr.n : 0;
-  if (n == 0) {
-    set_status("No animations in this set yet (making them comes next).");
+  static char rows[34][48];
+  const char *items[34];
+  int n = anims ? (int)anims->u.arr.n : 0, i, k;
+  if (n > 32) n = 32;
+  strcpy(rows[0], "None");
+  items[0] = rows[0];
+  for (i = 0; i < n; i++) {
+    const JNode *a = anims->u.arr.items[i], *nm = j_get(a, "name"), *fr = j_get(a, "frames");
+    char name[32];
+    c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
+                  sizeof name, 1);
+    snprintf(rows[i + 1], sizeof rows[i + 1], "%s \267 %lu frames", name,
+             (unsigned long)(fr && fr->type == J_ARRAY ? fr->u.arr.n : 0));
+    items[i + 1] = rows[i + 1];
+  }
+  strcpy(rows[n + 1], "New animation");
+  items[n + 1] = rows[n + 1];
+  k = choose_item("Animation", NULL, items, n + 2, SV.anim + 1, "Choose");
+  if (k < 0) return;
+  if (k == n + 1) {
+    new_animation();
     return;
   }
-  /* None, then each animation */
-  SV.anim = ((SV.anim + 1 + delta) % (n + 1) + (n + 1)) % (n + 1) - 1;
-  SV.anim_step = 0;
-  SV.anim_frames = 0;
+  SV.anim = k - 1;
+  SV.anim_step = SV.anim_frames = 0;
   if (SV.anim < 0) SV.playing = 0;
   draw_title_row();
   draw_preview();
+}
+
+/* An edit of the animation (a whole-set undo step), then the panel. */
+static void anim_edited(int began) {
+  if (edit_end(began, NULL)) {
+    draw_anim_panel();
+    draw_title_row();
+    draw_preview();
+  }
+}
+
+static void set_frames(const size_t *f, size_t n, int sel) {
+  int began = edit_begin(0);
+  if (c64_animation_set_frames(cur_set(), (size_t)SV.anim, f, n) <= 0) {
+    undo_cancel(&app.undo);
+    set_status("Not enough memory.");
+    return;
+  }
+  SV.frame_sel = sel;
+  SV.anim_step = SV.anim_frames = 0;
+  anim_edited(began);
+}
+
+static void add_frame(int sprite) {
+  size_t f[MAX_FRAMES];
+  size_t n = anim_frames(f, MAX_FRAMES);
+  if (!c64_is_frame_sprite(cur_set(), (size_t)sprite)) {
+    set_status("Overlays play with their sprite: add the sprite they're on.");
+    return;
+  }
+  if (n >= MAX_FRAMES) {
+    set_status("That's as many frames as an animation can have here.");
+    return;
+  }
+  f[n] = (size_t)sprite;
+  set_frames(f, n + 1, (int)n);
+}
+
+static void remove_frame(void) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), k = SV.frame_sel;
+  if (k < 0 || k >= n) return;
+  memmove(&f[k], &f[k + 1], (size_t)(n - k - 1) * sizeof f[0]);
+  set_frames(f, (size_t)(n - 1), k < n - 1 ? k : n - 2);
+}
+
+static void move_frame(int delta) {
+  size_t f[MAX_FRAMES], t;
+  int n = (int)anim_frames(f, MAX_FRAMES), k = SV.frame_sel, to = k + delta;
+  if (k < 0 || to < 0 || to >= n) return;
+  t = f[k];
+  f[k] = f[to];
+  f[to] = t;
+  set_frames(f, (size_t)n, to);
+}
+
+static void select_frame(int k) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), was = SV.frame_sel, top = SV.frames_top;
+  if (n == 0) return;
+  if (k < 0) k = 0;
+  if (k >= n) k = n - 1;
+  SV.frame_sel = k;
+  keep_frame_in_view(n);
+  if (SV.frames_top != top) {
+    draw_anim_panel();
+  } else {
+    draw_frame_cell(was, f, n);
+    draw_frame_cell(k, f, n);
+    draw_frames_head(n); /* its buttons follow the selection */
+  }
+}
+
+static void set_speed(long speed) {
+  int began;
+  if (speed < 1) speed = 1;
+  if (speed > 255) speed = 255;
+  if (speed == anim_speed()) return;
+  began = edit_begin(0);
+  c64_animation_set_speed(cur_set(), (size_t)SV.anim, speed);
+  anim_edited(began);
+}
+
+static void set_loop(int loop) {
+  int began;
+  if (loop == anim_loops()) return;
+  began = edit_begin(0);
+  c64_animation_set_loop(cur_set(), (size_t)SV.anim, loop);
+  SV.anim_step = 0;
+  anim_edited(began);
+}
+
+static void rename_animation(void) {
+  char name[48];
+  char *utf8;
+  int began;
+  anim_name(name, sizeof name);
+  if (prompt_text("Rename animation", "Name", name, sizeof name, 0) != 1) return;
+  utf8 = c64_from_latin1(name);
+  if (!utf8) return;
+  began = edit_begin(0);
+  c64_set_text(cur_anim(), "name", utf8);
+  free(utf8);
+  if (edit_end(began, NULL)) draw_title_row();
+}
+
+static void delete_animation(void) {
+  int began = edit_begin(0);
+  c64_remove_animation(cur_set(), (size_t)SV.anim);
+  if (edit_end(began, NULL)) {
+    SV.anim = -1;
+    SV.playing = 0;
+    SV.anim_edit = 0;
+    sprite_page_draw();
+    set_status("Animation deleted (Undo brings it back).");
+  }
 }
 
 /* ---- events */
@@ -1084,7 +1492,13 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
   hit = hit_at(x, y);
   if (hit < HIT_SHEET) return;
   if (hit >= H_THUMB && hit <= H_LAST) {
-    select_sprite(hit - H_THUMB);
+    /* while editing an animation, a sprite below becomes a frame */
+    if (SV.anim_edit) add_frame(hit - H_THUMB);
+    else select_sprite(hit - H_THUMB);
+    return;
+  }
+  if (hit >= H_FRAME && hit < H_FRAME + MAX_SHOWN_FRAMES) {
+    select_frame(SV.frames_top * AG.per_row + hit - H_FRAME);
     return;
   }
   if (hit >= H_RAIL && hit < H_RAIL + RAIL_COUNT) {
@@ -1124,7 +1538,26 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
     case H_STRIP_R: select_sprite(SV.sprite + 1); break;
     case H_UNDO: do_undo(0); break;
     case H_REDO: do_undo(1); break;
-    case H_ANIM: next_animation(1); break;
+    case H_ANIM: choose_animation(); break;
+    case H_EDIT: enter_anim_edit(); break;
+    case H_DONE: leave_anim_edit(); break;
+    case H_RENAME: rename_animation(); break;
+    case H_ADELETE: delete_animation(); break;
+    case H_SPEED_DN: set_speed(anim_speed() - 1); break;
+    case H_SPEED_UP: set_speed(anim_speed() + 1); break;
+    case H_LOOP: set_loop(1); break;
+    case H_PINGPONG: set_loop(0); break;
+    case H_FR_LEFT: move_frame(-1); break;
+    case H_FR_RIGHT: move_frame(1); break;
+    case H_FR_REMOVE: remove_frame(); break;
+    case H_FR_UP:
+    case H_FR_DOWN:
+      SV.frames_top += hit == H_FR_UP ? -AG.rows : AG.rows;
+      if (SV.frames_top < 0) SV.frames_top = 0;
+      /* keep the selection on the rows shown */
+      SV.frame_sel = SV.frames_top * AG.per_row;
+      draw_anim_panel();
+      break;
     case H_PLAY: {
       JNode *anims = c64_animations(cur_set());
       if (SV.anim < 0 || !anims) {
@@ -1150,6 +1583,23 @@ void sprite_page_key(UWORD raw, UWORD qual) {
   int shift = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
   tip_dismiss();
   if (!cur_sprite()) return;
+  if (SV.anim_edit) {
+    /* cursor keys pick a frame, Shift moves it, Del removes it */
+    if (raw == 0x4f) {
+      if (shift) move_frame(-1);
+      else select_frame(SV.frame_sel - 1);
+    } else if (raw == 0x4e) {
+      if (shift) move_frame(1);
+      else select_frame(SV.frame_sel + 1);
+    } else if (raw == 0x4c) {
+      select_frame(SV.frame_sel - AG.per_row);
+    } else if (raw == 0x4d) {
+      select_frame(SV.frame_sel + AG.per_row);
+    } else if (raw == 0x46) {
+      remove_frame();
+    }
+    return;
+  }
   switch (raw) {
     case 0x4f: /* left */
       if (shift) transform(RAIL_LEFT);
@@ -1172,6 +1622,21 @@ void sprite_page_vanilla(UWORD ch, UWORD qual) {
   (void)qual;
   tip_dismiss();
   if (!cur_sprite()) return;
+  if (SV.anim_edit) {
+    switch (ch) {
+      case 8: remove_frame(); break;
+      case '+':
+      case '=': set_speed(anim_speed() + 1); break;
+      case '-': set_speed(anim_speed() - 1); break;
+      case ' ':
+        SV.playing = !SV.playing;
+        SV.anim_step = SV.anim_frames = 0;
+        draw_preview();
+        draw_anim_panel();
+        break;
+    }
+    return;
+  }
   switch (ch) {
     case 'd': set_tool(SP_TOOL_DRAW); break;
     case 'e': set_tool(SP_TOOL_ERASE); break;
@@ -1220,12 +1685,17 @@ void sprite_page_tick(void) {
     long speed = anims && (size_t)SV.anim < anims->u.arr.n
                      ? c64_int(anims->u.arr.items[SV.anim], "speed", 8)
                      : 8;
-    /* INTUITICKS come about ten times a second: 5 PAL frames each */
+    /* INTUITICKS come about ten times a second: 5 PAL frames each, so
+       a fast animation may step more than once a tick */
+    if (speed < 1) speed = 1;
     SV.anim_frames += 5;
     if (SV.anim_frames >= speed) {
-      SV.anim_frames = 0;
-      SV.anim_step++;
+      while (SV.anim_frames >= speed) {
+        SV.anim_frames -= (int)speed;
+        SV.anim_step++;
+      }
       draw_preview();
+      update_play_bar();
     }
   }
 }

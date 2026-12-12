@@ -670,6 +670,7 @@ void page_draw(void) {
 }
 
 void page_show(PageId page) {
+  if (app.page == PAGE_SPRITES && page != PAGE_SPRITES) app.sv.anim_edit = 0;
   page_leave();
   if (page != PAGE_LIST && !app.project) page = PAGE_LIST;
   if (page == PAGE_SPRITES && c64_count(app.project, "spriteSets") == 0) page = PAGE_PROJECT;
@@ -744,6 +745,7 @@ void open_sprite_set(int index) {
     app.sv.strip_top = 0;
     app.sv.anim = -1;
     app.sv.playing = 0;
+    app.sv.anim_edit = 0;
   }
   page_show(PAGE_SPRITES);
 }
