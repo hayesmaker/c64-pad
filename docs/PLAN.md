@@ -144,6 +144,10 @@ my open source web based emulator: "c64-ready".
      - Sprite notes field (maybe).
      - Real-hardware milestone: speed on the 030/25, incl. drawing, project load and autosave time on a big project (Rainbow-Islands-CE, 370KB).
 3. **Character Worksheet**: hires, MC, ECM, MC bitmap (to 1024 tiles), PETSCII starters, char attributes.
+   - 3a. Character core, tested against the app (no screen work): `core/charset.c` from `c64/charset.ts` (mode changes with the app's colour clean-up, per-char colour and MC flag, bitmap screen colours, attributes and names, copy/swap/rotate, bitmap resize 256–1024), add/duplicate/delete charsets with the maps-using-it checks, undo for charsets. An edit script run by the app and the C code, compared byte for byte.
+   - 3b. The worksheet screen: first move the parts shared with the sprite page (pixel grid, tool rail, pens/palette, tooltips, data bytes, title row) out of `sprite_page.c`. Then an 8×8 grid (4×8 MC), the charset sheet (16 per row; 256 chars ≈ 256×128 px in PAL hires; bitmap tiles beyond 256 scroll), pens per mode (ECM backgrounds, bitmap screen colours), tools incl. rotate (hires only).
+   - 3c. Attributes (set per char, name values), mode switching with the maps warning, PETSCII starters, new/duplicate/delete/rename charsets, charset thumbnails on the project page; then the deferred sprite items and the real-A1200 speed check for phases 2 and 3.
+   - Decide during 3b: how grid and sheet share PAL hires; whether the sheet uses the see-through stipple. Exports/imports stay in phase 5; chars-with-maps checks wait for phase 4.
 4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.
 5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
