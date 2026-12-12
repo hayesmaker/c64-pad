@@ -134,6 +134,15 @@ my open source web based emulator: "c64-ready".
 0. **Toolchain + loop**: `amiga/` skeleton, Docker build, `make deploy` to `Shared:`, host-side core tests, CI build job. Ends with a window that opens on the Amiga.
 1. **Shell**: screen-mode requester + prefs, palette, worksheet frame and tabs, menus, project list, open/save `.c64pad` v5, memory checks.
 2. **Sprite Worksheet**: hires/MC, shared MC1/MC2, overlays, animation preview, X/Y expand, undo. _Real-hardware milestone (speed on 030/25)._
+   - Done (2026-12-12): sprite core and undo, tested against the app; the worksheet (grid, pens, palette, tools with tooltips, data bytes, preview, strip, menus, choosing and playing an existing animation). Tested in Amiberry.
+   - Outstanding, deferred to start phase 3 (do before phase 7):
+     - Animation editor: create, name, speed, loop/ping-pong, add/remove/reorder frames (core functions exist in `sprites.c`; no UI yet).
+     - "Overlay with sprite…": pair with an existing sprite (only "Add hi-res overlay" and "Separate" have UI).
+     - Rename a sprite set (only new/duplicate/delete in the Sprite menu).
+     - Sprite set thumbnails in the project page's asset column.
+     - Sprite page low-res (narrow) layout.
+     - Sprite notes field (maybe).
+     - Real-hardware milestone: speed on the 030/25, incl. drawing, project load and autosave time on a big project (Rainbow-Islands-CE, 370KB).
 3. **Character Worksheet**: hires, MC, ECM, MC bitmap (to 1024 tiles), PETSCII starters, char attributes.
 4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.
 5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
@@ -143,4 +152,4 @@ my open source web based emulator: "c64-ready".
 #### Amiga open questions
 
 - How AmigaVision builds its launcher menu, and how to add a non-WHDLoad app to it (to investigate in phase 7).
-- Default undo depth per asset on a 4 MB machine (set in phase 2 by measuring).
+- ~~Default undo depth per asset on a 4 MB machine~~: decided in phase 2. 100 steps per asset (as the app), within a memory budget of 1/8 of free memory clamped to 64KB–1MB, oldest steps dropped first. A step keeps only the changed part (about 200 bytes for a pen stroke).
