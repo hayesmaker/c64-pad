@@ -28,7 +28,7 @@ void ws_grid_cell(const WsGrid *g, int hx, int y) {
   y1 = (WORD)(g->gy + (y + 1) * g->ch - 1);
   if (g->no_minor) {
     /* only the heavy lines: cells meet, except at a byte or heavy row line */
-    if (hx % 8) x0--;
+    if (hx % g->heavy_cols) x0--;
     if (!g->heavy_rows || y % g->heavy_rows) y0--;
   } else {
     if (g->cw < 4) x0--;
@@ -51,7 +51,7 @@ void ws_grid_draw(const WsGrid *g) {
   char label[12];
   /* lines: minor between pixels, heavy every byte and every heavy_rows */
   draw_fill(g->gx, g->gy, (WORD)(g->gx + w), (WORD)(g->gy + h), PEN_GRID_MINOR);
-  for (i = 0; i <= g->w; i += 8) {
+  for (i = 0; i <= g->w; i += g->heavy_cols) {
     draw_fill((WORD)(g->gx + i * g->cw), g->gy, (WORD)(g->gx + i * g->cw), (WORD)(g->gy + h),
               PEN_RULE);
   }
@@ -65,18 +65,25 @@ void ws_grid_draw(const WsGrid *g) {
   }
   /* byte labels above, row numbers beside */
   draw_fill(g->gx, (WORD)(g->gy - g->label_h), (WORD)(g->gx + w), (WORD)(g->gy - 1), PEN_PAPER);
-  for (i = 0; i < g->bytes_per_row; i++) {
+  if (g->bytes_per_row == 1) {
+    /* one byte: each column's bit, if the digits fit */
+    for (i = 0; i < 8 && g->cw >= text_width("0") + 2; i++) {
+      WORD cx = (WORD)(g->gx + i * g->cw + g->cw / 2);
+      snprintf(label, sizeof label, "%d", 7 - (int)i);
+      draw_text((WORD)(cx - text_width(label) / 2), (WORD)(g->gy - g->label_h + 1), PEN_MUTED,
+                label);
+    }
+  }
+  for (i = 0; g->bytes_per_row > 1 && i < g->bytes_per_row; i++) {
     WORD cx = (WORD)(g->gx + i * 8 * g->cw + 4 * g->cw);
-    if (g->bytes_per_row == 1) snprintf(label, sizeof label, "BITS");
-    else snprintf(label, sizeof label, g->cw * 8 >= text_width("BYTE 0") + 4 ? "BYTE %d" : "%d",
-                  (int)i);
+    snprintf(label, sizeof label, g->cw * 8 >= text_width("BYTE 0") + 4 ? "BYTE %d" : "%d", (int)i);
     draw_text((WORD)(cx - text_width(label) / 2), (WORD)(g->gy - g->label_h + 1), PEN_MUTED, label);
   }
   draw_fill(g->rows_x, g->gy, (WORD)(g->gx - 2), (WORD)(g->gy + h), PEN_PAPER);
   for (y = 0; y < g->h; y++) {
     int every = g->ch >= RP->TxHeight ? 1 : g->heavy_rows ? g->heavy_rows : g->h;
     if (y % every) continue;
-    snprintf(label, sizeof label, "%d", y + 1);
+    snprintf(label, sizeof label, "%d", y + g->row_first);
     draw_text_right((WORD)(g->gx - 4),
                     (WORD)(g->gy + y * g->ch + (g->ch >= RP->TxHeight ? (g->ch - RP->TxHeight) / 2 : 0)),
                     PEN_MUTED, label);
@@ -123,7 +130,8 @@ void ws_data_draw(const WsGrid *g, int hit_id) {
   if (!g->data_w) return;
   draw_fill(g->data_x, (WORD)(g->gy - g->label_h), (WORD)(g->data_x + g->data_w), (WORD)(g->gy - 1),
             PEN_PAPER);
-  draw_text(g->data_x, (WORD)(g->gy - g->label_h + 1), PEN_MUTED, g->hex ? "DATA (HEX)" : "DATA");
+  draw_text(g->data_x, (WORD)(g->gy - g->label_h + 1), PEN_MUTED,
+            g->bytes_per_row == 1 ? (g->hex ? "HEX" : "DEC") : g->hex ? "DATA (HEX)" : "DATA");
   for (y = 0; y < g->h; y++) ws_data_row(g, y);
   add_hit(g->data_x, (WORD)(g->gy - g->label_h), (WORD)(g->data_x + g->data_w),
           (WORD)(g->gy + g->h * g->ch), hit_id);
@@ -131,9 +139,10 @@ void ws_data_draw(const WsGrid *g, int hit_id) {
 
 /* ---- the tool rail */
 
-WORD ws_rail_height(const WsTool *tools, int n, WORD h) {
+WORD ws_rail_height(const WsTool *tools, int n, WORD h, int cols) {
   WORD total = 0;
   int i;
+  if (cols == 2) return (WORD)((n + 1) / 2 * (h + 2));
   for (i = 0; i < n; i++) total = (WORD)(total + h + 2 + (tools[i].gap_before ? 4 : 0));
   return total;
 }
@@ -146,15 +155,19 @@ void ws_rail_draw(WsRail *r, int (*on)(int i)) {
   px = ws_wide(py);
   if (px < 1) px = 1;
   remove_hits(r->hit_base, r->hit_base + r->n - 1);
-  draw_fill(r->x, r->y, (WORD)(r->x + r->w), r->bottom, PEN_PAPER);
+  draw_fill(r->x, r->y, (WORD)(r->x + (r->cols == 2 ? 2 * r->w + 2 : r->w)), r->bottom, PEN_PAPER);
   for (i = 0; i < r->n && i < 16; i++) {
     int chosen = on && on(i);
-    WORD x0 = r->x, x1 = (WORD)(r->x + r->w), y1, ix, iy;
+    WORD x0 = r->x, x1, y1, ix, iy;
     int row, c;
-    if (r->tools[i].gap_before) {
-      draw_hline((WORD)(x0 + 3), (WORD)(x1 - 3), (WORD)(y + 1), PEN_RULE_SOFT);
+    if (r->cols == 2) {
+      x0 = (WORD)(r->x + (i % 2) * (r->w + 2));
+      y = (WORD)(r->y + (i / 2) * (r->h + 2));
+    } else if (r->tools[i].gap_before) {
+      draw_hline((WORD)(x0 + 3), (WORD)(x0 + r->w - 3), (WORD)(y + 1), PEN_RULE_SOFT);
       y = (WORD)(y + 4);
     }
+    x1 = (WORD)(x0 + r->w);
     y1 = (WORD)(y + r->h - 1);
     ix = (WORD)((x0 + x1 + 1 - 7 * px) / 2);
     iy = (WORD)((y + y1 + 1 - 7 * py) / 2);
@@ -200,13 +213,18 @@ void ws_pens_draw(WORD x0, WORD x1, WORD y0, WORD pen_h, const WsPen *pens, int 
   }
 }
 
-void ws_palette_draw(WORD x0, WORD y0, WORD cw, WORD ch, int sel, int hit_base) {
+void ws_palette_draw(WORD x0, WORD y0, WORD cw, WORD ch, int sel, int limit, int hit_base) {
   int c;
   remove_hits(hit_base, hit_base + 15);
   for (c = 0; c < 16; c++) {
     WORD x = (WORD)(x0 + (c % 8) * cw), y = (WORD)(y0 + (c / 8) * ch);
     WORD x1 = (WORD)(x + cw - 2), y1 = (WORD)(y + ch - 2);
     draw_fill(x, y, (WORD)(x1 + 1), (WORD)(y1 + 1), PEN_PAPER);
+    if (c >= limit) {
+      draw_stipple(x, y, x1, y1, (ULONG)PEN_C64(c), PEN_PAPER);
+      draw_frame(x, y, x1, y1, PEN_RULE_SOFT);
+      continue;
+    }
     draw_fill(x, y, x1, y1, (ULONG)PEN_C64(c));
     if (c == sel) {
       draw_frame(x, y, x1, y1, PEN_TEXT);

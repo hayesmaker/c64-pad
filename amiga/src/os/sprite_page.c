@@ -232,6 +232,8 @@ static void layout(void) {
   G.h = SPRITE_HEIGHT;
   G.bytes_per_row = 3;
   G.heavy_rows = 7;
+  G.heavy_cols = 8;
+  G.row_first = 1;
   G.gx = L.gx;
   G.gy = L.gy;
   G.cw = L.cw;
@@ -410,7 +412,7 @@ static void draw_pens(void) {
 }
 
 static void draw_palette(void) {
-  ws_palette_draw(L.x0, L.pal_y, L.pal_cw, L.pal_ch, pen_color(*cur_pen()), H_COLOR);
+  ws_palette_draw(L.x0, L.pal_y, L.pal_cw, L.pal_ch, pen_color(*cur_pen()), 16, H_COLOR);
 }
 
 static void draw_title_row(void);

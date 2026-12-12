@@ -25,11 +25,16 @@ enum {
   M_SP_DELETE,
   M_SET_NEW,
   M_SET_DUP,
-  M_SET_DELETE
+  M_SET_DELETE,
+  /* Chars */
+  M_CH_SWAP,
+  M_CH_PETSCII_UPPER,
+  M_CH_PETSCII_LOWER,
+  M_CH_CLEAR_ALL
 };
 
 /* Menu and item numbers, for OnMenu / OffMenu (bars count as items). */
-enum { MENU_PROJECT, MENU_EDIT, MENU_SPRITE, MENU_SETTINGS };
+enum { MENU_PROJECT, MENU_EDIT, MENU_SPRITE, MENU_CHARS, MENU_SETTINGS };
 enum { ITEM_UNDO = 0, ITEM_REDO = 1, ITEM_COPY = 3, ITEM_PASTE = 4 };
 enum {
   ITEM_SP_ADD = 0,

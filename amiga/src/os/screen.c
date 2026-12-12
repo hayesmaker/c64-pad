@@ -60,8 +60,8 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Undo", (STRPTR) "Z", 0, 0, (APTR)M_UNDO},
     {NM_ITEM, (STRPTR) "Redo", (STRPTR) "Y", 0, 0, (APTR)M_REDO},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
-    {NM_ITEM, (STRPTR) "Copy pixels", (STRPTR) "C", 0, 0, (APTR)M_COPY},
-    {NM_ITEM, (STRPTR) "Paste pixels", (STRPTR) "V", 0, 0, (APTR)M_PASTE},
+    {NM_ITEM, (STRPTR) "Copy", (STRPTR) "C", 0, 0, (APTR)M_COPY},
+    {NM_ITEM, (STRPTR) "Paste", (STRPTR) "V", 0, 0, (APTR)M_PASTE},
     {NM_TITLE, (STRPTR) "Sprite", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Add sprite", (STRPTR) "+", 0, 0, (APTR)M_SP_ADD},
     {NM_ITEM, (STRPTR) "Duplicate sprite", (STRPTR) "D", 0, 0, (APTR)M_SP_DUP},
@@ -77,6 +77,13 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "New sprite set", NULL, 0, 0, (APTR)M_SET_NEW},
     {NM_ITEM, (STRPTR) "Duplicate sprite set", NULL, 0, 0, (APTR)M_SET_DUP},
     {NM_ITEM, (STRPTR) "Delete sprite set...", NULL, 0, 0, (APTR)M_SET_DELETE},
+    {NM_TITLE, (STRPTR) "Chars", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Swap with...", (STRPTR) "S", 0, 0, (APTR)M_CH_SWAP},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Load PETSCII: upper case + graphics...", NULL, 0, 0, (APTR)M_CH_PETSCII_UPPER},
+    {NM_ITEM, (STRPTR) "Load PETSCII: lower + upper case...", NULL, 0, 0, (APTR)M_CH_PETSCII_LOWER},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Clear all characters...", NULL, 0, 0, (APTR)M_CH_CLEAR_ALL},
     {NM_TITLE, (STRPTR) "Settings", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Screen mode...", NULL, 0, 0, (APTR)M_SCREEN_MODE},
     {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
@@ -215,6 +222,7 @@ int screen_reopen(void) {
 void menus_update(void) {
   if (!app.win || !app.menus) return;
   sprite_menus_update();
+  char_menus_update();
   if (app.project) {
     OnMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
     OnMenu(app.win, FULLMENUNUM(0, 4, NOSUB));

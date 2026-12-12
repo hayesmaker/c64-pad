@@ -41,7 +41,7 @@ enum {
 #define FFS_NAME_MAX 30
 #define FILE_BASE_MAX 19
 
-typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES } PageId;
+typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS } PageId;
 
 /* A row on the projects page. Texts are Latin-1, ready to draw. */
 typedef struct Entry {
@@ -95,6 +95,21 @@ typedef struct SpriteView {
   unsigned char clip[63];
 } SpriteView;
 
+/* What the Character Worksheet is showing. */
+typedef struct CharView {
+  int cs, sel;           /* charset index, selected char */
+  int tool;              /* SP_TOOL_* */
+  int pen_hires, pen_mc; /* the pen chosen for each pixel mode */
+  int ecm_target;        /* ECM background 0-3 the palette recolours, or -1 */
+  int hex, no_minor;
+  int sheet_top;         /* first sheet row shown (bitmap tiles past 256) */
+  int swapping;          /* the next pick swaps with the selected char */
+  int stroking, stroke_value, last_x, last_y;
+  unsigned long stroke_seq;
+  int has_clip, clip_color, clip_attribute;
+  unsigned char clip[8];
+} CharView;
+
 typedef struct App {
   Prefs prefs;
 
@@ -135,6 +150,7 @@ typedef struct App {
 
   Undo undo;
   SpriteView sv;
+  CharView cv;
   int rmb_trapped; /* the right button erases while over a grid */
 } App;
 
@@ -195,6 +211,7 @@ void set_status(const char *text);
 void draw_status(void);
 void mark_dirty(void); /* an edit: autosave soon */
 void open_sprite_set(int index);
+void open_charset(int index);
 void page_show(PageId page);
 void page_draw(void);
 void page_leave(void);
@@ -227,5 +244,19 @@ void sprite_page_tick(void);
 void sprite_page_menu(int id);
 void sprite_menus_update(void);
 void sprite_view_reset(void); /* a project was opened or closed */
+
+/* char_page.c */
+void char_page_show(void);
+void char_page_draw(void);
+void char_page_leave(void);
+void char_page_button(UWORD code, WORD x, WORD y);
+void char_page_move(WORD x, WORD y);
+void char_page_key(UWORD raw, UWORD qual);
+void char_page_vanilla(UWORD ch, UWORD qual);
+int char_page_escape(void); /* 1: Esc was used (a swap cancelled) */
+void char_page_tick(void);
+void char_page_menu(int id);
+void char_menus_update(void);
+void char_view_reset(void);
 
 #endif

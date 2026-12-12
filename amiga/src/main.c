@@ -71,6 +71,7 @@ static void menu_pick(UWORD code) {
     case M_DRAWER: choose_projects_dir(); break;
     default:
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
+      else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
   }
 }
 
@@ -96,13 +97,16 @@ static void run(void) {
           break;
         case IDCMP_VANILLAKEY:
           if (code == 27) {
-            if (app.page == PAGE_SPRITES) page_show(PAGE_PROJECT);
+            if (app.page == PAGE_CHARS && char_page_escape()) break;
+            if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS) page_show(PAGE_PROJECT);
             else if (app.page == PAGE_PROJECT) show_projects();
             else quit();
           } else if (code == 13) {
             page_key(0x44, qual);
           } else if (app.page == PAGE_SPRITES) {
             sprite_page_vanilla(code, qual);
+          } else if (app.page == PAGE_CHARS) {
+            char_page_vanilla(code, qual);
           }
           break;
         case IDCMP_GADGETUP: page_gadget((struct Gadget *)iaddr, code); break;
@@ -140,6 +144,7 @@ int main(void) {
       undo_init(&app.undo, budget, UNDO_DEFAULT_LIMIT);
     }
     sprite_view_reset();
+    char_view_reset();
     if (!screen_open()) {
       startup_message("Could not open the " APP_NAME " screen.");
     } else {

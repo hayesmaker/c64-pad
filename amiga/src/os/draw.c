@@ -134,11 +134,14 @@ void draw_sheet(WORD *ix0, WORD *iy0, WORD *ix1, WORD *iy1) {
   for (i = 0; i < TAB_COUNT; i++) {
     int active = (tabs[i].id == HIT_TAB_PROJECTS && app.page == PAGE_LIST) ||
                  (tabs[i].id == HIT_TAB_PROJECT && app.page == PAGE_PROJECT) ||
-                 (tabs[i].id == HIT_TAB_SPRITES && app.page == PAGE_SPRITES);
+                 (tabs[i].id == HIT_TAB_SPRITES && app.page == PAGE_SPRITES) ||
+                 (tabs[i].id == HIT_TAB_CHARS && app.page == PAGE_CHARS);
     int enabled = tabs[i].id == HIT_TAB_PROJECTS ||
                   (tabs[i].id == HIT_TAB_PROJECT && app.project) ||
                   (tabs[i].id == HIT_TAB_SPRITES && app.project &&
-                   c64_count(app.project, "spriteSets") > 0);
+                   c64_count(app.project, "spriteSets") > 0) ||
+                  (tabs[i].id == HIT_TAB_CHARS && app.project &&
+                   c64_count(app.project, "charsets") > 0);
     WORD x0 = (WORD)(sx1 + (active ? 0 : 1)), x1 = (WORD)(sx1 + tw);
     WORD y0 = ty, y1 = (WORD)(ty + th - 2);
     draw_fill(x0, y0, x1, y1, active ? PEN_PAPER : PEN_TAB_INACTIVE);

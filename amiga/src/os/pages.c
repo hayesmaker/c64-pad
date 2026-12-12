@@ -556,6 +556,7 @@ static void draw_project(void) {
 
 void page_leave(void) {
   if (app.page == PAGE_SPRITES) sprite_page_leave();
+  if (app.page == PAGE_CHARS) char_page_leave();
   if (app.glist) {
     sync_fields();
     if (app.win) RemoveGList(app.win, app.glist, -1);
@@ -568,6 +569,10 @@ void page_leave(void) {
 void page_draw(void) {
   if (app.page == PAGE_SPRITES) {
     sprite_page_draw();
+    return;
+  }
+  if (app.page == PAGE_CHARS) {
+    char_page_draw();
     return;
   }
   compute_layout();
@@ -584,12 +589,20 @@ void page_show(PageId page) {
   page_leave();
   if (page != PAGE_LIST && !app.project) page = PAGE_LIST;
   if (page == PAGE_SPRITES && c64_count(app.project, "spriteSets") == 0) page = PAGE_PROJECT;
+  if (page == PAGE_CHARS && c64_count(app.project, "charsets") == 0) page = PAGE_PROJECT;
   app.page = page;
   /* the screen's title bar names the worksheet */
   SetWindowTitles(app.win, (UBYTE *)~0,
-                  (UBYTE *)(page == PAGE_SPRITES ? APP_NAME " - Sprite Worksheet" : APP_NAME));
+                  (UBYTE *)(page == PAGE_SPRITES ? APP_NAME " - Sprite Worksheet"
+                            : page == PAGE_CHARS ? APP_NAME " - Character Worksheet"
+                                                 : APP_NAME));
   if (page == PAGE_SPRITES) {
     sprite_page_show();
+    menus_update();
+    return;
+  }
+  if (page == PAGE_CHARS) {
+    char_page_show();
     menus_update();
     return;
   }
@@ -618,7 +631,7 @@ static void show_list(void) {
 
 static void asset_clicked(int hit) {
   if (hit >= HIT_MAPS) set_status("The Screen Worksheet arrives in phase 4.");
-  else if (hit >= HIT_CHARSETS) set_status("The Character Worksheet arrives in phase 3.");
+  else if (hit >= HIT_CHARSETS) open_charset(hit - HIT_CHARSETS);
   else open_sprite_set(hit - HIT_SPRITES);
 }
 
@@ -634,6 +647,17 @@ void open_sprite_set(int index) {
     app.sv.playing = 0;
   }
   page_show(PAGE_SPRITES);
+}
+
+void open_charset(int index) {
+  if (!app.project || index < 0 || (size_t)index >= c64_count(app.project, "charsets")) return;
+  if (index != app.cv.cs) {
+    app.cv.cs = index;
+    app.cv.sel = 0;
+    app.cv.sheet_top = 0;
+    app.cv.ecm_target = -1;
+  }
+  page_show(PAGE_CHARS);
 }
 
 void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
@@ -659,6 +683,9 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
     case HIT_TAB_SPRITES:
       open_sprite_set(app.sv.set);
       return;
+    case HIT_TAB_CHARS:
+      open_charset(app.cv.cs);
+      return;
     case HIT_LIST_UP:
       list_scroll_to(app.list_top - app.list_rows + 1);
       return;
@@ -683,8 +710,9 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
 }
 
 void page_button(UWORD code, WORD x, WORD y, ULONG secs, ULONG micros) {
-  if (app.page == PAGE_SPRITES) {
-    sprite_page_button(code, x, y);
+  if (app.page == PAGE_SPRITES || app.page == PAGE_CHARS) {
+    if (app.page == PAGE_SPRITES) sprite_page_button(code, x, y);
+    else char_page_button(code, x, y);
     if (code == SELECTDOWN && hit_at(x, y) < HIT_SHEET) page_click(x, y, secs, micros);
   } else if (code == SELECTDOWN) {
     page_click(x, y, secs, micros);
@@ -693,12 +721,17 @@ void page_button(UWORD code, WORD x, WORD y, ULONG secs, ULONG micros) {
 
 void page_move(WORD x, WORD y) {
   if (app.page == PAGE_SPRITES) sprite_page_move(x, y);
+  else if (app.page == PAGE_CHARS) char_page_move(x, y);
 }
 
 void page_key(UWORD raw, UWORD qual) {
   int step = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? app.list_rows : 1;
   if (app.page == PAGE_SPRITES) {
     sprite_page_key(raw, qual);
+    return;
+  }
+  if (app.page == PAGE_CHARS) {
+    char_page_key(raw, qual);
     return;
   }
   if (app.page != PAGE_LIST) return;
@@ -743,6 +776,7 @@ void page_tick(void) {
   int was_dirty = app.dirty;
   if (!app.project) return;
   if (app.page == PAGE_SPRITES) sprite_page_tick();
+  else if (app.page == PAGE_CHARS) char_page_tick();
   else sync_fields();
   if (app.dirty && !was_dirty && app.page != PAGE_LIST) draw_status();
   if (!app.dirty) return;
@@ -823,6 +857,7 @@ void project_close(void) {
   app.dirty = 0;
   undo_clear(&app.undo);
   sprite_view_reset();
+  char_view_reset();
   screen_set_palette(c64_palette_find(NULL));
   show_list();
 }
@@ -830,6 +865,7 @@ void project_close(void) {
 static void project_adopt(JNode *p, const char *path) {
   undo_clear(&app.undo);
   sprite_view_reset();
+  char_view_reset();
   app.project = p;
   strncpy(app.project_path, path, PATH_MAX_LEN - 1);
   app.project_path[PATH_MAX_LEN - 1] = 0;

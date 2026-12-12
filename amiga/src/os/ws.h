@@ -20,6 +20,8 @@ typedef struct WsGrid {
   int w, h;          /* in hires pixels: 24x21, 8x8 */
   int bytes_per_row; /* 3 for a sprite, 1 for a char */
   int heavy_rows;    /* a heavy line every n rows (7), or 0 */
+  int heavy_cols;    /* and every n hires columns (8) */
+  int row_first;     /* the first row's number: 1 for sprites, 0 for chars */
   WORD gx, gy, cw, ch; /* origin and size of a hires pixel's cell */
   WORD rows_x;       /* left edge of the row numbers */
   WORD label_h;      /* height of the byte labels row above the grid */
@@ -58,13 +60,14 @@ typedef struct WsRail {
   WORD x, y, w, h; /* left, top, width, height of one tool */
   WORD bottom;     /* cleared down to here */
   int hit_base;    /* tool i is hit id hit_base + i */
+  int cols;        /* 2: tools in pairs side by side (no group rules) */
   WORD top[16], bot[16]; /* where each tool went, for tooltips */
 } WsRail;
 
 /* on(i): whether tool i shows as chosen. */
 void ws_rail_draw(WsRail *r, int (*on)(int i));
 /* Height the rail needs for its tools at tool height h. */
-WORD ws_rail_height(const WsTool *tools, int n, WORD h);
+WORD ws_rail_height(const WsTool *tools, int n, WORD h, int cols);
 
 /* ---- pens and palette */
 
@@ -75,7 +78,8 @@ typedef struct WsPen {
 
 void ws_pens_draw(WORD x0, WORD x1, WORD y, WORD pen_h, const WsPen *pens, int n, int sel,
                   int hit_base, int rows);
-void ws_palette_draw(WORD x0, WORD y, WORD cw, WORD ch, int sel_color, int hit_base);
+/* Colours from `limit` up are greyed and not clickable (sel -1: none). */
+void ws_palette_draw(WORD x0, WORD y, WORD cw, WORD ch, int sel_color, int limit, int hit_base);
 
 /* ---- small things */
 
