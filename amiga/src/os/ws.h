@@ -99,6 +99,13 @@ WORD ws_button(WORD x1, WORD y, const char *label, int primary, int enabled, int
    in w; name and suffix latin1. */
 void ws_title_fit(char *out, size_t size, const char *name, const char *suffix, WORD w);
 
+/* Narrow screens: the title on a row of its own, the buttons on the next
+   (at ws_button_row_y), the double rule under them. ws_content_y is where
+   the page's content starts below either kind of title. */
+WORD ws_button_row_y(int two_rows, WORD y0);
+WORD ws_content_y(int two_rows, WORD y0);
+void ws_title_two_rows(WORD x0, WORD x1, WORD y0, const char *latin1);
+
 /* ---- tooltips: after the pointer rests on something for about 0.4s, a
    box with its name. The screen under the box is kept and put back. */
 

@@ -206,6 +206,7 @@ static void layout(void) {
      beside the grid */
   L.left_w = (WORD)(text_width("Multicolour 1 \267 Light") + wide(L.lh) + 10);
   L.narrow = L.x1 - L.x0 < L.left_w + 12 + 24 * 6 + 60;
+  L.content_y = ws_content_y(L.narrow, L.y0);
   L.lx = L.x0;
   L.left_bottom = (WORD)(L.status_y - 4);
   L.name_y = L.content_y;
@@ -627,6 +628,43 @@ static void anim_name(char *out, size_t size) {
                 1);
 }
 
+static WORD button_w(const char *label) { return (WORD)(text_width(label) + 16); }
+
+/* Narrow screens: the title on its own row, the buttons below it; the
+   page's own buttons first, then Undo and Redo if there is room. */
+static void draw_title_rows(void) {
+  JNode *set = cur_set();
+  WORD y = ws_button_row_y(1, L.y0), bx = L.x1;
+  char title[96], name[32];
+  const char *aid = id_of(set);
+  draw_fill(L.x0, (WORD)(L.y0 - 3), L.x1, (WORD)(L.content_y - 5), PEN_PAPER);
+  if (SV.anim_edit) {
+    const JNode *nm = j_get(set, "name");
+    char set_name[48], both[96];
+    c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0,
+                  set_name, sizeof set_name, 1);
+    anim_name(name, sizeof name);
+    snprintf(both, sizeof both, "%s \267 %s", set_name, name);
+    ws_title_fit(title, sizeof title, both, "", (WORD)(L.x1 - L.x0));
+    ws_title_two_rows(L.x0, L.x1, L.y0, title);
+    bx = button(bx, y, "Done", 1, 1, H_DONE);
+    bx = button((WORD)(bx - 4), y, "Delete", 0, 1, H_ADELETE);
+    bx = button((WORD)(bx - 4), y, "Rename", 0, 1, H_RENAME);
+  } else {
+    title_text(title, sizeof title, (WORD)(L.x1 - L.x0));
+    ws_title_two_rows(L.x0, L.x1, L.y0, title);
+    add_hit(L.x0, (WORD)(L.y0 - 1), (WORD)(L.x0 + text_width(title) + 2),
+            (WORD)(L.y0 + RP->TxHeight + 1), H_SET);
+    bx = button(bx, y, SV.playing ? "Stop" : "Play", SV.playing, SV.anim >= 0, H_PLAY);
+    bx = button((WORD)(bx - 4), y, "Edit", 0, SV.anim >= 0, H_EDIT);
+    bx = button((WORD)(bx - 4), y, "Anim", 0, 1, H_ANIM);
+  }
+  if (bx - L.x0 >= button_w("Undo") + button_w("Redo") + 14) {
+    bx = button((WORD)(bx - 10), y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
+    button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
+  }
+}
+
 static void draw_title_row(void) {
   JNode *set = cur_set();
   JNode *anims = c64_animations(set);
@@ -635,6 +673,10 @@ static void draw_title_row(void) {
   const char *aid = id_of(set);
   int show_anim;
   remove_hits(H_UNDO, H_SET);
+  if (L.narrow) {
+    draw_title_rows();
+    return;
+  }
   draw_fill(L.x0, y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
   bx = button(L.x1, y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
   bx = button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
@@ -1077,7 +1119,7 @@ static void choose_pen(int v) {
   if (L.narrow && grid_shown()) {
     /* the swatches have no names: say which pen it is */
     char buf[56], t[96];
-    snprintf(t, sizeof t, "%s (click it again for the colours)", pen_label(v, buf, sizeof buf));
+    snprintf(t, sizeof t, "%s", pen_label(v, buf, sizeof buf));
     set_status(t);
   }
 }
@@ -1414,8 +1456,7 @@ static void toggle_details(void) {
   SV.details = !SV.details;
   /* the name field comes and goes with them */
   reshow();
-  set_status(SV.details ? "Pens and colours: P goes back to the grid."
-                        : "The grid: P shows the pens and colours.");
+  set_status(SV.details ? "P: back to the grid" : "P: pens and colours");
 }
 
 /* ---- animations */

@@ -249,6 +249,7 @@ static void layout(void) {
   /* the sheet along the bottom: room for 256 entries */
   L.left_w = (WORD)(text_width("Multicolour 1 \267 Light") + wide(L.lh) + 10);
   L.narrow = L.x1 - L.x0 < L.left_w + 12 + 260;
+  L.content_y = ws_content_y(L.narrow, L.y0);
   layout_sheet((WORD)(L.x1 - L.x0));
   L.vis_rows = 256 / L.cols;
   sheet_h = (WORD)(L.vis_rows * L.pitch_y);
@@ -715,34 +716,56 @@ static void draw_rail(void) {
   if (edit_shown()) ws_rail_draw(&rail, tool_on);
 }
 
+/* The char's attribute, for its button. */
+static void attr_label(char *label, size_t size) {
+  JNode *cs = cur_cs();
+  char utf8[64], lat[32];
+  int a = c64_char_attribute(cs, (size_t)CV.sel);
+  c64_attribute_label(cs, a, utf8, sizeof utf8);
+  c64_to_latin1(utf8, strlen(utf8), lat, sizeof lat, 1);
+  if (a) snprintf(label, size, "Attr %X: %.12s", a, lat);
+  else snprintf(label, size, "Attr: None");
+}
+
+static WORD button_w(const char *label) { return (WORD)(text_width(label) + 16); }
+
 static void draw_title_row(void) {
   JNode *cs = cur_cs();
   const JNode *nm = j_get(cs, "name");
-  WORD y = (WORD)(L.y0 - 3), bx;
-  char name[64], suffix[24], title[96];
+  WORD y = ws_button_row_y(L.narrow, L.y0), bx;
+  char name[64], suffix[24], title[96], label[48];
   const char *aid = id_of(cs);
-  remove_hits(H_UNDO, H_SET);
-  draw_fill(L.x0, y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
-  bx = ws_button(L.x1, y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
-  bx = ws_button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
-  if (L.narrow) {
-    /* the editor or the sheet (Tab) */
-    bx = ws_button((WORD)(bx - 10), y, CV.sheet_view ? "Edit" : "Chars", 1, 1, H_VIEW);
-  }
   c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
                 sizeof name, 1);
   snprintf(suffix, sizeof suffix, count() > 256 ? " [$%03X \267 %d]" : " [$%02X \267 %d]", CV.sel,
            CV.sel);
+  attr_label(label, sizeof label);
+  remove_hits(H_UNDO, H_SET);
+  if (L.narrow) {
+    /* the title above, then the buttons that fit: the view, Undo and
+       Redo, the attribute */
+    const char *view = CV.sheet_view ? "Edit" : "Chars";
+    WORD room = (WORD)(L.x1 - L.x0), undo_w = (WORD)(button_w("Undo") + button_w("Redo") + 14);
+    draw_fill(L.x0, (WORD)(L.y0 - 3), L.x1, (WORD)(L.content_y - 5), PEN_PAPER);
+    ws_title_fit(title, sizeof title, name, suffix, room);
+    ws_title_two_rows(L.x0, L.x1, L.y0, title);
+    bx = ws_button(L.x1, y, view, 1, 1, H_VIEW);
+    if (bx - L.x0 >= undo_w) {
+      bx = ws_button((WORD)(bx - 10), y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
+      bx = ws_button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
+    }
+    if (bx - L.x0 >= button_w(label) + 10) ws_button((WORD)(bx - 10), y, label, 0, 1, H_ATTR);
+    else if (bx - L.x0 >= button_w("Attr") + 10) ws_button((WORD)(bx - 10), y, "Attr", 0, 1, H_ATTR);
+    add_hit(L.x0, (WORD)(L.y0 - 1), (WORD)(L.x0 + text_width(title) + 2),
+            (WORD)(L.y0 + RP->TxHeight + 1), H_SET);
+    return;
+  }
+  draw_fill(L.x0, y, L.x1, (WORD)(L.y0 + RP->TxHeight + 1), PEN_PAPER);
+  bx = ws_button(L.x1, y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
+  bx = ws_button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
   {
     /* the char's attribute, as a button, if the title still fits beside it */
-    char label[48], utf8[64], lat[32];
-    WORD ax;
-    int a = c64_char_attribute(cs, (size_t)CV.sel);
-    c64_attribute_label(cs, a, utf8, sizeof utf8);
-    c64_to_latin1(utf8, strlen(utf8), lat, sizeof lat, 1);
-    if (a) snprintf(label, sizeof label, "Attr %X: %.12s", a, lat);
-    else snprintf(label, sizeof label, "Attr: None");
-    ax = (WORD)(bx - 10 - text_width(label) - 16);
+    WORD ax = (WORD)(bx - 10 - button_w(label));
     ws_title_fit(title, sizeof title, name, suffix, (WORD)(ax - 12 - L.x0));
     if (text_width(title) <= ax - 12 - L.x0) {
       ws_button((WORD)(bx - 10), y, label, 0, 1, H_ATTR);
@@ -1323,7 +1346,7 @@ static void toggle_view(void) {
   if (!L.narrow) return;
   CV.sheet_view = !CV.sheet_view;
   char_page_draw();
-  if (CV.sheet_view) set_status("Click a char to choose it; click it again (or Tab) to edit it.");
+  if (CV.sheet_view) set_status("Click a char, then again to edit it.");
   else show_summary();
 }
 

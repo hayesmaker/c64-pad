@@ -310,6 +310,21 @@ void ws_title_fit(char *out, size_t size, const char *name_in, const char *suffi
   }
 }
 
+WORD ws_button_row_y(int two_rows, WORD y0) {
+  return (WORD)(two_rows ? y0 + RP->TxHeight + 4 : y0 - 3);
+}
+
+WORD ws_content_y(int two_rows, WORD y0) {
+  return (WORD)(two_rows ? ws_button_row_y(1, y0) + line_height() + 2 + 14 : y0 + RP->TxHeight + 14);
+}
+
+void ws_title_two_rows(WORD x0, WORD x1, WORD y0, const char *s) {
+  WORD rule = (WORD)(ws_button_row_y(1, y0) + line_height() + 2 + 4);
+  draw_text(x0, y0, PEN_TEXT, s);
+  draw_hline(x0, x1, rule, PEN_RULE);
+  draw_hline(x0, x1, (WORD)(rule + 2), PEN_RULE);
+}
+
 /* ---- tooltips */
 
 static struct {

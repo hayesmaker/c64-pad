@@ -146,7 +146,9 @@ void draw_status(void) {
     c64_to_latin1(app.project_path, strlen(app.project_path), path, sizeof path, 1);
     pw = text_width(path);
     if (pw > (lay.x1 - lay.x0) / 2) pw = (WORD)((lay.x1 - lay.x0) / 2);
-    draw_text_fit((WORD)(lay.x1 - pw), y, pw, PEN_MUTED, path);
+    /* narrow screens: a message takes the whole line, the path waits */
+    if (app.status[0] && lay.x1 - lay.x0 < 400) pw = -12;
+    else draw_text_fit((WORD)(lay.x1 - pw), y, pw, PEN_MUTED, path);
     draw_text_fit(lay.x0, y, (WORD)(lay.x1 - lay.x0 - pw - 12),
                   app.dirty ? PEN_MUTED : PEN_PRIMARY,
                   app.status[0] ? app.status
