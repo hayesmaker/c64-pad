@@ -23,6 +23,7 @@ const { createSpriteSet } = await import('@/c64/sprite-set')
 const { createSprite } = await import('@/c64/sprite')
 const { createCharset } = await import('@/c64/charset')
 const { createCharmap } = await import('@/c64/charmap')
+const { ModelError } = await import('@/c64/errors')
 const { exportProjectFile, importProjectFile } =
   await import('@/storage/project-file')
 
@@ -479,3 +480,331 @@ writeFileSync(
 )
 
 console.log(`${readdirSync(outDir).length} fixture files in ${outDir}`)
+
+// ---- pixel operations (src/c64/bitmap.ts)
+// bitmap-ops.txt: "op shape mode args in-hex out-hex", one per line.
+{
+  const bm = await import('@/c64/bitmap')
+  const hex = (b: Uint8Array) => Buffer.from(b).toString('hex')
+  const lines: Array<string> = []
+  const shapes = [
+    ['sprite', bm.SPRITE_SHAPE],
+    ['char', bm.CHAR_SHAPE],
+  ] as const
+  const shifts = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [3, -2],
+    [-13, 25],
+  ]
+  for (const [shapeName, shape] of shapes) {
+    const n = bm.byteLength(shape)
+    for (const mode of ['hires', 'multicolor'] as const) {
+      const w = bm.pixelWidth(shape, mode)
+      const max = bm.maxPixelValue(mode)
+      for (let seed = 1; seed <= 6; seed++) {
+        // dense noise, and sparse noise with big areas for fills
+        const bytes =
+          seed % 2 ? noise(n, seed * 31) : noise(n, seed * 17, seed * 2)
+        const add = (op: string, args: string, out: Uint8Array) =>
+          lines.push(
+            `${op} ${shapeName} ${mode} ${args} ${hex(bytes)} ${hex(out)}`,
+          )
+        add('fliph', '-', bm.flipHorizontal(bytes, shape, mode))
+        add('flipv', '-', bm.flipVertical(bytes, shape, mode))
+        add('invert', '-', bm.invert(bytes))
+        for (const [dx, dy] of shifts) {
+          add('shift', `${dx},${dy}`, bm.shift(bytes, shape, mode, dx, dy))
+        }
+        for (let k = 0; k < 5; k++) {
+          const x = (seed * 5 + k * 7) % w
+          const y = (seed * 3 + k * 11) % shape.rows
+          const v = (seed + k) % (max + 1)
+          add(
+            'fill',
+            `${x},${y},${v}`,
+            bm.floodFill(bytes, shape, mode, x, y, v),
+          )
+          add('set', `${x},${y},${v}`, bm.setPixel(bytes, shape, mode, x, y, v))
+        }
+      }
+    }
+  }
+  writeFileSync(join(outDir, 'bitmap-ops.txt'), lines.join('\n') + '\n')
+}
+
+// ---- sprite set editing (src/c64/sprite-set.ts, sprite.ts, project.ts)
+// sprite-script.txt: one command per line, run on the full project.
+// sprite-script.out: "=== <command>" then the result: the project's
+// spriteSets as the file writes them, "error" when the app refuses, or the
+// output of seq / render.
+{
+  const sp = await import('@/c64/sprite')
+  const ss = await import('@/c64/sprite-set')
+  const pr = await import('@/c64/project')
+  const replacer = (_key: string, value: unknown) =>
+    value instanceof Uint8Array
+      ? { $bytes: Buffer.from(value).toString('base64') }
+      : value
+  const script = `
+pixel 0 2 3 4 1
+pixel 0 2 3 4 1
+pixel 0 0 11 20 3
+fill 0 0 5 5 2
+fill 0 1 0 0 1
+fliph 0 2
+flipv 0 1
+shift 0 3 -1 0
+shift 0 3 2 -5
+invert 0 4
+clear 0 4
+mode 0 2 hires
+mode 0 2 hires
+mode 0 1 multicolor
+color 0 3 7
+mc 0 1 4
+mc 0 2 0
+expand 0 0 expandX
+expand 0 0 expandY
+expand 0 2 expandX
+name 0 2 Walk ✓ renamed
+paste 0 4 1
+add 0 2
+add 0 1
+dup 0 3
+dup 0 0
+dup 0 1
+render 0 0 1
+render 0 0 0
+render 0 2 1
+render 0 1 1
+remove 0 3
+remove 0 0
+move 0 0 4
+move 0 5 1
+overlay 0 1 1
+overlay 0 0 1
+overlay 0 2 0
+overlay 0 3 4
+overlay 0 3 -1
+addoverlay 0 3
+addoverlay 0 3
+addoverlay 0 4
+seq 0 0
+anim-add 0
+anim-speed 0 1 25
+anim-speed 0 1 0
+anim-mode 0 1 pingpong
+anim-frames 0 1 2,3,4,2
+seq 0 1
+anim-mode 0 1 loop
+seq 0 1
+remove 0 2
+seq 0 1
+seq 0 0
+anim-remove 0 0
+set-add
+set-add
+set-name 2 Sprites 5
+set-add
+set-dup 0
+set-dup 1
+add 1 0
+dup 1 0
+set-remove 2
+anim-add 1
+`
+    .trim()
+    .split('\n')
+  writeFileSync(join(outDir, 'sprite-script.txt'), script.join('\n') + '\n')
+
+  idCounter = 1000
+  let p = importProjectFile(fileText(fullText))
+  const out: Array<string> = []
+  for (const line of script) {
+    const [cmd, ...a] = line.split(' ')
+    const s = Number(a[0])
+    const n = a.map(Number)
+    const set = () => p.spriteSets[s]
+    const sprite = (i: number) => set().sprites[i]
+    const onSet = (
+      f: (x: (typeof p.spriteSets)[number]) => (typeof p.spriteSets)[number],
+    ) => (p = pr.updateAsset(p, 'spriteSets', set().id, f))
+    const onSprite = (
+      i: number,
+      f: (x: ReturnType<typeof sprite>) => ReturnType<typeof sprite>,
+    ) => onSet((x) => ss.updateSprite(x, sprite(i).id, f))
+    let result: string | null = null
+    try {
+      switch (cmd) {
+        case 'pixel':
+          onSprite(n[1], (x) => sp.setSpritePixel(x, n[2], n[3], n[4]))
+          break
+        case 'fill':
+          onSprite(n[1], (x) => sp.fillSprite(x, n[2], n[3], n[4]))
+          break
+        case 'fliph':
+          onSprite(n[1], sp.flipSpriteHorizontal)
+          break
+        case 'flipv':
+          onSprite(n[1], sp.flipSpriteVertical)
+          break
+        case 'shift':
+          onSprite(n[1], (x) => sp.shiftSprite(x, n[2], n[3]))
+          break
+        case 'invert':
+          onSprite(n[1], sp.invertSprite)
+          break
+        case 'clear':
+          onSprite(n[1], sp.clearSprite)
+          break
+        case 'mode':
+          onSprite(n[1], (x) => sp.setSpriteMode(x, a[2] as 'hires'))
+          break
+        case 'color':
+          onSprite(n[1], (x) => sp.setSpriteColor(x, n[2] as never))
+          break
+        case 'mc':
+          onSet((x) =>
+            ss.setMulticolors(x, {
+              [n[1] === 1 ? 'multicolor1' : 'multicolor2']: n[2],
+            }),
+          )
+          break
+        case 'expand':
+          onSprite(n[1], (x) => ({ ...x, [a[2]]: !x[a[2] as 'expandX'] }))
+          break
+        case 'name':
+          onSprite(n[1], (x) => ({ ...x, name: a.slice(2).join(' ') }))
+          break
+        case 'paste': {
+          const from = sprite(n[2])
+          onSprite(n[1], (x) => ({
+            ...x,
+            data: from.data.slice(),
+            mode: from.mode,
+          }))
+          break
+        }
+        case 'add':
+          onSet((x) =>
+            ss.addSprite(
+              x,
+              sp.createSprite({
+                name: `Sprite ${x.sprites.length}`,
+                mode: sprite(n[1]).mode,
+              }),
+            ),
+          )
+          break
+        case 'dup':
+          onSet((x) => ss.duplicateSprite(x, sprite(n[1]).id))
+          break
+        case 'remove':
+          onSet((x) => ss.removeSprite(x, sprite(n[1]).id))
+          break
+        case 'move':
+          onSet((x) => ss.moveSprite(x, n[1], n[2]))
+          break
+        case 'overlay':
+          onSet((x) =>
+            ss.setOverlay(
+              x,
+              sprite(n[1]).id,
+              n[2] < 0 ? null : sprite(n[2]).id,
+            ),
+          )
+          break
+        case 'addoverlay':
+          onSet((x) => ss.addOverlaySprite(x, sprite(n[1]).id).set)
+          break
+        case 'anim-add': {
+          const id = crypto.randomUUID()
+          onSet((x) =>
+            ss.addAnimation(x, {
+              id,
+              name: `Animation ${x.animations.length + 1}`,
+              frames: ss
+                .frameSprites(x)
+                .slice(0, 2)
+                .map((f) => f.id),
+            }),
+          )
+          break
+        }
+        case 'anim-speed':
+          onSet((x) =>
+            ss.updateAnimation(x, x.animations[n[1]].id, (an) => ({
+              ...an,
+              speed: n[2],
+            })),
+          )
+          break
+        case 'anim-mode':
+          onSet((x) =>
+            ss.updateAnimation(x, x.animations[n[1]].id, (an) => ({
+              ...an,
+              mode: a[2] as 'loop',
+            })),
+          )
+          break
+        case 'anim-frames':
+          onSet((x) =>
+            ss.updateAnimation(x, x.animations[n[1]].id, (an) => ({
+              ...an,
+              frames: a[2].split(',').map((i) => x.sprites[Number(i)].id),
+            })),
+          )
+          break
+        case 'anim-remove':
+          onSet((x) => ss.removeAnimation(x, x.animations[n[1]].id))
+          break
+        case 'seq': {
+          const anim = set().animations[n[1]]
+          result = ss
+            .animationSequence(anim)
+            .map((id) => set().sprites.findIndex((x) => x.id === id))
+            .join(',')
+          break
+        }
+        case 'render':
+          result = Array.from(
+            ss.renderSprite(set(), sprite(n[1]), { withOverlay: n[2] === 1 }),
+          ).join(',')
+          break
+        case 'set-add':
+          p = pr.addAsset(
+            p,
+            'spriteSets',
+            ss.createSpriteSet({
+              name: (() => {
+                let k = p.spriteSets.length + 1
+                while (p.spriteSets.some((x) => x.name === `Sprites ${k}`)) k++
+                return `Sprites ${k}`
+              })(),
+            }),
+          )
+          break
+        case 'set-name':
+          p = pr.renameAsset(p, 'spriteSets', set().id, a.slice(1).join(' '))
+          break
+        case 'set-dup':
+          p = pr.duplicateAsset(p, 'spriteSets', set().id)
+          break
+        case 'set-remove':
+          p = pr.removeSpriteSet(p, set().id)
+          break
+        default:
+          throw new Error(`unknown command ${cmd}`)
+      }
+    } catch (e) {
+      if (!(e instanceof ModelError || e instanceof RangeError)) throw e
+      result = 'error'
+    }
+    out.push(`=== ${line}`)
+    out.push(result ?? JSON.stringify(p.spriteSets, replacer, 2))
+  }
+  writeFileSync(join(outDir, 'sprite-script.out'), out.join('\n') + '\n')
+}

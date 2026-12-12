@@ -59,6 +59,11 @@ char *c64_project_save(JNode *project, size_t *out_len);
  */
 JNode *c64_project_new(const char *name, const char *iso_now);
 
+/* createSprite(init) and createSpriteSet(init): init (an object, or NULL) is
+   spread over the defaults and freed. NULL when out of memory or invalid. */
+JNode *c64_sprite_create(JNode *init);
+JNode *c64_sprite_set_create(JNode *init);
+
 /* A string field's UTF-8 text ("" when missing or not a string). */
 const char *c64_text(const JNode *obj, const char *key, size_t *len);
 /* Items in one of a project's lists ("spriteSets", "charsets", "maps"). */

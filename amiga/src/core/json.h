@@ -93,6 +93,16 @@ int j_remove(JNode *obj, const char *key);
 /* Arrays. j_push takes ownership (val is freed on failure). */
 int j_push(JNode *arr, JNode *val);
 
+/* Deep equality (object keys in order, as JSON.stringify would compare). */
+int j_equal(const JNode *a, const JNode *b);
+/* Roughly how much memory a tree takes, for budgeting undo history. */
+size_t j_mem_size(const JNode *n);
+
+/* Arrays: insert at index (ownership taken, freed on failure); take out the
+   item at index, which the caller then owns (NULL if out of range). */
+int j_insert(JNode *arr, size_t index, JNode *val);
+JNode *j_take_at(JNode *arr, size_t index);
+
 /* Value helpers. */
 int j_is_string(const JNode *n, const char *s);
 /* 1 if n is a number holding an integer in long range (stored in *out). */

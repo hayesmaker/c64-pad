@@ -281,6 +281,89 @@ JNode *j_clone(const JNode *n) {
   }
 }
 
+int j_equal(const JNode *a, const JNode *b) {
+  size_t i;
+  if (a == b) return 1;
+  if (!a || !b || a->type != b->type) return 0;
+  switch (a->type) {
+    case J_NUMBER:
+    case J_STRING:
+      return a->u.text.len == b->u.text.len &&
+             memcmp(a->u.text.s, b->u.text.s, a->u.text.len) == 0;
+    case J_ARRAY:
+      if (a->u.arr.n != b->u.arr.n) return 0;
+      for (i = 0; i < a->u.arr.n; i++) {
+        if (!j_equal(a->u.arr.items[i], b->u.arr.items[i])) return 0;
+      }
+      return 1;
+    case J_OBJECT:
+      if (a->u.obj.n != b->u.obj.n) return 0;
+      for (i = 0; i < a->u.obj.n; i++) {
+        const JStr *ka = &a->u.obj.keys[i], *kb = &b->u.obj.keys[i];
+        if (ka->len != kb->len || memcmp(ka->s, kb->s, ka->len) != 0) return 0;
+        if (!j_equal(a->u.obj.vals[i], b->u.obj.vals[i])) return 0;
+      }
+      return 1;
+    case J_BYTES:
+      return a->u.bytes.n == b->u.bytes.n &&
+             memcmp(a->u.bytes.p, b->u.bytes.p, a->u.bytes.n) == 0;
+    case J_WORDS:
+      return a->u.words.n == b->u.words.n &&
+             memcmp(a->u.words.p, b->u.words.p, a->u.words.n * 2) == 0;
+    default:
+      return 1;
+  }
+}
+
+size_t j_mem_size(const JNode *n) {
+  size_t size, i;
+  if (!n) return 0;
+  size = sizeof(JNode) + 8; /* allocator overhead, roughly */
+  switch (n->type) {
+    case J_NUMBER:
+    case J_STRING:
+      return size + n->u.text.len + 1 + 8;
+    case J_ARRAY:
+      size += n->u.arr.cap * sizeof(JNode *) + 8;
+      for (i = 0; i < n->u.arr.n; i++) size += j_mem_size(n->u.arr.items[i]);
+      return size;
+    case J_OBJECT:
+      size += n->u.obj.cap * (sizeof(JStr) + sizeof(JNode *)) + 16;
+      for (i = 0; i < n->u.obj.n; i++) {
+        size += n->u.obj.keys[i].len + 1 + 8 + j_mem_size(n->u.obj.vals[i]);
+      }
+      return size;
+    case J_BYTES:
+      return size + n->u.bytes.n + 8;
+    case J_WORDS:
+      return size + n->u.words.n * 2 + 8;
+    default:
+      return size;
+  }
+}
+
+int j_insert(JNode *arr, size_t index, JNode *val) {
+  size_t n;
+  if (!j_push(arr, val)) return 0;
+  n = arr->u.arr.n;
+  if (index < n - 1) {
+    memmove(&arr->u.arr.items[index + 1], &arr->u.arr.items[index],
+            (n - 1 - index) * sizeof(JNode *));
+    arr->u.arr.items[index] = val;
+  }
+  return 1;
+}
+
+JNode *j_take_at(JNode *arr, size_t index) {
+  JNode *v;
+  if (!arr || arr->type != J_ARRAY || index >= arr->u.arr.n) return NULL;
+  v = arr->u.arr.items[index];
+  memmove(&arr->u.arr.items[index], &arr->u.arr.items[index + 1],
+          (arr->u.arr.n - index - 1) * sizeof(JNode *));
+  arr->u.arr.n--;
+  return v;
+}
+
 int j_is_string(const JNode *n, const char *s) {
   return n && n->type == J_STRING && n->u.text.len == strlen(s) &&
          memcmp(n->u.text.s, s, n->u.text.len) == 0;

@@ -276,6 +276,11 @@ bad:
   return NULL;
 }
 
+JNode *c64_sprite_create(JNode *init) {
+  Ctx c = {NULL, 0, MODEL_OK};
+  return create_sprite(&c, init);
+}
+
 /* ---- createSpriteSet({ ...set, sprites: set.sprites.map(createSprite) }) */
 
 /* createSprite({ name }) */
@@ -323,6 +328,11 @@ oom:
   j_free(init);
   no_memory(c);
   return NULL;
+}
+
+JNode *c64_sprite_set_create(JNode *init) {
+  Ctx c = {NULL, 0, MODEL_OK};
+  return create_sprite_set(&c, init);
 }
 
 /* A stored sprite set: its sprites go through createSprite first. */

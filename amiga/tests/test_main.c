@@ -7,12 +7,14 @@ void test_palette(void);
 void test_json(void);
 void test_model(void);
 void test_text(void);
+void test_sprites(void);
 
 int main(void) {
   test_palette();
   test_json();
   test_model();
   test_text();
+  test_sprites();
   if (test_failures) {
     fprintf(stderr, "%d of %d checks failed\n", test_failures, test_checks);
     return 1;
