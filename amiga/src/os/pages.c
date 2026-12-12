@@ -393,7 +393,8 @@ static void sync_fields(void) {
   static const char *keys[3] = {"name", "program", "dateDesigned"};
   struct Gadget *gs[3];
   int i;
-  if (!app.project || !app.glist) return;
+  /* only the project page has these fields (other pages have gadgets too) */
+  if (!app.project || !app.glist || !app.g_name || !app.g_program || !app.g_date) return;
   gs[0] = app.g_name;
   gs[1] = app.g_program;
   gs[2] = app.g_date;

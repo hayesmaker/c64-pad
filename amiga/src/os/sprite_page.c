@@ -265,8 +265,14 @@ static void draw_cell(int hx, int y) {
   y0 = (WORD)(L.gy + y * L.ch + 1);
   x1 = (WORD)(L.gx + (hx + span) * L.cw - 1);
   y1 = (WORD)(L.gy + (y + 1) * L.ch - 1);
-  if (L.cw < 4) x0--;
-  if (L.ch < 4) y0--;
+  if (SV.no_minor) {
+    /* only the heavy lines: cells meet, except at a byte or 7-row line */
+    if (hx % 8) x0--;
+    if (y % 7) y0--;
+  } else {
+    if (L.cw < 4) x0--;
+    if (L.ch < 4) y0--;
+  }
   draw_fill(x0, y0, x1, y1, e >= 0 ? (ULONG)PEN_C64(e) : bg_pen());
   /* the layer not being edited: a dot, under or over the edited one */
   if (o >= 0 && (on_top || e < 0)) {
@@ -1296,6 +1302,12 @@ void sprite_page_vanilla(UWORD ch, UWORD qual) {
     case 'v': transform(RAIL_FLIP_V); break;
     case 'i': transform(RAIL_INVERT); break;
     case 'm': set_mode(!cur_mc()); break;
+    case 'g':
+      SV.no_minor = !SV.no_minor;
+      draw_grid();
+      set_status(SV.no_minor ? "Fine grid lines off (G shows them)."
+                             : "Fine grid lines on (G hides them).");
+      break;
     case 'x': toggle_expand("expandX"); break;
     case 'y': toggle_expand("expandY"); break;
     case '1':

@@ -83,6 +83,7 @@ typedef struct SpriteView {
   int pen_hires, pen_mc;    /* the pen chosen in each mode */
   int bg;                   /* behind transparent pixels: -1 paper, else C64 */
   int hex;                  /* data bytes in hex */
+  int no_minor;             /* no fine lines between pixels (G) */
   int strip_top;            /* first sprite shown in the strip */
   int anim, playing;        /* animation index (-1 none) and preview */
   int anim_step, anim_frames;
