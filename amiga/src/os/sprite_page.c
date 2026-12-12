@@ -57,7 +57,9 @@ enum {
   H_Y2,
   H_BG,
   H_DATA,
-  H_ADD,     /* the strip */
+  H_ADD,     /* the strip: H_ADD..H_STRIP_R */
+  H_STRIP_L,
+  H_STRIP_R,
   H_UNDO,    /* the title row: H_UNDO..H_SET */
   H_REDO,
   H_ANIM,
@@ -568,29 +570,38 @@ static void draw_rail(void) {
 
 /* ---- the strip of sprites and the title row */
 
-/* The strip scrolls to keep the selected sprite in view (cursor keys
-   step through them). */
+/* The strip scrolls to keep the selected sprite in view; its < and >
+   (and the cursor keys) step the selection one sprite. */
 static int strip_capacity(WORD *first_x, WORD *add_x) {
-  WORD add_w = (WORD)(text_width("+ Add") + 16);
+  WORD add_w = (WORD)(text_width("+ Add") + 16), arrow = wide(L.lh);
   WORD room;
-  *first_x = (WORD)(L.rail_x + 2);
+  *first_x = (WORD)(L.rail_x + arrow + 4);
   *add_x = (WORD)(L.x1 - add_w);
-  room = (WORD)(*add_x - 8 - *first_x);
+  room = (WORD)(*add_x - 8 - arrow - *first_x);
   return room > 0 ? room / (L.thumb_w + 4) : 0;
 }
 
 static void draw_strip(void) {
   JNode *set = cur_set();
-  WORD first_x, add_x, y = L.strip_y, x;
+  WORD first_x, add_x, y = L.strip_y, x, arrow = wide(L.lh);
+  WORD ty = (WORD)(y + (L.thumb_h - RP->TxHeight) / 2);
   int cap = strip_capacity(&first_x, &add_x), n = (int)c64_sprite_count(set), i;
   remove_hits(H_THUMB, H_LAST);
-  remove_hits(H_ADD, H_ADD);
+  remove_hits(H_ADD, H_STRIP_R);
   draw_fill(L.rail_x, (WORD)(y - 2), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
   if (cap < 1) cap = 1;
   if (SV.sprite < SV.strip_top) SV.strip_top = SV.sprite;
   if (SV.sprite >= SV.strip_top + cap) SV.strip_top = SV.sprite - cap + 1;
   if (SV.strip_top > n - cap) SV.strip_top = n - cap;
   if (SV.strip_top < 0) SV.strip_top = 0;
+  if (SV.sprite > 0) {
+    draw_text((WORD)(first_x - arrow - 2), ty, PEN_TEXT, "<");
+    add_hit(L.rail_x, y, (WORD)(first_x - 2), (WORD)(y + L.thumb_h), H_STRIP_L);
+  }
+  if (SV.sprite < n - 1) {
+    draw_text((WORD)(add_x - arrow - 2), ty, PEN_TEXT, ">");
+    add_hit((WORD)(add_x - arrow - 4), y, (WORD)(add_x - 4), (WORD)(y + L.thumb_h), H_STRIP_R);
+  }
   x = first_x;
   for (i = SV.strip_top; i < n && i < SV.strip_top + cap; i++) {
     JNode *s = c64_sprite_at(set, (size_t)i);
@@ -1233,6 +1244,8 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
       break;
     case H_ADD: add_sprite(); break;
     case H_SET: next_set(1); break;
+    case H_STRIP_L: select_sprite(SV.sprite - 1); break;
+    case H_STRIP_R: select_sprite(SV.sprite + 1); break;
     case H_UNDO: do_undo(0); break;
     case H_REDO: do_undo(1); break;
     case H_ANIM: next_animation(1); break;
