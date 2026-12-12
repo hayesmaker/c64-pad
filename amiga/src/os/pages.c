@@ -585,6 +585,9 @@ void page_show(PageId page) {
   if (page != PAGE_LIST && !app.project) page = PAGE_LIST;
   if (page == PAGE_SPRITES && c64_count(app.project, "spriteSets") == 0) page = PAGE_PROJECT;
   app.page = page;
+  /* the screen's title bar names the worksheet */
+  SetWindowTitles(app.win, (UBYTE *)~0,
+                  (UBYTE *)(page == PAGE_SPRITES ? APP_NAME " - Sprite Worksheet" : APP_NAME));
   if (page == PAGE_SPRITES) {
     sprite_page_show();
     menus_update();

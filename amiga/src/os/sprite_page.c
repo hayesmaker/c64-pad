@@ -497,18 +497,14 @@ static void draw_palette(void) {
   }
 }
 
+static void draw_title_row(void);
+
 static void draw_left(void) {
   JNode *s = cur_sprite();
   WORD x0 = L.x0, x1 = (WORD)(L.x0 + L.left_w), half = (WORD)(L.left_w / 2), cw;
   int mc = cur_mc(), long_labels = text_width("Single colour") + 8 < half;
-  char label[48];
-  long base = c64_overlay_base(cur_set(), (size_t)SV.sprite);
-  long over = c64_overlay_of(cur_set(), (size_t)SV.sprite);
   remove_hits(H_MODE_HI, H_BG);
   draw_fill(x0, L.content_y, x1, (WORD)(L.status_y - 4), PEN_PAPER);
-  /* "Sprite 3" (and the layer) before the name gadget */
-  snprintf(label, sizeof label, "%d%s", SV.sprite, base >= 0 ? " front" : over >= 0 ? " back" : "");
-  draw_text(x0, (WORD)(L.name_y + 3), PEN_MUTED, label);
   draw_toggle(x0, L.mode_y, (WORD)(x0 + half - 2), long_labels ? "Single colour" : "Single",
               !mc, H_MODE_HI);
   draw_toggle((WORD)(x0 + half + 2), L.mode_y, x1, long_labels ? "Multi-colour" : "Multi", mc,
@@ -527,6 +523,9 @@ static void draw_left(void) {
     draw_frame(bx, by, (WORD)(bx + wide(6)), (WORD)(by + 5), PEN_RULE);
   }
   draw_preview();
+  /* the fill above went over the name gadget, and the title shows the index */
+  if (g_name) RefreshGList(g_name, app.win, NULL, 1);
+  draw_title_row();
 }
 
 /* ---- the rail */
@@ -641,26 +640,29 @@ static WORD button(WORD x1, WORD y, const char *label, int primary, int enabled,
   return x0;
 }
 
-/* "SPRITE WORKSHEET: <SET NAME>", cut to fit in w (ASCII upper-cased). */
+/* "<SET NAME> [3]" (with the layer of an overlay pair), the set name
+   upper-cased (ASCII) and cut to fit in w. */
 static void title_text(char *out, size_t size, WORD w) {
-  const JNode *nm = j_get(cur_set(), "name");
-  char name[64];
+  JNode *set = cur_set();
+  const JNode *nm = j_get(set, "name");
+  long base = c64_overlay_base(set, (size_t)SV.sprite);
+  long over = c64_overlay_of(set, (size_t)SV.sprite);
+  char name[64], suffix[24];
   size_t n, i;
   c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, name,
                 sizeof name, 1);
   for (i = 0; name[i]; i++) {
     if (name[i] >= 'a' && name[i] <= 'z') name[i] = (char)(name[i] - 32);
   }
-  snprintf(out, size, "SPRITE WORKSHEET: %s", name);
-  n = strlen(out);
+  if (c64_sprite_count(set) == 0) suffix[0] = 0;
+  else snprintf(suffix, sizeof suffix, " [%d%s]", SV.sprite,
+                base >= 0 ? " FRONT" : over >= 0 ? " BACK" : "");
+  snprintf(out, size, "%s%s", name, suffix);
   if (text_width(out) <= w) return;
-  while (n > 19) {
-    out[--n] = 0;
-    snprintf(out + n, size - n, "...");
+  for (n = strlen(name); n > 1; n--) {
+    snprintf(out, size, "%.*s...%s", (int)(n - 1), name, suffix);
     if (text_width(out) <= w) return;
-    out[n] = 0;
   }
-  strcpy(out, "SPRITE WORKSHEET");
 }
 
 static void draw_title_row(void) {
@@ -687,8 +689,7 @@ static void draw_title_row(void) {
   /* the Anim button goes if the title would not fit beside it */
   ax = (WORD)(bx - 4 - text_width(label) - 16);
   title_text(title, sizeof title, (WORD)(ax - 12 - L.x0));
-  show_anim = text_width(title) <= ax - 12 - L.x0 &&
-              text_width("SPRITE WORKSHEET: ...") <= ax - 12 - L.x0;
+  show_anim = text_width(title) <= ax - 12 - L.x0;
   if (show_anim) button((WORD)(bx - 4), y, label, 0, anims && anims->u.arr.n, H_ANIM);
   room = (WORD)((show_anim ? ax : bx) - 12 - L.x0);
   title_text(title, sizeof title, room);
@@ -710,7 +711,7 @@ static void refresh_name_gadget(void) {
 static void create_name_gadget(void) {
   struct NewGadget ng;
   struct Gadget *g;
-  WORD label_w = (WORD)(text_width("00 front") + 6);
+  WORD label_w = 0;
   memset(&ng, 0, sizeof ng);
   refresh_name_gadget();
   g = CreateContext(&app.glist);
@@ -735,8 +736,7 @@ static void create_name_gadget(void) {
 void sprite_page_draw(void) {
   if (!cur_set()) return;
   layout();
-  draw_title_row();
-  draw_left();
+  draw_left(); /* and the title row */
   if (c64_sprite_count(cur_set()) == 0) {
     draw_fill(L.rail_x, L.content_y, L.x1, (WORD)(L.strip_y - 4), PEN_PAPER);
     draw_text(L.rail_x, (WORD)(L.content_y + 20), PEN_MUTED, "This set has no sprites yet.");
@@ -816,7 +816,6 @@ static void after_sprite_change(void) {
   draw_grid();
   draw_data();
   draw_strip();
-  draw_title_row();
 }
 
 static void sync_name(void) {
