@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { renderCharsetSheet } from '@/c64/render'
 import {
   charsetBinsImport,
+  charsetBinsProgram,
   exportCharAttributes,
   exportCharColors,
   exportCharScreenColors,
@@ -18,6 +19,7 @@ import {
   exportMapScreenRam,
   hasAttributes,
   mapBinsImport,
+  mapBinsProgram,
   renderMapImage,
   wideTiles,
 } from '@/export/chars'
@@ -158,16 +160,17 @@ export function CharsetExportPanel({
     if (asmStyle === 'bytes')
       return exportCharsetKickAss(charset, { projectName: project.name })
     const file = (ext: string) => `${fileName}${ext}`
-    return withHeader(
-      project,
-      charsetBinsImport(charset, {
+    return charsetBinsProgram(
+      charset,
+      {
         chars: file(CHARS_EXTENSION),
         colours: file('-colours.bin'),
         screen: bitmap ? file('-screen.bin') : undefined,
         attributes: hasAttributes(charset)
           ? file('-attributes.bin')
           : undefined,
-      }),
+      },
+      { projectName: project.name },
     )
   }, [format, asmStyle, charset, project, fileName, bitmap])
   const charsBin = exportCharsetBin(charset)
@@ -182,8 +185,8 @@ export function CharsetExportPanel({
     attributes: `Attribute (0-15, 0 = none) for each ${bitmap ? 'tile' : 'screen code'} 0-${lastTile}: a lookup table for game code (solid, ladder, …).`,
     asm:
       asmStyle === 'bytes'
-        ? `KickAssembler source: register values, the charset and its colours${hasAttributes(charset) ? ', attributes and attribute names' : ''}.`
-        : 'KickAssembler source that imports the .bin files (save each from its tab) with their labels and examples.',
+        ? `A KickAssembler program that shows the charset: its register values, chars and colours${hasAttributes(charset) ? ', attributes and attribute names' : ''} as data.`
+        : 'A KickAssembler program that imports the .bin files (save each from its tab) and shows the charset.',
     png: 'An image of the whole charset, 16 chars per row.',
   }
   const outputs: Record<Format, Output> = {
@@ -282,9 +285,6 @@ const MAP_HI = '-map-hi.bin'
 const charsetFileName = (project: Project, charset: Charset) =>
   `${safeFileName(project.name)}-${safeFileName(charset.name)}`
 
-const withHeader = (project: Project, source: string) =>
-  `// ${project.name} · made with C64-Pad\n${source}`
-
 /** KickAss tab: the data as .byte rows, or .import binary of the .bins. */
 function AsmStyleToggle({
   value,
@@ -372,19 +372,21 @@ export function MapExportPanel({
         charset: withCharset,
       })
     const file = (ext: string) => `${fileName}${ext}`
-    const source = mapBinsImport(map, charset, {
-      map: file(wide ? MAP_LO : '-map.bin'),
-      mapHigh: wide ? file(MAP_HI) : undefined,
-      colours: withColours ? file('-colours.bin') : undefined,
-      screen: withColours && bitmap ? file('-screen.bin') : undefined,
-      attributes: withAttributes ? file('-attributes.bin') : undefined,
-    })
-    const chars = withCharset
-      ? `\n${charsetBinsImport(charset, {
-          chars: `${charsetFileName(project, charset)}${CHARS_EXTENSION}`,
-        })}`
-      : ''
-    return withHeader(project, source + chars)
+    return mapBinsProgram(
+      map,
+      charset,
+      {
+        map: file(wide ? MAP_LO : '-map.bin'),
+        mapHigh: wide ? file(MAP_HI) : undefined,
+        colours: withColours ? file('-colours.bin') : undefined,
+        screen: withColours && bitmap ? file('-screen.bin') : undefined,
+        attributes: withAttributes ? file('-attributes.bin') : undefined,
+        charsetChars: withCharset
+          ? `${charsetFileName(project, charset)}${CHARS_EXTENSION}`
+          : undefined,
+      },
+      { projectName: project.name },
+    )
   }, [
     format,
     asmStyle,
@@ -420,8 +422,8 @@ export function MapExportPanel({
       'Attribute (0-15, 0 = none) for every cell, from each char’s attribute, row by row like the map.',
     asm:
       asmStyle === 'bytes'
-        ? 'KickAssembler source: the map’s size and rows, with its colour RAM, attributes and charset if you like.'
-        : 'KickAssembler source that imports the .bin files (save each from its tab, and the charset’s Chars .bin) with their labels and examples.',
+        ? 'A KickAssembler program that shows the map’s top left screen: its size and rows as data, with its colour RAM, attributes and charset if you like.'
+        : 'A KickAssembler program that imports the .bin files (save each from its tab, and the charset’s Chars .bin) and shows the map’s top left screen.',
     ctm: wide
       ? 'A CharPad project (.ctm version 8, multicolour bitmap) with every tile, its colours and material (attribute), and this map.'
       : 'A CharPad project (.ctm version 7) with the charset, a colour and material (attribute) per char and this map. Opens in CharPad 2.8 and later.',

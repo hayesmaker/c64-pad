@@ -191,10 +191,10 @@ static void about_text(char *out, size_t size) {
       break;
     case F_CH_ASM:
       if (E.style == 0) {
-        snprintf(out, size, "KickAssembler source: register values, the charset and its colours%s.",
+        snprintf(out, size, "A KickAssembler program that shows the charset: its register values, chars and colours%s as data.",
                  c64_charset_has_attributes(E.cs) ? ", attributes and attribute names" : "");
       } else {
-        snprintf(out, size, "KickAssembler source that imports the .bin files with their labels and examples.");
+        snprintf(out, size, "A KickAssembler program that imports the .bin files and shows the charset.");
       }
       break;
     case F_MAP:
@@ -233,11 +233,12 @@ static void about_text(char *out, size_t size) {
     case F_MAP_ASM:
       if (E.style == 0) {
         snprintf(out, size,
-                 "KickAssembler source: the map's size and rows, with its colour RAM, attributes and charset "
-                 "if you like.");
+                 "A KickAssembler program that shows the map's top left screen: its size and rows as data, with "
+                 "its colour RAM, attributes and charset if you like.");
       } else {
         snprintf(out, size,
-                 "KickAssembler source that imports the .bin files (the map's tables and the charset's chars).");
+                 "A KickAssembler program that imports the .bin files (the map's tables and the charset's chars) "
+                 "and shows the map's top left screen.");
       }
       break;
     case F_MAP_CTM:
@@ -419,15 +420,7 @@ typedef struct BinFile {
   ExportBuf data;
 } BinFile;
 
-/* The header the app's dialogs put on .bin-import sources. */
-static void header(ExportBuf *b) {
-  const char *pn = name_of(app.project);
-  export_buf_put(b, "// ", 3);
-  export_buf_put(b, pn, strlen(pn));
-  export_buf_put(b, " \302\267 made with C64-Pad\n", 22);
-}
-
-/* KickAss with .bin imports: the source, and the tables it imports. */
+/* KickAss with .bin imports: the program, and the tables it imports. */
 static int bins_source(const char *asm_base, ExportBuf *out, BinFile *bins, int *n_bins) {
   int r = 1, wide = c64_charset_wide_tiles(E.cs), bitmap = bitmap_cs();
   char *names[5] = {NULL, NULL, NULL, NULL, NULL};
@@ -436,7 +429,6 @@ static int bins_source(const char *asm_base, ExportBuf *out, BinFile *bins, int 
 #define BIN(ext)                                                                    \
   (file_name(asm_base, ext, bins[*n_bins].name, sizeof bins[*n_bins].name), \
    names[*n_bins] = bins[*n_bins].name, &bins[(*n_bins)++].data)
-  header(out);
   if (E.kind == K_CHARSET) {
     char *chars, *colours, *screen = NULL, *attrs = NULL;
     r = c64_export_charset_bin(E.cs, BIN("-chars.bin"));
@@ -451,7 +443,7 @@ static int bins_source(const char *asm_base, ExportBuf *out, BinFile *bins, int 
       r = c64_export_char_attributes(E.cs, BIN("-attributes.bin"));
       attrs = names[*n_bins - 1];
     }
-    if (r > 0) r = c64_export_charset_bins_import(E.cs, chars, colours, screen, attrs, out);
+    if (r > 0) r = c64_export_charset_bins_program(E.cs, chars, colours, screen, attrs, name_of(app.project), out);
   } else {
     char *map, *high = NULL, *colours = NULL, *screen = NULL, *attrs = NULL;
     r = c64_export_map_low(E.asset, BIN(wide ? "-map-lo.bin" : "-map.bin"));
@@ -472,15 +464,16 @@ static int bins_source(const char *asm_base, ExportBuf *out, BinFile *bins, int 
       r = c64_export_map_attributes(E.asset, E.cs, BIN("-attributes.bin"));
       attrs = names[*n_bins - 1];
     }
-    if (r > 0) r = c64_export_map_bins_import(E.asset, E.cs, map, high, colours, screen, attrs, out);
     if (r > 0 && E.charset) {
       /* the charset's chars, under its own name */
       BinFile *cb = &bins[*n_bins];
       file_name(E.cs_base, "-chars.bin", cb->name, sizeof cb->name);
       r = c64_export_charset_bin(E.cs, &cb->data);
       (*n_bins)++;
-      export_buf_put(out, "\n", 1);
-      if (r > 0) r = c64_export_charset_bins_import(E.cs, cb->name, NULL, NULL, NULL, out);
+    }
+    if (r > 0) {
+      r = c64_export_map_bins_program(E.asset, E.cs, map, high, colours, screen, attrs,
+                                      E.charset ? bins[*n_bins - 1].name : NULL, name_of(app.project), out);
     }
   }
 #undef BIN

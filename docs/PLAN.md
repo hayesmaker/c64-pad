@@ -194,6 +194,8 @@ my open source web based emulator: "c64-ready".
      - Project > Export... (Amiga+E) acts on the worksheet's sprite set, charset or map. It has the app's formats and options (no PNG): sprite range and 64th byte, KickAss as raw bytes or `.bin` imports, the map's colour RAM, attributes and charset, and the Koala screen start (from the view, as the app does). Then an ASL save requester.
      - Amiga extras: KickAss with `.bin` imports can save the `.bin` files beside the `.asm`, named after it. Default file names are cut to 30 characters for FFS.
      - Project > Import CharPad project... / Import Koala picture...: an ASL requester, then what the file holds and what changes on the way in, and whether to add the map too. The new charset or map opens.
+     - 5c tested in Amiberry. Saving KickAss with its .bin files hung the export window and crashed Amiberry on exit: a 4 KB stack overflowing under the ASL and DOS calls. Fixed with a 64 KB stack (libnix `__stack`).
+     - The KickAss exports of charsets and maps, in the app and on the Amiga, are now complete KickAssembler programs: BasicUpstart, code that shows the charset or the map's top left screen, then the data. Checked with KickAss and VICE against the app's renderer, pixel for pixel, and on real exports by the user.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
 

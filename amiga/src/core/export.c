@@ -529,7 +529,14 @@ static void note_from(size_t l, char *out, void *ctx) {
   sprintf(out, "$%02lx-", (unsigned long)(l * 16));
 }
 
-static void charset_source(ExportBuf *b, const JNode *cs, const char *prefix) {
+static void chars_at(ExportBuf *b) {
+  line(b, ".label chars_skipped = *");
+  line(b, "* = $3800 \"Charset\"");
+}
+
+static void chars_done(ExportBuf *b) { line(b, "* = chars_skipped \"Data\""); }
+
+static void charset_source(ExportBuf *b, const JNode *cs, const char *prefix, int program) {
   CharsetMode m = c64_charset_mode(cs);
   size_t n, len = c64_char_count(cs) * CHAR_BYTES;
   const uint8_t *d = bytes_of(cs, "data", &n);
@@ -539,12 +546,16 @@ static void charset_source(ExportBuf *b, const JNode *cs, const char *prefix) {
   line(b, "");
   if (m == CS_BITMAP) {
     line(b, "// %lu bytes, 8 per tile; your code copies tiles into the bitmap", (unsigned long)len);
+  } else if (program) {
+    line(b, "// %lu bytes; the VIC reads them at $3800 ($D018 in the code)", (unsigned long)len);
+    chars_at(b);
   } else {
     line(b, "// %lu bytes; the VIC needs it on a $800 boundary", (unsigned long)len);
     line(b, ".align $800");
   }
   line(b, "%s_chars:", prefix);
   byte_lines(b, d, len, CHAR_BYTES, note_char, NULL);
+  if (program && m != CS_BITMAP) chars_done(b);
   line(b, "");
   line(b, "// Colour RAM value per screen code%s", m == CS_MULTICOLOR ? " (8-15 = multicolour char)" : "");
   line(b, "%s_colours:", prefix);
@@ -577,24 +588,13 @@ static void charset_source(ExportBuf *b, const JNode *cs, const char *prefix) {
   }
 }
 
-int c64_export_charset_kickass(const JNode *cs, const char *project_name, ExportBuf *out) {
-  char prefix[80];
-  c64_asm_label(name_of(cs), "charset", prefix, sizeof prefix);
-  line(out, "// %s \302\267 made with C64-Pad", project_name);
-  charset_source(out, cs, prefix);
-  line(out, "");
-  /* .join('\n') of lines ending in '': no newline after the last */
-  if (!out->oom) out->n--;
-  return done(out, NULL);
-}
-
 static void import_binary(ExportBuf *b, const char *label, const char *file) {
   line(b, "%s:", label);
   line(b, "    .import binary \"%s\"", file);
 }
 
-int c64_export_charset_bins_import(const JNode *cs, const char *chars, const char *colours,
-                                   const char *screen, const char *attributes, ExportBuf *out) {
+static int charset_bins(const JNode *cs, const char *chars, const char *colours, const char *screen,
+                        const char *attributes, int program, ExportBuf *out) {
   char prefix[80], label[96];
   const char *whats[3], *tabs[3];
   int nt = 0, k;
@@ -612,12 +612,16 @@ int c64_export_charset_bins_import(const JNode *cs, const char *chars, const cha
       line(out, "// Chars .bin: %lu bytes, 8 per tile; your code copies tiles into the bitmap",
            (unsigned long)len);
       line(out, "// (tile n is at %s_chars + n * 8)", prefix);
+    } else if (program) {
+      line(out, "// Chars .bin: %lu bytes; the VIC reads them at $3800 ($D018 in the code)", (unsigned long)len);
+      chars_at(out);
     } else {
       line(out, "// Chars .bin: %lu bytes; the VIC needs it on a $800 boundary", (unsigned long)len);
       line(out, ".align $800");
     }
     snprintf(label, sizeof label, "%s_chars", prefix);
     import_binary(out, label, chars);
+    if (program && !bitmap) chars_done(out);
   }
   if (colours) {
     line(out, "");
@@ -639,7 +643,7 @@ int c64_export_charset_bins_import(const JNode *cs, const char *chars, const cha
     snprintf(label, sizeof label, "%s_attributes", prefix);
     import_binary(out, label, attributes);
   }
-  if (chars && !bitmap) {
+  if (chars && !bitmap && !program) {
     line(out, "");
     line(out, "// Point the VIC at the chars (bits 1-3 of $D018), within its 16K bank:");
     line(out, "//     lda $d018");
@@ -670,6 +674,11 @@ int c64_export_charset_bins_import(const JNode *cs, const char *chars, const cha
     for (k = 0; k < nt; k++) line(out, "//     lda %s_%s,x", prefix, tabs[k]);
   }
   return done(out, NULL);
+}
+
+int c64_export_charset_bins_import(const JNode *cs, const char *chars, const char *colours,
+                                   const char *screen, const char *attributes, ExportBuf *out) {
+  return charset_bins(cs, chars, colours, screen, attributes, 0, out);
 }
 
 /* ---- maps */
@@ -785,8 +794,8 @@ static int map_table(ExportBuf *b, const char *label, int (*fn)(const JNode *, c
   return 1;
 }
 
-int c64_export_map_kickass(const JNode *map, const JNode *cs, const char *project_name, int colours,
-                           int attributes, int charset, ExportBuf *out) {
+static int map_kickass_data(const JNode *map, const JNode *cs, int colours, int attributes, int charset,
+                            ExportBuf *out) {
   char prefix[80], label[96];
   long w = c64_map_width(map), h = c64_map_height(map);
   RowNote rn;
@@ -794,7 +803,6 @@ int c64_export_map_kickass(const JNode *map, const JNode *cs, const char *projec
   rn.width = w;
   rn.per_line = w < 40 ? w : 40;
   c64_asm_label(name_of(map), "map", prefix, sizeof prefix);
-  line(out, "// %s \302\267 made with C64-Pad", project_name);
   if (wide) {
     line(out, "// Map \"%s\", %ld x %ld cells; tile numbers in two tables, tile = lo + hi * 256", name_of(map), w,
          h);
@@ -836,16 +844,14 @@ int c64_export_map_kickass(const JNode *map, const JNode *cs, const char *projec
     char csp[80];
     c64_asm_label(name_of(cs), "charset", csp, sizeof csp);
     line(out, "");
-    charset_source(out, cs, csp);
+    charset_source(out, cs, csp, 1);
   }
-  line(out, "");
-  if (!out->oom) out->n--; /* join('\n'): no newline after the last line */
   return ok ? done(out, NULL) : 0;
 }
 
-int c64_export_map_bins_import(const JNode *map, const JNode *cs, const char *map_file,
-                               const char *map_high, const char *colours, const char *screen,
-                               const char *attributes, ExportBuf *out) {
+static int map_bins(const JNode *map, const JNode *cs, const char *map_file, const char *map_high,
+                    const char *colours, const char *screen, const char *attributes, int program,
+                    ExportBuf *out) {
   char prefix[80], first[96] = "", label[96], csp[80];
   long w = c64_map_width(map), h = c64_map_height(map);
   int bitmap = c64_charset_mode(cs) == CS_BITMAP;
@@ -902,7 +908,7 @@ int c64_export_map_bins_import(const JNode *map, const JNode *cs, const char *ma
       to[ncopy++] = "$d800";
     }
   }
-  if (ncopy && w == 40 && h == 25) {
+  if (ncopy && w == 40 && h == 25 && !program) {
     static const int offs[4] = {0, 250, 500, 750};
     int o;
     line(out, "");
@@ -923,6 +929,479 @@ int c64_export_map_bins_import(const JNode *map, const JNode *cs, const char *ma
     line(out, "//     bne copy");
   }
   return done(out, NULL);
+}
+
+int c64_export_map_bins_import(const JNode *map, const JNode *cs, const char *map_file,
+                               const char *map_high, const char *colours, const char *screen,
+                               const char *attributes, ExportBuf *out) {
+  return map_bins(map, cs, map_file, map_high, colours, screen, attributes, 0, out);
+}
+
+/* ---- KickAssembler programs: BasicUpstart, code that shows the data, data */
+
+/* A line of code, indented; labels go through line(). */
+static void code(ExportBuf *b, const char *fmt, ...) {
+  char text[200];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(text, sizeof text, fmt, ap);
+  va_end(ap);
+  line(b, "        %s", text);
+}
+
+static void set_ptr(ExportBuf *b, const char *zp, const char *value) {
+  code(b, "lda #<%s", value);
+  code(b, "sta %s", zp);
+  code(b, "lda #>%s", value);
+  code(b, "sta %s + 1", zp);
+}
+
+static void add_ptr(ExportBuf *b, const char *zp, long n) {
+  code(b, "clc");
+  code(b, "lda %s", zp);
+  code(b, "adc #<%ld", n);
+  code(b, "sta %s", zp);
+  code(b, "lda %s + 1", zp);
+  code(b, "adc #>%ld", n);
+  code(b, "sta %s + 1", zp);
+}
+
+static void fill_call(ExportBuf *b, const char *address, long n, int value, const char *about) {
+  char len[16];
+  sprintf(len, "%ld", n);
+  set_ptr(b, "dst", address);
+  set_ptr(b, "len", len);
+  code(b, "lda #%d", value);
+  code(b, "jsr fill  // %s", about);
+}
+
+static void copy_call(ExportBuf *b, const char *from, const char *address, long n, const char *about) {
+  char len[16];
+  sprintf(len, "%ld", n);
+  set_ptr(b, "src", from);
+  set_ptr(b, "dst", address);
+  set_ptr(b, "len", len);
+  code(b, "jsr copy  // %s", about);
+}
+
+/* vicSetup: the VIC in the charset's mode, with its colour registers. */
+static void vic_setup(ExportBuf *b, const JNode *cs, int chars) {
+  CharsetMode m = c64_charset_mode(cs);
+  int bitmap = m == CS_BITMAP;
+  code(b, "sei");
+  code(b, "lda #$36  // BASIC ROM out: the data may lie under it");
+  code(b, "sta $01");
+  code(b, "lda #%d  // background", c64_charset_register(cs, SLOT_BACKGROUND));
+  code(b, "sta $d020");
+  code(b, "sta $d021");
+  if (m == CS_MULTICOLOR || bitmap) {
+    code(b, "lda #%d  // multicolour 1", c64_charset_register(cs, SLOT_MULTICOLOR1));
+    code(b, "sta $d022");
+    code(b, "lda #%d  // multicolour 2", c64_charset_register(cs, SLOT_MULTICOLOR2));
+    code(b, "sta $d023");
+  }
+  if (m == CS_ECM) {
+    code(b, "lda #%d  // ECM background 1", c64_charset_register(cs, SLOT_ECM1));
+    code(b, "sta $d022");
+    code(b, "lda #%d  // ECM background 2", c64_charset_register(cs, SLOT_ECM2));
+    code(b, "sta $d023");
+    code(b, "lda #%d  // ECM background 3", c64_charset_register(cs, SLOT_ECM3));
+    code(b, "sta $d024");
+  }
+  code(b, "lda #%s", bitmap ? "$3b  // bitmap mode" : m == CS_ECM ? "$5b  // ECM" : "$1b  // text mode");
+  code(b, "sta $d011");
+  code(b, "lda #%s", bitmap || m == CS_MULTICOLOR ? "$d8  // multicolour" : "$c8  // hires");
+  code(b, "sta $d016");
+  code(b, "lda #%s", bitmap  ? "$18  // screen $0400, bitmap $2000"
+                     : chars ? "$1e  // screen $0400, chars $3800"
+                             : "$15  // screen $0400, the ROM chars (no charset in this export)");
+  code(b, "sta $d018");
+}
+
+/* blankCode: the first char with no pixels set, else 32. */
+static int blank_code(const JNode *cs) {
+  size_t n, i, k, count = c64_char_count(cs);
+  const uint8_t *d = bytes_of(cs, "data", &n);
+  for (i = 0; i < count && (i + 1) * 8 <= n; i++) {
+    for (k = 0; k < 8 && !d[i * 8 + k]; k++) {
+    }
+    if (k == 8) return (int)i;
+  }
+  return 32;
+}
+
+static int screen_color_of(const JNode *cs, long code) {
+  size_t n;
+  const uint8_t *s = bytes_of(cs, "screenColors", &n);
+  return code >= 0 && (size_t)code < n ? s[code] : 0;
+}
+
+/* showCharset; about gets what it shows. */
+static int show_charset(ExportBuf *b, const JNode *cs, const char *chars, const char *colours,
+                        const char *screen, char *about, size_t about_size) {
+  uint8_t *t = char_colors(cs);
+  long count = (long)c64_code_count(cs);
+  if (!t) return 0;
+  if (c64_charset_mode(cs) == CS_BITMAP) {
+    long tiles = count < 1000 ? count : 1000;
+    char note[48], range[24] = "";
+    vic_setup(b, cs, 1);
+    fill_call(b, "$2000", 8000, 0, "clear the bitmap");
+    fill_call(b, "$0400", 1000, screen_color_of(cs, 0), "screen RAM");
+    fill_call(b, "$d800", 1000, t[0], "colour RAM");
+    if (chars) {
+      sprintf(note, "tiles 0-%ld, one per cell", tiles - 1);
+      copy_call(b, chars, "$2000", tiles * 8, note);
+    }
+    if (screen) copy_call(b, screen, "$0400", tiles, "their screen RAM");
+    if (colours) copy_call(b, colours, "$d800", tiles, "their colour RAM");
+    if (tiles < count) sprintf(range, "0-%ld ", tiles - 1);
+    snprintf(about, about_size, "the charset's tiles %sone per cell", range);
+  } else {
+    int blank = blank_code(cs);
+    vic_setup(b, cs, chars != NULL);
+    fill_call(b, "$0400", 1000, blank, "clear the screen");
+    fill_call(b, "$d800", 1000, t[blank], "and its colours");
+    set_ptr(b, "dst", "$0400 + 4 * 40 + 12");
+    set_ptr(b, "cdst", "$d800 + 4 * 40 + 12");
+    code(b, "ldx #0  // screen code");
+    line(b, "grid:");
+    code(b, "ldy #0");
+    line(b, "gridCell:");
+    code(b, "txa");
+    code(b, "sta (dst),y");
+    if (colours) code(b, "lda %s,x  // its colour", colours);
+    else code(b, "lda #%d  // (no colours in this export)", t[0]);
+    code(b, "sta (cdst),y");
+    code(b, "inx");
+    code(b, "iny");
+    code(b, "cpy #16");
+    code(b, "bne gridCell");
+    add_ptr(b, "dst", 40);
+    add_ptr(b, "cdst", 40);
+    code(b, "cpx #0");
+    code(b, "bne grid");
+    snprintf(about, about_size, "the charset, 16 x 16 chars");
+  }
+  free(t);
+  return 1;
+}
+
+typedef struct MapLabels {
+  const char *cells, *high, *colours, *screen, *chars, *char_colours, *char_screen;
+} MapLabels;
+
+/* showMap: the map's top left screen (40 x 25 cells at most). */
+static int show_map(ExportBuf *b, const JNode *map, const JNode *cs, const MapLabels *at, char *about,
+                    size_t about_size) {
+  long w = c64_map_width(map), h = c64_map_height(map);
+  long cols = w < 40 ? w : 40, rows = h < 25 ? h : 25;
+  int part = cols < 40 || rows < 25;
+  uint8_t *t = char_colors(cs);
+  long count = (long)c64_code_count(cs);
+  int blank;
+  if (!t) return 0;
+  blank = c64_map_blank(map);
+  if (blank > count - 1) blank = (int)(count - 1);
+  if (w > cols || h > rows) snprintf(about, about_size, "the map's top left %ld x %ld cells", cols, rows);
+  else snprintf(about, about_size, "the map");
+  if (!at->cells) {
+    vic_setup(b, cs, at->chars != NULL);
+  } else if (c64_charset_mode(cs) != CS_BITMAP) {
+    vic_setup(b, cs, at->chars != NULL);
+    if (part) {
+      fill_call(b, "$0400", 1000, blank, "clear the screen (the blank char)");
+      fill_call(b, "$d800", 1000, t[blank], "and its colours");
+    }
+    set_ptr(b, "src", at->cells);
+    if (at->colours) set_ptr(b, "csrc", at->colours);
+    set_ptr(b, "dst", "$0400");
+    set_ptr(b, "cdst", "$d800");
+    code(b, "lda #%ld", rows);
+    code(b, "sta count");
+    line(b, "row:");
+    code(b, "ldy #%ld", cols - 1);
+    line(b, "cell:");
+    code(b, "lda (src),y");
+    code(b, "sta (dst),y");
+    if (at->colours) {
+      code(b, "lda (csrc),y  // its colour RAM");
+    } else if (at->char_colours) {
+      code(b, "tax");
+      code(b, "lda %s,x  // its char's colour", at->char_colours);
+    } else {
+      code(b, "lda #%d  // (no colours in this export)", t[blank]);
+    }
+    code(b, "sta (cdst),y");
+    code(b, "dey");
+    code(b, "bpl cell");
+    add_ptr(b, "src", w);
+    if (at->colours) add_ptr(b, "csrc", w);
+    add_ptr(b, "dst", 40);
+    add_ptr(b, "cdst", 40);
+    code(b, "dec count");
+    code(b, "bne row");
+  } else {
+    int wide = c64_charset_wide_tiles(cs);
+    vic_setup(b, cs, 1);
+    fill_call(b, "$2000", 8000, 0, "clear the bitmap");
+    if (part) {
+      fill_call(b, "$0400", 1000, screen_color_of(cs, blank), "screen RAM");
+      fill_call(b, "$d800", 1000, t[blank], "colour RAM");
+    }
+    set_ptr(b, "src", at->cells);
+    if (at->high) set_ptr(b, "hsrc", at->high);
+    if (at->screen) set_ptr(b, "ssrc", at->screen);
+    if (at->colours) set_ptr(b, "csrc", at->colours);
+    set_ptr(b, "bmp", "$2000");
+    set_ptr(b, "dst", "$0400");
+    set_ptr(b, "cdst", "$d800");
+    code(b, "lda #%ld", rows);
+    code(b, "sta count");
+    line(b, "row:");
+    code(b, "ldy #0");
+    line(b, "cell:");
+    code(b, "sty col");
+    if (at->chars) {
+      code(b, "lda (src),y  // tile number");
+      code(b, "sta tile");
+      code(b, "%s", at->high ? "lda (hsrc),y" : "lda #0");
+      code(b, "sta tile + 1");
+      code(b, "asl tile  // x 8");
+      code(b, "rol tile + 1");
+      code(b, "asl tile");
+      code(b, "rol tile + 1");
+      code(b, "asl tile");
+      code(b, "rol tile + 1");
+      code(b, "clc");
+      code(b, "lda tile");
+      code(b, "adc #<%s", at->chars);
+      code(b, "sta tile");
+      code(b, "lda tile + 1");
+      code(b, "adc #>%s", at->chars);
+      code(b, "sta tile + 1");
+      code(b, "ldy #7");
+      line(b, "tileByte:");
+      code(b, "lda (tile),y");
+      code(b, "sta (bmp),y");
+      code(b, "dey");
+      code(b, "bpl tileByte");
+      code(b, "ldy col");
+    }
+    if (at->screen) {
+      code(b, "lda (ssrc),y  // its screen RAM");
+    } else if (at->char_screen && !wide) {
+      code(b, "lda (src),y");
+      code(b, "tax");
+      code(b, "lda %s,x  // its tile's screen RAM", at->char_screen);
+    } else {
+      code(b, "lda #%d  // (no screen RAM in this export)", screen_color_of(cs, blank));
+    }
+    code(b, "sta (dst),y");
+    if (at->colours) {
+      code(b, "lda (csrc),y  // its colour RAM");
+    } else if (at->char_colours && !wide) {
+      code(b, "lda (src),y");
+      code(b, "tax");
+      code(b, "lda %s,x  // its tile's colour RAM", at->char_colours);
+    } else {
+      code(b, "lda #%d  // (no colour RAM in this export)", t[blank]);
+    }
+    code(b, "sta (cdst),y");
+    add_ptr(b, "bmp", 8);
+    code(b, "iny");
+    code(b, "cpy #%ld", cols);
+    code(b, "beq rowDone");
+    code(b, "jmp cell  // (too far to branch)");
+    line(b, "rowDone:");
+    add_ptr(b, "src", w);
+    if (at->high) add_ptr(b, "hsrc", w);
+    if (at->screen) add_ptr(b, "ssrc", w);
+    if (at->colours) add_ptr(b, "csrc", w);
+    add_ptr(b, "dst", 40);
+    add_ptr(b, "cdst", 40);
+    if (cols < 40) add_ptr(b, "bmp", (40 - cols) * 8);
+    code(b, "dec count");
+    code(b, "beq shown");
+    code(b, "jmp row");
+    line(b, "shown:");
+  }
+  free(t);
+  return 1;
+}
+
+/* kickAssProgram: header, BasicUpstart, the code, the routines, the data. */
+static int kickass_program(ExportBuf *out, const char *project_name, const char *about, const ExportBuf *show,
+                           const ExportBuf *data) {
+  static const char *const consts[] = {
+      ".const src = $f7  // zero page pointers", ".const dst = $f9", ".const csrc = $fb", ".const cdst = $fd",
+      ".const len = $22", ".const tile = $24", ".const bmp = $26", ".const hsrc = $28", ".const ssrc = $2a",
+      ".const count = $2c", ".const col = $2d"};
+  size_t i;
+  if (show->oom || data->oom) return 0;
+  line(out, "// %s \302\267 made with C64-Pad", project_name);
+  line(out, "// A KickAssembler program: assemble and run it to see %s.", about);
+  line(out, "//     java -jar KickAss.jar <this file>");
+  line(out, "// The code is at $0810, the data from $4000; the screen is at $0400.");
+  line(out, "");
+  for (i = 0; i < sizeof consts / sizeof consts[0]; i++) line(out, "%s", consts[i]);
+  line(out, "");
+  line(out, "BasicUpstart2(start)");
+  line(out, "");
+  line(out, "* = $0810 \"Code\"");
+  line(out, "start:");
+  put(out, show->p, show->n);
+  line(out, "done:");
+  code(out, "jmp done  // stay on this screen");
+  line(out, "");
+  line(out, "// Fills len bytes from dst with A.");
+  line(out, "fill:");
+  code(out, "ldy #0");
+  code(out, "ldx len + 1");
+  code(out, "beq fillRest");
+  line(out, "fillPage:");
+  code(out, "sta (dst),y");
+  code(out, "iny");
+  code(out, "bne fillPage");
+  code(out, "inc dst + 1");
+  code(out, "dex");
+  code(out, "bne fillPage");
+  line(out, "fillRest:");
+  code(out, "ldx len");
+  code(out, "beq fillDone");
+  line(out, "fillByte:");
+  code(out, "sta (dst),y");
+  code(out, "iny");
+  code(out, "dex");
+  code(out, "bne fillByte");
+  line(out, "fillDone:");
+  code(out, "rts");
+  line(out, "");
+  line(out, "// Copies len bytes from src to dst.");
+  line(out, "copy:");
+  code(out, "ldy #0");
+  code(out, "ldx len + 1");
+  code(out, "beq copyRest");
+  line(out, "copyPage:");
+  code(out, "lda (src),y");
+  code(out, "sta (dst),y");
+  code(out, "iny");
+  code(out, "bne copyPage");
+  code(out, "inc src + 1");
+  code(out, "inc dst + 1");
+  code(out, "dex");
+  code(out, "bne copyPage");
+  line(out, "copyRest:");
+  code(out, "ldx len");
+  code(out, "beq copyDone");
+  line(out, "copyByte:");
+  code(out, "lda (src),y");
+  code(out, "sta (dst),y");
+  code(out, "iny");
+  code(out, "dex");
+  code(out, "bne copyByte");
+  line(out, "copyDone:");
+  code(out, "rts");
+  line(out, "");
+  line(out, "* = $4000 \"Data\"");
+  put(out, data->p, data->n); /* its lines, each ending "\n" */
+  line(out, "");
+  line(out, ".errorif * > $d000, \"The data runs past $CFFF: too much to load into a C64 with this program\"");
+  return done(out, NULL);
+}
+
+/* Shows, then data, as one program (frees both). */
+static int finish_program(ExportBuf *out, const char *project_name, const char *about, ExportBuf *show,
+                          ExportBuf *data, int ok) {
+  int r = ok > 0 ? kickass_program(out, project_name, about, show, data) : ok;
+  export_buf_free(show);
+  export_buf_free(data);
+  return r;
+}
+
+int c64_export_charset_kickass(const JNode *cs, const char *project_name, ExportBuf *out) {
+  ExportBuf show = {0}, data = {0};
+  char prefix[80], chars[96], colours[96], screen[96], about[80];
+  int ok;
+  c64_asm_label(name_of(cs), "charset", prefix, sizeof prefix);
+  snprintf(chars, sizeof chars, "%s_chars", prefix);
+  snprintf(colours, sizeof colours, "%s_colours", prefix);
+  snprintf(screen, sizeof screen, "%s_screen", prefix);
+  ok = show_charset(&show, cs, chars, colours, c64_charset_mode(cs) == CS_BITMAP ? screen : NULL, about,
+                    sizeof about);
+  charset_source(&data, cs, prefix, 1);
+  return finish_program(out, project_name, about, &show, &data, ok);
+}
+
+int c64_export_charset_bins_program(const JNode *cs, const char *chars, const char *colours, const char *screen,
+                                    const char *attributes, const char *project_name, ExportBuf *out) {
+  ExportBuf show = {0}, data = {0};
+  char prefix[80], lc[96], lk[96], ls[96], about[80];
+  int ok, bitmap = c64_charset_mode(cs) == CS_BITMAP;
+  c64_asm_label(name_of(cs), "charset", prefix, sizeof prefix);
+  snprintf(lc, sizeof lc, "%s_chars", prefix);
+  snprintf(lk, sizeof lk, "%s_colours", prefix);
+  snprintf(ls, sizeof ls, "%s_screen", prefix);
+  ok = show_charset(&show, cs, chars ? lc : NULL, colours ? lk : NULL, bitmap && screen ? ls : NULL, about,
+                    sizeof about);
+  if (ok > 0) ok = charset_bins(cs, chars, colours, screen, attributes, 1, &data);
+  return finish_program(out, project_name, about, &show, &data, ok);
+}
+
+int c64_export_map_kickass(const JNode *map, const JNode *cs, const char *project_name, int colours,
+                           int attributes, int charset, ExportBuf *out) {
+  ExportBuf show = {0}, data = {0};
+  char prefix[80], csp[80], cells[96], high[96], col[96], scr[96], chars[96], ccol[96], cscr[96], about[80];
+  int ok, wide = c64_charset_wide_tiles(cs), bitmap = c64_charset_mode(cs) == CS_BITMAP;
+  MapLabels at;
+  c64_asm_label(name_of(map), "map", prefix, sizeof prefix);
+  c64_asm_label(name_of(cs), "charset", csp, sizeof csp);
+  snprintf(cells, sizeof cells, "%s_%s", prefix, wide ? "lo" : "data");
+  snprintf(high, sizeof high, "%s_hi", prefix);
+  snprintf(col, sizeof col, "%s_colours", prefix);
+  snprintf(scr, sizeof scr, "%s_screen", prefix);
+  snprintf(chars, sizeof chars, "%s_chars", csp);
+  snprintf(ccol, sizeof ccol, "%s_colours", csp);
+  snprintf(cscr, sizeof cscr, "%s_screen", csp);
+  at.cells = cells;
+  at.high = wide ? high : NULL;
+  at.colours = colours ? col : NULL;
+  at.screen = colours && bitmap ? scr : NULL;
+  at.chars = charset ? chars : NULL;
+  at.char_colours = charset ? ccol : NULL;
+  at.char_screen = charset && bitmap ? cscr : NULL;
+  ok = show_map(&show, map, cs, &at, about, sizeof about);
+  if (ok > 0) ok = map_kickass_data(map, cs, colours, attributes, charset, &data);
+  return finish_program(out, project_name, about, &show, &data, ok);
+}
+
+int c64_export_map_bins_program(const JNode *map, const JNode *cs, const char *map_file, const char *map_high,
+                                const char *colours, const char *screen, const char *attributes,
+                                const char *charset_chars, const char *project_name, ExportBuf *out) {
+  ExportBuf show = {0}, data = {0};
+  char prefix[80], csp[80], cells[96], high[96], col[96], scr[96], chars[96], about[80];
+  int ok, wide = c64_charset_wide_tiles(cs), bitmap = c64_charset_mode(cs) == CS_BITMAP;
+  MapLabels at;
+  c64_asm_label(name_of(map), "map", prefix, sizeof prefix);
+  c64_asm_label(name_of(cs), "charset", csp, sizeof csp);
+  snprintf(cells, sizeof cells, "%s_%s", prefix, wide ? "lo" : "data");
+  snprintf(high, sizeof high, "%s_hi", prefix);
+  snprintf(col, sizeof col, "%s_colours", prefix);
+  snprintf(scr, sizeof scr, "%s_screen", prefix);
+  snprintf(chars, sizeof chars, "%s_chars", csp);
+  at.cells = map_file ? cells : NULL;
+  at.high = wide && map_high ? high : NULL;
+  at.colours = colours ? col : NULL;
+  at.screen = bitmap && screen ? scr : NULL;
+  at.chars = charset_chars ? chars : NULL;
+  at.char_colours = at.char_screen = NULL;
+  ok = show_map(&show, map, cs, &at, about, sizeof about);
+  if (ok > 0) ok = map_bins(map, cs, map_file, map_high, colours, screen, attributes, 1, &data);
+  if (ok > 0 && charset_chars) {
+    line(&data, "");
+    ok = charset_bins(cs, charset_chars, NULL, NULL, NULL, 1, &data);
+  }
+  return finish_program(out, project_name, about, &show, &data, ok);
 }
 
 int c64_export_koala(const JNode *map, const JNode *cs, long sx, long sy, ExportBuf *out) {

@@ -146,7 +146,11 @@ const importBinary = (label: string, fileName: string) => [
  * KickAssembler that pulls in a charset's .bin files with `.import
  * binary`, with its register values, attribute names and how to use them.
  */
-export function charsetBinsImport(cs: Charset, files: CharsetBins): string {
+export function charsetBinsImport(
+  cs: Charset,
+  files: CharsetBins,
+  { program = false }: { program?: boolean } = {},
+): string {
   const prefix = asmLabel(cs.name, 'charset')
   const per = cs.mode === 'bitmap' ? 'per tile' : 'per screen code'
   // The registers go with the chars; a lone table needs only the name.
@@ -160,11 +164,17 @@ export function charsetBinsImport(cs: Charset, files: CharsetBins): string {
             `// Chars .bin: ${exportCharsetBin(cs).length} bytes, 8 per tile; your code copies tiles into the bitmap`,
             `// (tile n is at ${prefix}_chars + n * 8)`,
           ]
-        : [
-            `// Chars .bin: ${exportCharsetBin(cs).length} bytes; the VIC needs it on a $800 boundary`,
-            '.align $800',
-          ]),
+        : program
+          ? [
+              `// Chars .bin: ${exportCharsetBin(cs).length} bytes; the VIC reads them at ${PROGRAM_CHARS} ($D018 in the code)`,
+              ...charsAt(),
+            ]
+          : [
+              `// Chars .bin: ${exportCharsetBin(cs).length} bytes; the VIC needs it on a $800 boundary`,
+              '.align $800',
+            ]),
       ...importBinary(`${prefix}_chars`, files.chars),
+      ...(program && cs.mode !== 'bitmap' ? charsDone() : []),
     )
   }
   if (files.colours) {
@@ -189,7 +199,7 @@ export function charsetBinsImport(cs: Charset, files: CharsetBins): string {
       ...importBinary(`${prefix}_attributes`, files.attributes),
     )
   }
-  if (files.chars && cs.mode !== 'bitmap') {
+  if (files.chars && cs.mode !== 'bitmap' && !program) {
     lines.push(
       '',
       '// Point the VIC at the chars (bits 1-3 of $D018), within its 16K bank:',
@@ -244,6 +254,7 @@ export function mapBinsImport(
   map: Charmap,
   cs: Charset,
   files: MapBins,
+  { program = false }: { program?: boolean } = {},
 ): string {
   const prefix = asmLabel(map.name, 'map')
   const bitmap = cs.mode === 'bitmap'
@@ -316,7 +327,7 @@ export function mapBinsImport(
     ],
     [files.colours && `${prefix}_colours`, '$d800'],
   ].filter((c): c is [string, string] => !!c[0])
-  if (copies.length && map.width === 40 && map.height === 25) {
+  if (copies.length && map.width === 40 && map.height === 25 && !program) {
     lines.push(
       '',
       `// Copy it to ${copies.map(([, to]) => to).join(' and ')} (1000 bytes each, 4 x 250):`,
@@ -467,7 +478,11 @@ function registerLabels(cs: Charset, prefix: string): Array<string> {
   return lines
 }
 
-function charsetSource(cs: Charset, prefix: string): Array<string> {
+function charsetSource(
+  cs: Charset,
+  prefix: string,
+  program = false,
+): Array<string> {
   const lines = registerLabels(cs, prefix)
   const data = exportCharsetBin(cs)
   lines.push(
@@ -476,12 +491,18 @@ function charsetSource(cs: Charset, prefix: string): Array<string> {
       ? [
           `// ${data.length} bytes, 8 per tile; your code copies tiles into the bitmap`,
         ]
-      : [
-          `// ${data.length} bytes; the VIC needs it on a $800 boundary`,
-          '.align $800',
-        ]),
+      : program
+        ? [
+            `// ${data.length} bytes; the VIC reads them at ${PROGRAM_CHARS} ($D018 in the code)`,
+            ...charsAt(),
+          ]
+        : [
+            `// ${data.length} bytes; the VIC needs it on a $800 boundary`,
+            '.align $800',
+          ]),
     `${prefix}_chars:`,
     ...byteLines(data, CHAR_BYTES, (i) => `char ${hex2(i)}`),
+    ...(program && cs.mode !== 'bitmap' ? charsDone() : []),
     '',
     `// Colour RAM value per screen code${cs.mode === 'multicolor' ? ' (8-15 = multicolour char)' : ''}`,
     `${prefix}_colours:`,
@@ -507,17 +528,49 @@ function charsetSource(cs: Charset, prefix: string): Array<string> {
   return lines
 }
 
-/** KickAssembler source: register values, the charset and its colours. */
+/**
+ * A KickAssembler program that shows the charset: register values, the
+ * charset and its colours as data, and code to put them on the screen.
+ */
 export function exportCharsetKickAss(
   cs: Charset,
   { projectName }: { projectName: string },
 ): string {
   const prefix = asmLabel(cs.name, 'charset')
-  return [
-    `// ${projectName} · made with C64-Pad`,
-    ...charsetSource(cs, prefix),
-    '',
-  ].join('\n')
+  return kickAssProgram(
+    projectName,
+    showCharset(cs, {
+      chars: `${prefix}_chars`,
+      colours: `${prefix}_colours`,
+      screen: cs.mode === 'bitmap' ? `${prefix}_screen` : null,
+    }),
+    charsetSource(cs, prefix, true),
+  )
+}
+
+/**
+ * The KickAss tab's ".bin imports": a program that imports the charset's
+ * .bin files (by file name) and shows the charset.
+ */
+export function charsetBinsProgram(
+  cs: Charset,
+  files: CharsetBins,
+  { projectName }: { projectName: string },
+): string {
+  const prefix = asmLabel(cs.name, 'charset')
+  const label = (file: string | undefined, name: string) =>
+    file ? `${prefix}_${name}` : null
+  return kickAssProgram(
+    projectName,
+    showCharset(cs, {
+      chars: label(files.chars, 'chars'),
+      colours: label(files.colours, 'colours'),
+      screen: cs.mode === 'bitmap' ? label(files.screen, 'screen') : null,
+    }),
+    charsetBinsImport(cs, files, { program: true })
+      .replace(/\n$/, '')
+      .split('\n'),
+  )
 }
 
 /**
@@ -541,6 +594,9 @@ export function exportMapKickAss(
   },
 ): string {
   const prefix = asmLabel(map.name, 'map')
+  const csPrefix = asmLabel(cs.name, 'charset')
+  const wide = wideTiles(cs)
+  const bitmap = cs.mode === 'bitmap'
   const perLine = Math.min(map.width, 40)
   const rowNote = (line: number) => {
     const linesPerRow = Math.ceil(map.width / perLine)
@@ -548,7 +604,6 @@ export function exportMapKickAss(
     return linesPerRow === 1 || line % linesPerRow === 0 ? `row ${row}` : ''
   }
   const lines = [
-    `// ${projectName} · made with C64-Pad`,
     wideTiles(cs)
       ? `// Map "${map.name}", ${map.width} x ${map.height} cells; tile numbers in two tables, tile = lo + hi * 256`
       : `// Map "${map.name}", ${map.width} x ${map.height} chars, one screen code per cell`,
@@ -589,10 +644,483 @@ export function exportMapKickAss(
       ...byteLines(exportMapAttributes(map, cs), perLine, rowNote),
     )
   }
-  if (charset)
-    lines.push('', ...charsetSource(cs, asmLabel(cs.name, 'charset')))
-  lines.push('')
-  return lines.join('\n')
+  if (charset) lines.push('', ...charsetSource(cs, csPrefix, true))
+  return kickAssProgram(
+    projectName,
+    showMap(map, cs, {
+      cells: `${prefix}_${wide ? 'lo' : 'data'}`,
+      high: wide ? `${prefix}_hi` : null,
+      colours: colours ? `${prefix}_colours` : null,
+      screen: colours && bitmap ? `${prefix}_screen` : null,
+      chars: charset ? `${csPrefix}_chars` : null,
+      charColours: charset ? `${csPrefix}_colours` : null,
+      charScreen: charset && bitmap ? `${csPrefix}_screen` : null,
+    }),
+    lines,
+  )
+}
+
+/**
+ * The KickAss tab's ".bin imports": a program that imports the map's .bin
+ * files (and the charset's chars, `charsetChars`) and shows the map.
+ */
+export function mapBinsProgram(
+  map: Charmap,
+  cs: Charset,
+  files: MapBins & { charsetChars?: string },
+  { projectName }: { projectName: string },
+): string {
+  const prefix = asmLabel(map.name, 'map')
+  const csPrefix = asmLabel(cs.name, 'charset')
+  const bitmap = cs.mode === 'bitmap'
+  const wide = wideTiles(cs)
+  const label = (file: string | undefined, name: string) =>
+    file ? `${prefix}_${name}` : null
+  const data = mapBinsImport(map, cs, files, { program: true })
+    .replace(/\n$/, '')
+    .split('\n')
+  if (files.charsetChars) {
+    data.push(
+      '',
+      ...charsetBinsImport(cs, { chars: files.charsetChars }, { program: true })
+        .replace(/\n$/, '')
+        .split('\n'),
+    )
+  }
+  return kickAssProgram(
+    projectName,
+    showMap(map, cs, {
+      cells: label(files.map, wide ? 'lo' : 'data'),
+      high: wide ? label(files.mapHigh, 'hi') : null,
+      colours: label(files.colours, 'colours'),
+      screen: bitmap ? label(files.screen, 'screen') : null,
+      chars: files.charsetChars ? `${csPrefix}_chars` : null,
+      charColours: null,
+      charScreen: null,
+    }),
+    data,
+  )
+}
+
+// ---- KickAssembler programs: BasicUpstart, code that shows the data, data
+
+/** Where the VIC reads a text charset in the programs ($D018 = $1e). */
+const PROGRAM_CHARS = '$3800'
+/** Where the data starts: after the screen, charset and bitmap. */
+const PROGRAM_DATA = '$4000'
+
+/** The chars go at PROGRAM_CHARS; the data carries on after. */
+const charsAt = () => [
+  '.label chars_skipped = *',
+  `* = ${PROGRAM_CHARS} "Charset"`,
+]
+const charsDone = () => ['* = chars_skipped "Data"']
+
+/** Lines of code (indented) and labels (not). */
+const asm = (...lines: Array<string>) =>
+  lines.map((l) => (l.endsWith(':') || l.startsWith('!') ? l : `        ${l}`))
+
+const setPtr = (zp: string, value: string) =>
+  asm(`lda #<${value}`, `sta ${zp}`, `lda #>${value}`, `sta ${zp} + 1`)
+
+const addPtr = (zp: string, n: number) =>
+  asm(
+    'clc',
+    `lda ${zp}`,
+    `adc #<${n}`,
+    `sta ${zp}`,
+    `lda ${zp} + 1`,
+    `adc #>${n}`,
+    `sta ${zp} + 1`,
+  )
+
+/** Calls fill: n bytes of value from address. */
+const fillCall = (address: string, n: number, value: number, about: string) => [
+  ...setPtr('dst', address),
+  ...setPtr('len', String(n)),
+  ...asm(`lda #${value}`, `jsr fill${about ? `  // ${about}` : ''}`),
+]
+
+/** Calls copy: n bytes from label to address. */
+const copyCall = (from: string, address: string, n: number, about: string) => [
+  ...setPtr('src', from),
+  ...setPtr('dst', address),
+  ...setPtr('len', String(n)),
+  ...asm(`jsr copy  // ${about}`),
+]
+
+/** Sets the VIC up for the charset's mode, with its colour registers. */
+function vicSetup(cs: Charset, chars: boolean): Array<string> {
+  const r = charsetRegisters(cs)
+  const bitmap = cs.mode === 'bitmap'
+  const lines = asm(
+    'sei',
+    'lda #$36  // BASIC ROM out: the data may lie under it',
+    'sta $01',
+    `lda #${r.d021}  // background`,
+    'sta $d020',
+    'sta $d021',
+  )
+  if (cs.mode === 'multicolor' || bitmap) {
+    lines.push(
+      ...asm(
+        `lda #${r.d022}  // multicolour 1`,
+        'sta $d022',
+        `lda #${r.d023}  // multicolour 2`,
+        'sta $d023',
+      ),
+    )
+  }
+  if (cs.mode === 'ecm') {
+    lines.push(
+      ...asm(
+        `lda #${r.d022}  // ECM background 1`,
+        'sta $d022',
+        `lda #${r.d023}  // ECM background 2`,
+        'sta $d023',
+        `lda #${r.d024}  // ECM background 3`,
+        'sta $d024',
+      ),
+    )
+  }
+  const d011 = bitmap
+    ? '$3b  // bitmap mode'
+    : cs.mode === 'ecm'
+      ? '$5b  // ECM'
+      : '$1b  // text mode'
+  const d016 =
+    bitmap || cs.mode === 'multicolor' ? '$d8  // multicolour' : '$c8  // hires'
+  const d018 = bitmap
+    ? '$18  // screen $0400, bitmap $2000'
+    : chars
+      ? `$1e  // screen $0400, chars ${PROGRAM_CHARS}`
+      : '$15  // screen $0400, the ROM chars (no charset in this export)'
+  lines.push(
+    ...asm(
+      `lda #${d011}`,
+      'sta $d011',
+      `lda #${d016}`,
+      'sta $d016',
+      `lda #${d018}`,
+      'sta $d018',
+    ),
+  )
+  return lines
+}
+
+/** First char with no pixels set (of the ones the VIC shows), else 32. */
+function blankCode(cs: Charset): number {
+  for (let i = 0; i < charCount(cs); i++) {
+    if (cs.data.subarray(i * 8, i * 8 + 8).every((b) => b === 0)) return i
+  }
+  return 32
+}
+
+interface CharsetLabels {
+  chars: string | null
+  colours: string | null
+  screen: string | null
+}
+
+/** Code that shows the charset: 16 x 16 chars, or tiles cell by cell. */
+function showCharset(cs: Charset, at: CharsetLabels) {
+  const colours = exportCharColors(cs)
+  if (cs.mode === 'bitmap') {
+    const tiles = Math.min(codeCount(cs), SCREEN_WIDTH * SCREEN_HEIGHT)
+    const lines = [
+      ...vicSetup(cs, true),
+      ...fillCall('$2000', 8000, 0, 'clear the bitmap'),
+      ...fillCall('$0400', 1000, cs.screenColors[0], 'screen RAM'),
+      ...fillCall('$d800', 1000, colours[0], 'colour RAM'),
+    ]
+    if (at.chars)
+      lines.push(
+        ...copyCall(
+          at.chars,
+          '$2000',
+          tiles * 8,
+          `tiles 0-${tiles - 1}, one per cell`,
+        ),
+      )
+    if (at.screen)
+      lines.push(...copyCall(at.screen, '$0400', tiles, 'their screen RAM'))
+    if (at.colours)
+      lines.push(...copyCall(at.colours, '$d800', tiles, 'their colour RAM'))
+    return {
+      about: `the charset's tiles ${tiles < codeCount(cs) ? `0-${tiles - 1} ` : ''}one per cell`,
+      lines,
+    }
+  }
+  const blank = blankCode(cs)
+  const top = '$0400 + 4 * 40 + 12'
+  return {
+    about: 'the charset, 16 x 16 chars',
+    lines: [
+      ...vicSetup(cs, !!at.chars),
+      ...fillCall('$0400', 1000, blank, 'clear the screen'),
+      ...fillCall('$d800', 1000, colours[blank], 'and its colours'),
+      ...setPtr('dst', top),
+      ...setPtr('cdst', top.replace('$0400', '$d800')),
+      ...asm('ldx #0  // screen code'),
+      'grid:',
+      ...asm('ldy #0'),
+      'gridCell:',
+      ...asm(
+        'txa',
+        'sta (dst),y',
+        at.colours
+          ? `lda ${at.colours},x  // its colour`
+          : `lda #${colours[0]}  // (no colours in this export)`,
+        'sta (cdst),y',
+        'inx',
+        'iny',
+        'cpy #16',
+        'bne gridCell',
+      ),
+      ...addPtr('dst', 40),
+      ...addPtr('cdst', 40),
+      ...asm('cpx #0', 'bne grid'),
+    ],
+  }
+}
+
+interface MapLabels {
+  /** Screen codes, or the low bytes of tile numbers. */
+  cells: string | null
+  high: string | null
+  colours: string | null
+  screen: string | null
+  chars: string | null
+  /** The charset's tables, per code (not with wide tiles). */
+  charColours: string | null
+  charScreen: string | null
+}
+
+/** Code that shows the map's top left screen (40 x 25 cells at most). */
+function showMap(map: Charmap, cs: Charset, at: MapLabels) {
+  const cols = Math.min(map.width, SCREEN_WIDTH)
+  const rows = Math.min(map.height, SCREEN_HEIGHT)
+  const part = cols < SCREEN_WIDTH || rows < SCREEN_HEIGHT
+  const about = `the map${map.width > cols || map.height > rows ? `'s top left ${cols} x ${rows} cells` : ''}`
+  const colours = exportCharColors(cs)
+  const blank = Math.min(map.blank, colours.length - 1)
+  if (!at.cells) return { about, lines: vicSetup(cs, !!at.chars) }
+  if (cs.mode !== 'bitmap') {
+    const colour = at.colours
+      ? [`lda (csrc),y  // its colour RAM`]
+      : at.charColours
+        ? ['tax', `lda ${at.charColours},x  // its char's colour`]
+        : [`lda #${colours[blank]}  // (no colours in this export)`]
+    return {
+      about,
+      lines: [
+        ...vicSetup(cs, !!at.chars),
+        ...(part
+          ? [
+              ...fillCall(
+                '$0400',
+                1000,
+                blank,
+                'clear the screen (the blank char)',
+              ),
+              ...fillCall('$d800', 1000, colours[blank], 'and its colours'),
+            ]
+          : []),
+        ...setPtr('src', at.cells),
+        ...(at.colours ? setPtr('csrc', at.colours) : []),
+        ...setPtr('dst', '$0400'),
+        ...setPtr('cdst', '$d800'),
+        ...asm(`lda #${rows}`, 'sta count'),
+        'row:',
+        ...asm(`ldy #${cols - 1}`),
+        'cell:',
+        ...asm(
+          'lda (src),y',
+          'sta (dst),y',
+          ...colour,
+          'sta (cdst),y',
+          'dey',
+          'bpl cell',
+        ),
+        ...addPtr('src', map.width),
+        ...(at.colours ? addPtr('csrc', map.width) : []),
+        ...addPtr('dst', 40),
+        ...addPtr('cdst', 40),
+        ...asm('dec count', 'bne row'),
+      ],
+    }
+  }
+  // Bitmap: each cell's tile (8 bytes) into the bitmap, its colours.
+  const wide = wideTiles(cs)
+  const screenOf = (code: number) => cs.screenColors[code]
+  const screen = at.screen
+    ? ['lda (ssrc),y  // its screen RAM']
+    : at.charScreen && !wide
+      ? [
+          'lda (src),y',
+          'tax',
+          `lda ${at.charScreen},x  // its tile's screen RAM`,
+        ]
+      : [`lda #${screenOf(blank)}  // (no screen RAM in this export)`]
+  const colour = at.colours
+    ? ['lda (csrc),y  // its colour RAM']
+    : at.charColours && !wide
+      ? [
+          'lda (src),y',
+          'tax',
+          `lda ${at.charColours},x  // its tile's colour RAM`,
+        ]
+      : [`lda #${colours[blank]}  // (no colour RAM in this export)`]
+  const tile = at.chars
+    ? [
+        ...asm(
+          'lda (src),y  // tile number',
+          'sta tile',
+          at.high ? 'lda (hsrc),y' : 'lda #0',
+          'sta tile + 1',
+          'asl tile  // x 8',
+          'rol tile + 1',
+          'asl tile',
+          'rol tile + 1',
+          'asl tile',
+          'rol tile + 1',
+          'clc',
+          'lda tile',
+          `adc #<${at.chars}`,
+          'sta tile',
+          'lda tile + 1',
+          `adc #>${at.chars}`,
+          'sta tile + 1',
+          'ldy #7',
+        ),
+        'tileByte:',
+        ...asm('lda (tile),y', 'sta (bmp),y', 'dey', 'bpl tileByte', 'ldy col'),
+      ]
+    : []
+  return {
+    about,
+    lines: [
+      ...vicSetup(cs, true),
+      ...fillCall('$2000', 8000, 0, 'clear the bitmap'),
+      ...(part
+        ? [
+            ...fillCall('$0400', 1000, screenOf(blank), 'screen RAM'),
+            ...fillCall('$d800', 1000, colours[blank], 'colour RAM'),
+          ]
+        : []),
+      ...setPtr('src', at.cells),
+      ...(at.high ? setPtr('hsrc', at.high) : []),
+      ...(at.screen ? setPtr('ssrc', at.screen) : []),
+      ...(at.colours ? setPtr('csrc', at.colours) : []),
+      ...setPtr('bmp', '$2000'),
+      ...setPtr('dst', '$0400'),
+      ...setPtr('cdst', '$d800'),
+      ...asm(`lda #${rows}`, 'sta count'),
+      'row:',
+      ...asm('ldy #0'),
+      'cell:',
+      ...asm('sty col'),
+      ...tile,
+      ...asm(...screen, 'sta (dst),y', ...colour, 'sta (cdst),y'),
+      ...addPtr('bmp', 8),
+      ...asm(
+        'iny',
+        `cpy #${cols}`,
+        'beq rowDone',
+        'jmp cell  // (too far to branch)',
+      ),
+      'rowDone:',
+      ...addPtr('src', map.width),
+      ...(at.high ? addPtr('hsrc', map.width) : []),
+      ...(at.screen ? addPtr('ssrc', map.width) : []),
+      ...(at.colours ? addPtr('csrc', map.width) : []),
+      ...addPtr('dst', 40),
+      ...addPtr('cdst', 40),
+      ...(cols < SCREEN_WIDTH ? addPtr('bmp', (SCREEN_WIDTH - cols) * 8) : []),
+      ...asm('dec count', 'beq shown', 'jmp row'),
+      'shown:',
+    ],
+  }
+}
+
+/** The whole program: header, BasicUpstart, the code, then the data. */
+function kickAssProgram(
+  projectName: string,
+  show: { about: string; lines: Array<string> },
+  data: Array<string>,
+): string {
+  return [
+    `// ${projectName} · made with C64-Pad`,
+    `// A KickAssembler program: assemble and run it to see ${show.about}.`,
+    '//     java -jar KickAss.jar <this file>',
+    `// The code is at $0810, the data from ${PROGRAM_DATA}; the screen is at $0400.`,
+    '',
+    '.const src = $f7  // zero page pointers',
+    '.const dst = $f9',
+    '.const csrc = $fb',
+    '.const cdst = $fd',
+    '.const len = $22',
+    '.const tile = $24',
+    '.const bmp = $26',
+    '.const hsrc = $28',
+    '.const ssrc = $2a',
+    '.const count = $2c',
+    '.const col = $2d',
+    '',
+    'BasicUpstart2(start)',
+    '',
+    '* = $0810 "Code"',
+    'start:',
+    ...show.lines,
+    'done:',
+    ...asm('jmp done  // stay on this screen'),
+    '',
+    '// Fills len bytes from dst with A.',
+    'fill:',
+    ...asm('ldy #0', 'ldx len + 1', 'beq fillRest'),
+    'fillPage:',
+    ...asm(
+      'sta (dst),y',
+      'iny',
+      'bne fillPage',
+      'inc dst + 1',
+      'dex',
+      'bne fillPage',
+    ),
+    'fillRest:',
+    ...asm('ldx len', 'beq fillDone'),
+    'fillByte:',
+    ...asm('sta (dst),y', 'iny', 'dex', 'bne fillByte'),
+    'fillDone:',
+    ...asm('rts'),
+    '',
+    '// Copies len bytes from src to dst.',
+    'copy:',
+    ...asm('ldy #0', 'ldx len + 1', 'beq copyRest'),
+    'copyPage:',
+    ...asm(
+      'lda (src),y',
+      'sta (dst),y',
+      'iny',
+      'bne copyPage',
+      'inc src + 1',
+      'inc dst + 1',
+      'dex',
+      'bne copyPage',
+    ),
+    'copyRest:',
+    ...asm('ldx len', 'beq copyDone'),
+    'copyByte:',
+    ...asm('lda (src),y', 'sta (dst),y', 'iny', 'dex', 'bne copyByte'),
+    'copyDone:',
+    ...asm('rts'),
+    '',
+    `* = ${PROGRAM_DATA} "Data"`,
+    ...data,
+    '',
+    '.errorif * > $d000, "The data runs past $CFFF: too much to load into a C64 with this program"',
+    '',
+  ].join('\n')
 }
 
 /**

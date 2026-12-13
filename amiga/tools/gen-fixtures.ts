@@ -1621,6 +1621,22 @@ cell 1 0 0 0
             attributes: att || undefined,
           }),
         )
+        out(
+          file,
+          'charset-program',
+          i,
+          [c, col, scr, att, p.name],
+          ch.charsetBinsProgram(
+            cs,
+            {
+              chars: c || undefined,
+              colours: col || undefined,
+              screen: scr || undefined,
+              attributes: att || undefined,
+            },
+            { projectName: p.name },
+          ),
+        )
       }
     })
     p.maps.forEach((map, i) => {
@@ -1650,12 +1666,32 @@ cell 1 0 0 0
         )
       }
       const combos: Array<Array<string>> = [
-        ['m.bin', 'h.bin', 'col.bin', 'scr.bin', 'att.bin'],
-        ['m.bin', '', '', '', ''],
-        ['', '', 'col.bin', '', ''],
-        ['', '', '', 'scr.bin', 'att.bin'],
+        ['m.bin', 'h.bin', 'col.bin', 'scr.bin', 'att.bin', 'cs.bin'],
+        ['m.bin', '', '', '', '', ''],
+        ['m.bin', '', '', '', '', 'cs.bin'],
+        ['', '', 'col.bin', '', '', ''],
+        ['', '', '', 'scr.bin', 'att.bin', 'cs.bin'],
       ]
-      for (const [m, h, col, scr, att] of combos) {
+      for (const [m, h, col, scr, att, chars] of combos) {
+        out(
+          file,
+          'map-program',
+          i,
+          [m, h, col, scr, att, chars, p.name],
+          ch.mapBinsProgram(
+            map,
+            cs,
+            {
+              map: m || undefined,
+              mapHigh: h || undefined,
+              colours: col || undefined,
+              screen: scr || undefined,
+              attributes: att || undefined,
+              charsetChars: chars || undefined,
+            },
+            { projectName: p.name },
+          ),
+        )
         out(
           file,
           'map-import',

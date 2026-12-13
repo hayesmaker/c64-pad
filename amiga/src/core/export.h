@@ -54,6 +54,7 @@ int c64_export_charset_bin(const JNode *cs, ExportBuf *out);
 int c64_export_char_colors(const JNode *cs, ExportBuf *out);
 int c64_export_char_screen_colors(const JNode *cs, ExportBuf *out);
 int c64_export_char_attributes(const JNode *cs, ExportBuf *out);
+/* KickAssembler programs (BasicUpstart, code that shows it, the data). */
 int c64_export_charset_kickass(const JNode *cs, const char *project_name, ExportBuf *out);
 /* charsetBinsImport: file names, or NULL for a table not exported. */
 int c64_export_charset_bins_import(const JNode *cs, const char *chars, const char *colours,
@@ -68,6 +69,14 @@ int c64_export_map_screen_ram(const JNode *map, const JNode *cs, ExportBuf *out)
 int c64_export_map_attributes(const JNode *map, const JNode *cs, ExportBuf *out);
 int c64_export_map_kickass(const JNode *map, const JNode *cs, const char *project_name, int colours,
                            int attributes, int charset, ExportBuf *out);
+/* charsetBinsProgram: a program that imports the .bins (names or NULL). */
+int c64_export_charset_bins_program(const JNode *cs, const char *chars, const char *colours, const char *screen,
+                                    const char *attributes, const char *project_name, ExportBuf *out);
+/* mapBinsProgram: the map's .bins and charset_chars (the charset's chars
+   .bin, or NULL). */
+int c64_export_map_bins_program(const JNode *map, const JNode *cs, const char *map_file, const char *map_high,
+                                const char *colours, const char *screen, const char *attributes,
+                                const char *charset_chars, const char *project_name, ExportBuf *out);
 /* mapBinsImport: file names, or NULL. */
 int c64_export_map_bins_import(const JNode *map, const JNode *cs, const char *map_file,
                                const char *map_high, const char *colours, const char *screen,

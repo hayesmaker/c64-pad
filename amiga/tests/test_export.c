@@ -109,6 +109,8 @@ void test_export(void) {
       if (CMD("charset-asm")) r = c64_export_charset_kickass(a, f[3], &out);
       if (CMD("charset-import"))
         r = c64_export_charset_bins_import(a, opt(f[3]), opt(f[4]), opt(f[5]), opt(f[6]), &out);
+      else if (CMD("charset-program"))
+        r = c64_export_charset_bins_program(a, opt(f[3]), opt(f[4]), opt(f[5]), opt(f[6]), f[7], &out);
     } else {
       const JNode *cs;
       a = item(proj, "maps", asset);
@@ -121,6 +123,9 @@ void test_export(void) {
       if (CMD("map-asm")) r = c64_export_map_kickass(a, cs, f[6], atoi(f[3]), atoi(f[4]), atoi(f[5]), &out);
       if (CMD("map-import"))
         r = c64_export_map_bins_import(a, cs, opt(f[3]), opt(f[4]), opt(f[5]), opt(f[6]), opt(f[7]), &out);
+      else if (CMD("map-program"))
+        r = c64_export_map_bins_program(a, cs, opt(f[3]), opt(f[4]), opt(f[5]), opt(f[6]), opt(f[7]), opt(f[8]),
+                                        f[9], &out);
       if (CMD("koala")) r = c64_export_koala(a, cs, atol(f[3]), atol(f[4]), &out);
       if (CMD("ctm")) r = c64_export_ctm(a, cs, &out, &warn);
     }
