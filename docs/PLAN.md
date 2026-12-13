@@ -175,6 +175,16 @@ my open source web based emulator: "c64-ready".
      - Resize with an anchor (add and drop rows and columns). Navigator (a small whole-map view to move around).
      - Bitmap cell colours (the Colour tool). Rulers.
      - Speed check on the A1200: a big map (1024 wide) scrolls and paints.
+     - Done (2026-12-13), tested in Amiberry:
+       - Selection buttons in the brush row: Use as brush, Clear, Drop rows. Also in the Map menu, with B and Del.
+       - Edit > Copy turns the selection into the brush. Edit > Paste stamps the brush at the selection, else under the pointer.
+       - Block brushes tile from where the stroke started.
+       - Map > Resize map... asks for a size, then where the content stays (9 anchors).
+       - Colour tool (C, bitmap charsets only): its slot, palette and Char's own buttons replace the sheet. The right button gives a cell back the char's own colour.
+       - Rulers (R): column numbers above the map, row numbers beside it. On by default except in the narrow layout.
+       - Navigator (N): the whole map in place of the view, one pixel per cell in that char's commonest colour. Click or drag to place the view, and letting go returns to the map.
+       - The status line shows the screen RAM address for cells on the first screen (40x25).
+       - Not done: an outline under the pointer showing the brush's footprint (the app shows one).
 5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._

@@ -781,6 +781,8 @@ void open_map(int index) {
   if (!app.project || index < 0 || (size_t)index >= c64_count(app.project, "maps")) return;
   if (index != app.mv.map) {
     app.mv.map = index;
+    free(app.mv.blk); /* a block brush belongs to its map's charset */
+    app.mv.blk = NULL;
     app.mv.vx = app.mv.vy = 0;
     app.mv.has_sel = 0;
     app.mv.sheet_top = 0;

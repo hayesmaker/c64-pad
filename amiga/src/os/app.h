@@ -128,9 +128,16 @@ typedef struct MapView {
   int chars_view;      /* narrow screens: the sheet, not the map */
   int has_sel, sel_x, sel_y, sel_w, sel_h, anchor_x, anchor_y;
   int stroking, stroke_value, last_x, last_y;
-  int dragging; /* 1 a selection, 2/3 a scroll bar knob, 4 the hand */
+  int dragging; /* 1 a selection, 2/3 a scroll bar knob, 4 the hand, 5 the navigator */
   int drag_from, drag_from_y, drag_first, drag_first_y;
   int hover_x, hover_y;
+  /* a block brush from a selection (NULL: the single code in brush) */
+  unsigned short *blk;
+  int blk_w, blk_h;
+  int tile_x, tile_y; /* where the last block stamp of a stroke went */
+  int cc_slot, cc_color; /* the Colour tool: slot 1-3, colour (-1: the char's own) */
+  int rulers;            /* column and row numbers around the map */
+  int nav;               /* the navigator in place of the map */
 } MapView;
 
 typedef struct App {

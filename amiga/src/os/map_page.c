@@ -2,9 +2,13 @@
  * The Screen Worksheet (the app's editor/map/map-designer.tsx): a map of
  * screen codes drawn with its charset.
  *
- *   left:   tool rail (paint, erase, fill, pick, select, hand, grid, zoom)
- *   middle: the map view, with scroll bars when the map is bigger
- *   bottom: the brush and blank char, then the charset's sheet to pick from
+ *   left:   tool rail (paint, erase, fill, pick, select, hand, colour, grid,
+ *           rulers, navigator, zoom)
+ *   middle: the map view, with rulers and scroll bars; or the navigator,
+ *           the whole map small, to click a place to go to
+ *   bottom: the brush (a char, or a block from a selection) and blank char,
+ *           then the charset's sheet to pick from (the Colour tool's
+ *           colours in its place)
  *   title row: map name and size, undo, redo
  *
  * The left mouse button uses the tool, the right one erases over the map.
@@ -31,6 +35,7 @@
 #include "core/charmap.h"
 #include "core/charset.h"
 #include "core/model.h"
+#include "core/palette.h"
 #include "core/sprites.h"
 #include "core/text.h"
 #include "os/app.h"
@@ -42,7 +47,7 @@
 #define MV (app.mv)
 #define wide ws_wide
 
-enum { TOOL_PAINT, TOOL_ERASE, TOOL_FILL, TOOL_PICK, TOOL_SELECT, TOOL_HAND };
+enum { TOOL_PAINT, TOOL_ERASE, TOOL_FILL, TOOL_PICK, TOOL_SELECT, TOOL_HAND, TOOL_COLOUR };
 
 enum {
   RAIL_PAINT,
@@ -51,7 +56,10 @@ enum {
   RAIL_PICK,
   RAIL_SELECT,
   RAIL_HAND,
+  RAIL_COLOUR,
   RAIL_GRID,
+  RAIL_RULERS,
+  RAIL_NAV,
   RAIL_ZOOM_IN,
   RAIL_ZOOM_OUT,
   RAIL_COUNT
@@ -69,7 +77,15 @@ enum {
   H_REDO,
   H_VIEW,
   H_SET,
-  H_RAIL = HIT_SHEET + 60 /* + RAIL_* */
+  H_SEL_BRUSH, /* the brush row, with a selection: H_SEL_BRUSH..H_SEL_DROP */
+  H_SEL_CLEAR,
+  H_SEL_DROP,
+  H_SLOT1, /* the Colour tool: H_SLOT1..H_OWN */
+  H_SLOT2,
+  H_SLOT3,
+  H_OWN,
+  H_RAIL = HIT_SHEET + 60,     /* + RAIL_* */
+  H_PALETTE = HIT_SHEET + 100, /* + colour */
 };
 
 static const WsTool tools[RAIL_COUNT] = {
@@ -85,8 +101,14 @@ static const WsTool tools[RAIL_COUNT] = {
      "Select an area (S)", 0},
     {{"...#...", "..###..", ".#.#.#.", "#######", ".#.#.#.", "..###..", "...#..."},
      "Hand: drag to move around the map (H)", 0},
+    {{"...#...", "..#.#..", ".#...#.", "#.....#", "#.###.#", "#.###.#", ".#####."},
+     "Colour: a bitmap cell's own colours (C)", 0},
     {{"#######", "#..#..#", "#..#..#", "#######", "#..#..#", "#..#..#", "#######"},
      "Grid between cells (G)", 1},
+    {{"#######", "##.#.#.", "#......", "##.....", "#......", "##.....", "#......"},
+     "Rulers: column and row numbers (R)", 0},
+    {{"#######", "#.....#", "#.###.#", "#.#.#.#", "#.###.#", "#.....#", "#######"},
+     "Navigator: the whole map, click to go there (N)", 0},
     {{".###...", "#.#.#..", "#####..", "#.#.#..", ".###...", ".....#.", "......#"}, "Zoom in (+)", 0},
     {{".###...", "#...#..", "#####..", "#...#..", ".###...", ".....#.", "......#"}, "Zoom out (-)", 0},
 };
@@ -105,6 +127,9 @@ typedef struct MapLayout {
   /* the brush row and the sheet, as on the char page */
   WORD br_y, sh_x, sh_y, cw, chh, spitch_x, spitch_y, label_w, arrows_x;
   int scols, vis_rows;
+  WORD rl_w, rl_h; /* the row numbers' width and column numbers' height (0: no rulers) */
+  /* the navigator: the whole map in nav_w x nav_h at (nav_x, nav_y) */
+  WORD nav_x, nav_y, nav_w, nav_h;
 } MapLayout;
 
 static MapLayout L;
@@ -127,13 +152,29 @@ static int is_ecm(void) { return c64_charset_mode(cur_cs()) == CS_ECM; }
 static int code_count(void) { return cur_cs() ? (int)c64_code_count(cur_cs()) : 0; }
 
 void map_view_reset(void) {
+  free(MV.blk);
   memset(&app.mv, 0, sizeof app.mv);
   MV.brush = 1;
   MV.zoom = 0; /* chosen for the screen on first show */
+  MV.cc_slot = 3;
+  MV.cc_color = 1;
 }
+
+static void brush_drop_block(void) {
+  free(MV.blk);
+  MV.blk = NULL;
+  MV.blk_w = MV.blk_h = 0;
+}
+
+/* The sheet entry framed as the brush: none for a block. */
+static int brush_entry(void) { return MV.blk ? -1 : MV.brush; }
 
 static int view_shown(void) { return !L.narrow || !MV.chars_view; }
 static int chars_shown(void) { return !L.narrow || MV.chars_view; }
+static int is_bitmap(void) { return c64_charset_mode(cur_cs()) == CS_BITMAP; }
+/* the Colour tool's panel in place of the sheet */
+static int colouring(void) { return MV.tool == TOOL_COLOUR && is_bitmap(); }
+static int sheet_rows(void);
 
 static void clamp_view(void) {
   long mw = map_w(), mh = map_h();
@@ -180,8 +221,12 @@ static void layout(void) {
   page_frame(&L.x0, &L.y0, &L.x1, &L.y1, &L.status_y);
   L.lh = line_height();
   L.unit = (WORD)(app.tall ? 2 : 1);
-  if (MV.zoom < 1) MV.zoom = L.unit;
   L.narrow = L.x1 - L.x0 < 400;
+  if (MV.zoom < 1) {
+    /* first shown: rulers too, if there is room for them */
+    MV.zoom = L.unit;
+    MV.rulers = !L.narrow;
+  }
   L.content_y = ws_content_y(L.narrow, L.y0);
   L.sb = (WORD)(L.lh / 2 + 2);
 
@@ -208,14 +253,16 @@ static void layout(void) {
   L.arrows_x = (WORD)(L.sh_x + L.scols * L.spitch_x + 4);
 
   /* the view, right of the rail, above the brush row (narrow: to the status) */
-  L.vy0 = L.content_y;
+  L.rl_h = (WORD)(MV.rulers ? RP->TxHeight + 3 : 0);
+  L.rl_w = (WORD)(MV.rulers ? text_width("1023") + 5 : 0);
+  L.vy0 = (WORD)(L.content_y + L.rl_h);
   L.vy1 = (WORD)((L.narrow ? L.status_y - 6 : L.br_y - 6) - L.sb - 3);
-  view_h = (WORD)(L.vy1 - L.vy0);
+  view_h = (WORD)(L.vy1 - L.content_y);
   rail.tools = tools;
   rail.n = RAIL_COUNT;
   rail.hit_base = H_RAIL;
   rail.x = L.x0;
-  rail.y = L.vy0;
+  rail.y = L.content_y;
   rail.cols = 1;
   rail.h = (WORD)(L.lh + 4);
   rail_need = ws_rail_height(tools, RAIL_COUNT, rail.h, 1);
@@ -227,7 +274,7 @@ static void layout(void) {
   }
   rail.w = (WORD)(wide((WORD)(rail.h - 2)) + 2);
   rail.bottom = (WORD)(rail.y + ws_rail_height(tools, RAIL_COUNT, rail.h, rail.cols));
-  L.vx0 = (WORD)(rail.x + rail.cols * (rail.w + 2) + 6);
+  L.vx0 = (WORD)(rail.x + rail.cols * (rail.w + 2) + 6 + L.rl_w);
   L.vx1 = (WORD)(L.x1 - wide(L.sb) - 3);
 
   L.cell_h = (WORD)(8 * MV.zoom);
@@ -239,6 +286,25 @@ static void layout(void) {
   if (L.cols < 1) L.cols = 1;
   if (L.rows < 1) L.rows = 1;
   clamp_view();
+
+  /* the navigator: the map's shape, as big as fits (square cells) */
+  {
+    long mw = map_w(), mh = map_h(), vw = L.vx1 - L.vx0, vh = L.vy1 - L.vy0, h = vh, w;
+    if (mw < 1 || mh < 1) mw = mh = 1;
+    /* ws_wide, in longs: a 1024x1 map is very wide */
+    w = h * mw / mh * app.aspect_x100 / 100;
+    if (w > vw) {
+      h = h * vw / w;
+      w = h * mw / mh * app.aspect_x100 / 100;
+      if (w > vw) w = vw;
+    }
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    L.nav_w = (WORD)w;
+    L.nav_h = (WORD)h;
+    L.nav_x = (WORD)(L.vx0 + (vw - w) / 2);
+    L.nav_y = (WORD)(L.vy0 + (vh - h) / 2);
+  }
 }
 
 /* ---- the cell cache, and the strip a row of cells is put together in
@@ -433,7 +499,7 @@ static void put_cell(const Ctx *c, long cx, long cy, struct RastPort *rp, struct
 static void draw_cells(long x0, long y0, long x1, long y1) {
   Ctx c;
   long cx, cy;
-  if (!view_shown() || !ctx_get(&c)) return;
+  if (!view_shown() || MV.nav || !ctx_get(&c)) return;
   if (x0 < MV.vx) x0 = MV.vx;
   if (y0 < MV.vy) y0 = MV.vy;
   if (x1 > MV.vx + L.cols) x1 = MV.vx + L.cols;
@@ -463,7 +529,7 @@ static void draw_cell(long cx, long cy) { draw_cells(cx, cy, cx + 1, cy + 1); }
 static void draw_sel_frame(void) {
   long x0, y0, x1, y1;
   WORD sx0, sy0, sx1, sy1;
-  if (!MV.has_sel || !view_shown()) return;
+  if (!MV.has_sel || !view_shown() || MV.nav) return;
   x0 = MV.sel_x > MV.vx ? MV.sel_x : MV.vx;
   y0 = MV.sel_y > MV.vy ? MV.sel_y : MV.vy;
   x1 = MV.sel_x + MV.sel_w < MV.vx + L.cols ? MV.sel_x + MV.sel_w : MV.vx + L.cols;
@@ -508,6 +574,7 @@ static void draw_bars(void) {
   if (!view_shown()) return;
   draw_fill(L.vx0, by0, bx1, by1, PEN_PAPER);
   draw_fill(bx0, L.vy0, bx1, by1, PEN_PAPER);
+  if (MV.nav) return;
   if (map_w() > L.cols) {
     bar_geometry(0, &t0, &t1, &k0, &k1);
     draw_frame(t0, by0, t1, by1, PEN_RULE_SOFT);
@@ -522,11 +589,159 @@ static void draw_bars(void) {
   }
 }
 
+/* ---- rulers: column numbers above the view, row numbers left of it */
+
+/* The step between numbers so each has `need` pixels at `pitch` a cell. */
+static long ruler_step(WORD pitch, WORD need) {
+  static const long steps[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000};
+  int i;
+  for (i = 0; i < 9; i++) {
+    if (steps[i] * pitch >= need) return steps[i];
+  }
+  return steps[9];
+}
+
+static void draw_rulers(void) {
+  long mw = map_w(), mh = map_h(), step, c, end;
+  WORD lx0 = (WORD)(L.vx0 - L.rl_w), x, y, th = RP->TxHeight;
+  char t[16];
+  if (!L.rl_w || !view_shown()) return;
+  draw_fill(lx0, L.content_y, L.vx1, (WORD)(L.vy0 - 1), PEN_PAPER);
+  draw_fill(lx0, L.vy0, (WORD)(L.vx0 - 1), L.vy1, PEN_PAPER);
+  if (MV.nav) return;
+  /* columns: the number starts at its cell's left edge */
+  snprintf(t, sizeof t, "%ld", mw - 1);
+  step = ruler_step(L.pitch_x, (WORD)(text_width(t) + 6));
+  end = MV.vx + L.cols < mw ? MV.vx + L.cols : mw;
+  for (c = (MV.vx + step - 1) / step * step; c < end; c += step) {
+    x = (WORD)(L.vx0 + (c - MV.vx) * L.pitch_x);
+    snprintf(t, sizeof t, "%ld", c);
+    if (x + text_width(t) > L.vx1 + wide(L.sb)) break;
+    draw_text(x, (WORD)(L.content_y + 1), PEN_MUTED, t);
+    draw_fill(x, (WORD)(L.vy0 - 2), x, (WORD)(L.vy0 - 1), PEN_RULE_SOFT);
+  }
+  /* rows: right-aligned, at the cell's top (centred when there is room) */
+  step = ruler_step(L.pitch_y, (WORD)(th + 1));
+  end = MV.vy + L.rows < mh ? MV.vy + L.rows : mh;
+  for (c = (MV.vy + step - 1) / step * step; c < end; c += step) {
+    y = (WORD)(L.vy0 + (c - MV.vy) * L.pitch_y);
+    if (L.pitch_y > th) y = (WORD)(y + (L.pitch_y - th) / 2);
+    if (y + th > L.vy1 + L.sb) break;
+    snprintf(t, sizeof t, "%ld", c);
+    draw_text_right((WORD)(L.vx0 - 3), y, PEN_MUTED, t);
+  }
+}
+
+/* ---- the navigator */
+
+/* Each screen code's commonest colour, as a pen (n entries). */
+static UBYTE *nav_pens(int n) {
+  const JNode *cs = cur_cs();
+  UBYTE *pens = malloc((size_t)(n > 0 ? n : 1));
+  uint8_t px[64];
+  int count[16], code, i, best;
+  if (!pens) return NULL;
+  for (code = 0; code < n; code++) {
+    cell_pixels(cs, code, NULL, px);
+    memset(count, 0, sizeof count);
+    for (i = 0; i < 64; i++) count[px[i] & 15]++;
+    best = 0;
+    for (i = 1; i < 16; i++) {
+      if (count[i] > count[best]) best = i;
+    }
+    pens[code] = (UBYTE)PEN_C64(best);
+  }
+  return pens;
+}
+
+/* The box round the part of the map the view shows: drawn by flipping the
+   pixels, so drawing it again takes it away. */
+static void nav_box(void) {
+  long mw = map_w(), mh = map_h(), cols = L.cols < mw ? L.cols : mw, rows = L.rows < mh ? L.rows : mh;
+  WORD x0, y0, x1, y1;
+  int k;
+  if (!MV.nav || !view_shown() || mw < 1 || mh < 1) return;
+  x0 = (WORD)(L.nav_x + MV.vx * L.nav_w / mw);
+  y0 = (WORD)(L.nav_y + MV.vy * L.nav_h / mh);
+  x1 = (WORD)(L.nav_x + (MV.vx + cols) * L.nav_w / mw - 1);
+  y1 = (WORD)(L.nav_y + (MV.vy + rows) * L.nav_h / mh - 1);
+  SetDrMd(RP, COMPLEMENT);
+  for (k = 0; k < 2; k++) {
+    if (x1 < x0 || y1 < y0) break;
+    RectFill(RP, x0, y0, x1, y0);
+    if (y1 > y0) RectFill(RP, x0, y1, x1, y1);
+    if (y1 - y0 > 1) {
+      RectFill(RP, x0, (WORD)(y0 + 1), x0, (WORD)(y1 - 1));
+      if (x1 > x0) RectFill(RP, x1, (WORD)(y0 + 1), x1, (WORD)(y1 - 1));
+    }
+    /* a second, inner ring when the box is big enough to keep a hole */
+    if (x1 - x0 < 6 || y1 - y0 < 6) break;
+    x0++;
+    y0++;
+    x1--;
+    y1--;
+  }
+  SetDrMd(RP, JAM1);
+}
+
+/* The whole map, a pixel showing the commonest colour of the cell under it. */
+static void draw_nav(void) {
+  Ctx c;
+  WORD w = L.nav_w, bw = (WORD)((w + 15) & ~15), px, py;
+  struct BitMap *tmp_bm;
+  struct RastPort tmp;
+  UBYTE *line, *pens;
+  UWORD *col;
+  long row, last = -1;
+  draw_fill(L.vx0, L.vy0, L.vx1, L.vy1, PEN_RULE_SOFT);
+  if (!ctx_get(&c)) return;
+  pens = nav_pens((int)c.ncodes);
+  line = malloc((size_t)bw);
+  col = malloc((size_t)w * sizeof *col);
+  tmp_bm = AllocBitMap((ULONG)bw, 1, SCREEN_DEPTH, 0, RP->BitMap);
+  if (pens && line && col && tmp_bm) {
+    tmp = *RP;
+    tmp.Layer = NULL;
+    tmp.BitMap = tmp_bm;
+    for (px = 0; px < w; px++) col[px] = (UWORD)(px * c.mw / w);
+    for (py = 0; py < L.nav_h; py++) {
+      row = py * c.mh / L.nav_h;
+      if (row != last) {
+        const uint16_t *cells = c.cells + row * c.mw;
+        for (px = 0; px < w; px++) {
+          long code = cells[col[px]];
+          line[px] = code < c.ncodes ? pens[code] : (UBYTE)PEN_RULE;
+        }
+        last = row;
+      }
+      WritePixelLine8(RP, (UWORD)L.nav_x, (UWORD)(L.nav_y + py), (UWORD)w, line, &tmp);
+    }
+  } else {
+    draw_fill(L.nav_x, L.nav_y, (WORD)(L.nav_x + w - 1), (WORD)(L.nav_y + L.nav_h - 1), PEN_MUTED);
+    set_status("Not enough memory to draw the whole map.");
+  }
+  if (tmp_bm) {
+    WaitBlit();
+    FreeBitMap(tmp_bm);
+  }
+  free(col);
+  free(line);
+  free(pens);
+  nav_box();
+}
+
 static void draw_view(void) {
   long mw = map_w(), mh = map_h();
   WORD ex, ey;
   remove_hits(H_VIEWAREA, H_VIEWAREA);
   if (!view_shown()) return;
+  draw_rulers();
+  if (MV.nav) {
+    draw_nav();
+    draw_bars();
+    add_hit(L.vx0, L.vy0, L.vx1, L.vy1, H_VIEWAREA);
+    return;
+  }
   cache_ensure();
   /* past the map's edges: the desk colour */
   ex = (WORD)(L.vx0 + (mw - MV.vx < L.cols ? mw - MV.vx : L.cols) * L.pitch_x);
@@ -542,7 +757,7 @@ static void draw_view(void) {
 /* The map cell under the mouse; with clamp, the nearest one in view. */
 static int view_cell(WORD mx, WORD my, int clamp, int *cx, int *cy) {
   long x, y, mw = map_w(), mh = map_h();
-  if (!cur_map() || !view_shown()) return 0;
+  if (!cur_map() || !view_shown() || MV.nav) return 0;
   if (!clamp && (mx < L.vx0 || my < L.vy0 || mx > L.vx1 || my > L.vy1)) return 0;
   x = MV.vx + (mx >= L.vx0 ? (mx - L.vx0) / L.pitch_x : -1);
   y = MV.vy + (my >= L.vy0 ? (my - L.vy0) / L.pitch_y : -1);
@@ -565,27 +780,48 @@ static void code_text(char *out, size_t size, long code) {
   else snprintf(out, size, code_count() > 256 ? "$%03lX" : "$%02lX", code);
 }
 
+/* The selection's buttons show in the brush row once it is dragged out. */
+static int sel_actions_shown(void) { return MV.has_sel && MV.tool == TOOL_SELECT && MV.dragging != 1; }
+
+static const char *const slot_names[4] = {"", "screen colour 1", "screen colour 2", "colour RAM"};
+
 static void draw_brush_row(void) {
   const JNode *cs = cur_cs();
-  WORD x = L.x0, y = L.br_y, sx = wide(L.unit) > 0 ? wide(L.unit) : 1, bx;
-  char t[48], label[24];
+  WORD x = L.x0, y = L.br_y, sx = wide(L.unit) > 0 ? wide(L.unit) : 1, bx, iy;
+  char t[64], label[24];
   int ecm = is_ecm();
   remove_hits(H_BLANK, H_BLANK);
+  remove_hits(H_SEL_BRUSH, H_SEL_DROP);
   if (!chars_shown() || !cs) return;
   draw_fill(L.x0, (WORD)(y - 2), L.x1, (WORD)(y + L.lh + 2), PEN_PAPER);
-  draw_text(x, (WORD)(y + 2), PEN_MUTED, "Brush");
-  x = (WORD)(x + text_width("Brush") + 6);
-  if (MV.brush < code_count()) {
-    ws_char_image(cs, (size_t)(ecm ? MV.brush & 63 : MV.brush), ecm ? MV.brush >> 6 : 0, x,
-                  (WORD)(y + (L.lh - L.chh) / 2), sx, L.unit);
-    draw_frame((WORD)(x - 1), (WORD)(y + (L.lh - L.chh) / 2 - 1), (WORD)(x + L.cw),
-               (WORD)(y + (L.lh - L.chh) / 2 + L.chh), PEN_RULE);
-  }
-  x = (WORD)(x + L.cw + 6);
-  code_text(t, sizeof t, MV.brush);
   snprintf(label, sizeof label, code_count() > 256 ? "Blank $%03X" : "Blank $%02X",
            c64_map_blank(cur_map()));
   bx = ws_button(L.x1, y, label, 0, 1, H_BLANK);
+  if (sel_actions_shown()) {
+    bx = ws_button((WORD)(bx - 10), y, "Drop rows", 0, 1, H_SEL_DROP);
+    bx = ws_button((WORD)(bx - 4), y, "Clear", 0, 1, H_SEL_CLEAR);
+    bx = ws_button((WORD)(bx - 4), y, "Use as brush", 1, 1, H_SEL_BRUSH);
+  }
+  if (colouring()) {
+    snprintf(t, sizeof t, "Colour sets %s to %s", slot_names[MV.cc_slot],
+             MV.cc_color < 0 ? "the char's own" : c64_color_names[MV.cc_color]);
+    draw_text_fit(x, (WORD)(y + 2), (WORD)(bx - x - 6), PEN_TEXT, t);
+    return;
+  }
+  draw_text(x, (WORD)(y + 2), PEN_MUTED, "Brush");
+  x = (WORD)(x + text_width("Brush") + 6);
+  iy = (WORD)(y + (L.lh - L.chh) / 2);
+  if (MV.brush < code_count()) {
+    ws_char_image(cs, (size_t)(ecm ? MV.brush & 63 : MV.brush), ecm ? MV.brush >> 6 : 0, x, iy, sx,
+                  L.unit);
+    draw_frame((WORD)(x - 1), (WORD)(iy - 1), (WORD)(x + L.cw), (WORD)(iy + L.chh), PEN_RULE);
+    /* a block: its first char, stacked on a second frame */
+    if (MV.blk) draw_frame((WORD)(x + 1), (WORD)(iy + 1), (WORD)(x + L.cw + 2), (WORD)(iy + L.chh + 2), PEN_RULE);
+  }
+  x = (WORD)(x + L.cw + 8);
+  if (MV.blk) snprintf(t, sizeof t, "Block %d\327%d (tiles as you drag)", MV.blk_w, MV.blk_h);
+  else code_text(t, sizeof t, MV.brush);
+  if (sel_actions_shown()) snprintf(t, sizeof t, "Selection %d\327%d", MV.sel_w, MV.sel_h);
   draw_text_fit(x, (WORD)(y + 2), (WORD)(bx - x - 6), PEN_TEXT, t);
 }
 
@@ -623,7 +859,7 @@ static void redraw_around(int e) {
       int col = e % L.scols + dx, n = e + dy * L.scols + dx;
       if (col < 0 || col >= L.scols) continue;
       draw_entry(n);
-      if (n != e && n == MV.brush) draw_entry_frame(n);
+      if (n != e && n == brush_entry()) draw_entry_frame(n);
     }
   }
 }
@@ -636,14 +872,55 @@ static void sheet_scroll_to_brush(void) {
   if (MV.sheet_top < 0) MV.sheet_top = 0;
 }
 
+/* The Colour tool's panel, where the sheet goes: which of a cell's colours
+   to set, and to what (cell-colour-panel.tsx). */
+static void draw_colour_panel(void) {
+  static const char *const labels[3] = {"01 Scr 1", "10 Scr 2", "11 RAM"};
+  WORD x = L.x0, y = L.sh_y, h = (WORD)(line_height() + 1), px, py, ch, cw, w;
+  int k;
+  for (k = 0; k < 3; k++) {
+    w = (WORD)(text_width(labels[k]) + 12);
+    ws_toggle(x, y, (WORD)(x + w), labels[k], MV.cc_slot == k + 1, H_SLOT1 + k);
+    x = (WORD)(x + w + 4);
+  }
+  w = (WORD)(text_width("Char's own") + 12);
+  ws_toggle((WORD)(x + 6), y, (WORD)(x + 6 + w), "Char's own", MV.cc_color < 0, H_OWN);
+  x = (WORD)(x + 6 + w + 10);
+  /* the palette, right of the buttons if it fits, else under them */
+  ch = (WORD)(L.status_y - 6 - L.sh_y) / 2;
+  if (ch > L.lh + 2) ch = (WORD)(L.lh + 2);
+  cw = (WORD)(wide(ch) > ch ? wide(ch) : ch);
+  if (x + 8 * cw <= L.x1 && ch >= 6) {
+    px = x;
+    py = y;
+  } else {
+    px = L.x0;
+    py = (WORD)(y + h + 4);
+    ch = (WORD)((L.status_y - 6 - py) / 2);
+    if (ch > L.lh + 2) ch = (WORD)(L.lh + 2);
+    if (ch < 4) ch = 4;
+    cw = (WORD)(wide(ch) > ch ? wide(ch) : ch);
+  }
+  ws_palette_draw(px, py, cw, ch, MV.cc_color, 16, H_PALETTE);
+  if (py == y && y + h + 4 + L.lh <= L.status_y - 4) {
+    draw_text_fit(L.x0, (WORD)(y + h + 4), (WORD)(px - L.x0 - 8), PEN_MUTED, "Right button: the char's own.");
+  }
+}
+
 static void draw_chars(void) {
   int r, c;
   char t[8];
   WORD bottom = (WORD)(L.sh_y + L.vis_rows * L.spitch_y);
   remove_hits(H_CHARS, H_PAGE_DOWN);
+  remove_hits(H_SLOT1, H_OWN);
+  remove_hits(H_PALETTE, H_PALETTE + 15);
   if (!chars_shown() || !cur_cs()) return;
   draw_fill(L.x0, (WORD)(L.sh_y - 5), L.x1, (WORD)(L.status_y - 4), PEN_PAPER);
   draw_hline(L.x0, L.x1, (WORD)(L.sh_y - 4), PEN_RULE_SOFT);
+  if (colouring()) {
+    draw_colour_panel();
+    return;
+  }
   for (r = 0; r < L.vis_rows; r++) {
     int row = MV.sheet_top + r;
     if (row >= sheet_rows()) break;
@@ -653,7 +930,7 @@ static void draw_chars(void) {
     }
     for (c = 0; c < L.scols; c++) draw_entry(row * L.scols + c);
   }
-  draw_entry_frame(MV.brush);
+  draw_entry_frame(brush_entry());
   if (sheet_rows() > L.vis_rows) {
     if (MV.sheet_top > 0) {
       draw_text(L.arrows_x, L.sh_y, PEN_TEXT, "^");
@@ -677,7 +954,8 @@ static int sheet_hit(WORD mx, WORD my) {
 /* ---- the rail, title row and status */
 
 static int tool_on(int i) {
-  return (i <= RAIL_HAND && i == MV.tool) || (i == RAIL_GRID && MV.grid);
+  return (i <= RAIL_COLOUR && i == MV.tool) || (i == RAIL_GRID && MV.grid) ||
+         (i == RAIL_RULERS && MV.rulers) || (i == RAIL_NAV && MV.nav);
 }
 
 static void draw_rail(void) {
@@ -736,8 +1014,21 @@ static void show_readout(int cx, int cy) {
   if (MV.has_sel && (MV.tool == TOOL_SELECT || MV.stroking)) {
     snprintf(t, sizeof t, "Selection %d\327%d at %d,%d", MV.sel_w, MV.sel_h, MV.sel_x, MV.sel_y);
   } else {
+    long off = cx + 40L * cy;
     code_text(c, sizeof c, c64_map_cell(cur_map(), cx, cy));
-    snprintf(t, sizeof t, "%d,%d \267 %s", cx, cy, c);
+    if (cx < 40 && cy < 25) {
+      /* where it lives on the first screen, as the paper worksheet says */
+      snprintf(t, sizeof t, "%d,%d \267 %s \267 screen %ld ($%04lX)", cx, cy, c, 1024 + off,
+               1024 + off);
+    } else {
+      snprintf(t, sizeof t, "%d,%d \267 %s", cx, cy, c);
+    }
+    if (is_bitmap() && (c64_map_cell_color(cur_map(), cx, cy, 1) >= 0 ||
+                        c64_map_cell_color(cur_map(), cx, cy, 2) >= 0 ||
+                        c64_map_cell_color(cur_map(), cx, cy, 3) >= 0)) {
+      size_t n = strlen(t);
+      snprintf(t + n, sizeof t - n, " \267 own colours");
+    }
   }
   set_status(t);
 }
@@ -772,6 +1063,7 @@ void map_page_draw(void) {
 
 void map_page_show(void) {
   clamp_selection();
+  if (MV.tool == TOOL_COLOUR && !is_bitmap()) MV.tool = TOOL_PAINT;
   cache_free(); /* the charset may have changed elsewhere */
   show_summary();
   map_page_draw();
@@ -781,6 +1073,7 @@ void map_page_leave(void) {
   ws_tip_reset();
   MV.stroking = 0;
   MV.dragging = 0;
+  MV.nav = 0;
   ws_rmb_trap(0);
   undo_cancel(&app.undo);
   cache_free();
@@ -802,31 +1095,45 @@ static int edit_end(int began, const char *group) {
   return r != 0;
 }
 
-static void choose_brush(int code) {
-  int old = MV.brush, top = MV.sheet_top;
+/* The brush becomes code (dropping a block); with to_paint, a tool that
+   doesn't use the brush gives way to Paint. */
+static void choose_brush(int code, int to_paint) {
+  int old = brush_entry(), top = MV.sheet_top, colour = colouring();
   if (code < 0 || code >= code_count()) return;
+  brush_drop_block();
   MV.brush = code;
-  if (MV.tool != TOOL_PAINT && MV.tool != TOOL_FILL) {
+  if (to_paint && MV.tool != TOOL_PAINT && MV.tool != TOOL_FILL) {
     MV.tool = TOOL_PAINT;
     draw_rail();
   }
   sheet_scroll_to_brush();
   draw_brush_row();
-  if (MV.sheet_top != top) {
+  if (MV.sheet_top != top || colour != colouring()) {
     draw_chars();
   } else {
-    redraw_around(old);
+    if (old >= 0) redraw_around(old);
     draw_entry_frame(MV.brush);
   }
 }
 
+static void drop_selection(void) {
+  if (!MV.has_sel) return;
+  MV.has_sel = 0;
+  redraw_sel_edges(MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h);
+  draw_brush_row();
+}
+
 static void set_tool(int tool) {
-  if (tool != TOOL_SELECT && MV.has_sel) {
-    MV.has_sel = 0;
-    redraw_sel_edges(MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h);
+  int was = colouring();
+  if (tool == TOOL_COLOUR && !is_bitmap()) {
+    set_status("The Colour tool is for bitmap charsets: their cells have colours of their own.");
+    return;
   }
+  if (tool != TOOL_SELECT) drop_selection();
   MV.tool = tool;
   draw_rail();
+  draw_brush_row();
+  if (was != colouring()) draw_chars();
 }
 
 static void set_zoom(int z) {
@@ -856,11 +1163,45 @@ static void toggle_grid(void) {
   set_status(MV.grid ? "Grid on (G hides it)." : "Grid off (G shows it).");
 }
 
+static void toggle_rulers(void) {
+  MV.rulers = !MV.rulers;
+  map_page_draw();
+  set_status(MV.rulers ? "Rulers on (R hides them)." : "Rulers off (R shows them).");
+}
+
+static void toggle_nav(void) {
+  if (L.narrow && MV.chars_view) MV.chars_view = 0;
+  MV.nav = !MV.nav;
+  MV.dragging = 0;
+  map_page_draw();
+  set_status(MV.nav ? "Click or drag to choose the part of the map to show." : "");
+  if (!MV.nav) show_summary();
+}
+
+/* The navigator: the view's middle goes to the map cell under (x, y). */
+static void scroll_to(long vx, long vy);
+static void nav_go(WORD x, WORD y) {
+  long mw = map_w(), mh = map_h(), cx, cy;
+  if (L.nav_w < 1 || L.nav_h < 1) return;
+  cx = (long)(x - L.nav_x) * mw / L.nav_w;
+  cy = (long)(y - L.nav_y) * mh / L.nav_h;
+  scroll_to(cx - L.cols / 2, cy - L.rows / 2);
+}
+
 /* Scrolling moves the cells still in view with one blit and draws only
    the ones coming into view. */
 static void scroll_to(long vx, long vy) {
   int ox = MV.vx, oy = MV.vy;
   long dx, dy, adx, ady, sc, sr, mw = map_w(), mh = map_h();
+  if (MV.nav) {
+    /* only the box moves */
+    nav_box();
+    MV.vx = (int)vx;
+    MV.vy = (int)vy;
+    clamp_view();
+    nav_box();
+    return;
+  }
   MV.vx = (int)vx;
   MV.vy = (int)vy;
   clamp_view();
@@ -896,12 +1237,42 @@ static void scroll_to(long vx, long vy) {
   else if (dy < 0) draw_cells(MV.vx, MV.vy, MV.vx + sc, MV.vy + ady);
   draw_sel_frame();
   draw_bars();
+  draw_rulers();
 }
+
+/* What a stroke writes: a screen code, or one of these. */
+enum { STROKE_BLOCK = -1, STROKE_COLOUR = -2, STROKE_OWN = -3 };
+
+static long floor_div(long a, long b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
 static int paint_cell(int x, int y, void *ctx) {
   JNode *map = cur_map();
   long code = MV.stroke_value, old = c64_map_cell(map, x, y);
   (void)ctx;
+  if (code == STROKE_BLOCK) {
+    /* blocks tile on a grid from where the stroke started (use-map-strokes.ts) */
+    long sx = MV.anchor_x + floor_div(x - MV.anchor_x, MV.blk_w) * MV.blk_w;
+    long sy = MV.anchor_y + floor_div(y - MV.anchor_y, MV.blk_h) * MV.blk_h;
+    MapRegion r;
+    if (sx == MV.tile_x && sy == MV.tile_y) return 1;
+    MV.tile_x = (int)sx;
+    MV.tile_y = (int)sy;
+    r.width = MV.blk_w;
+    r.height = MV.blk_h;
+    r.cells = MV.blk;
+    if (c64_map_paste_region(map, &r, sx, sy) == 1) {
+      draw_cells(sx, sy, sx + MV.blk_w, sy + MV.blk_h);
+      if (MV.has_sel) draw_sel_frame();
+    }
+    return 1;
+  }
+  if (code == STROKE_COLOUR || code == STROKE_OWN) {
+    int want = code == STROKE_OWN ? -1 : MV.cc_color;
+    if (old < 0 || c64_map_cell_color(map, x, y, MV.cc_slot) == want) return 1;
+    if (c64_map_set_cell_color(map, x, y, MV.cc_slot, want, 1, 1) == 1) draw_cell(x, y);
+    else set_status("Not enough memory for cell colours.");
+    return 1;
+  }
   if (old >= 0 && old != code && c64_map_set_cell(map, x, y, code) == 1) {
     draw_cell(x, y);
     if (MV.has_sel) draw_sel_frame();
@@ -923,35 +1294,42 @@ static void stroke_start(int erase, int cx, int cy) {
   }
   if (!erase && MV.tool == TOOL_PICK) {
     long code = c64_map_cell(map, cx, cy);
-    if (code >= 0 && code < code_count()) choose_brush((int)code);
+    if (code >= 0 && code < code_count()) choose_brush((int)code, 0);
     MV.tool = TOOL_PAINT;
     draw_rail();
     return;
   }
   if (!erase && MV.tool == TOOL_SELECT) {
     if (MV.has_sel) redraw_sel_edges(MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h);
+    MV.dragging = 1;
+    if (MV.has_sel) draw_brush_row(); /* the selection's buttons go while dragging */
     MV.has_sel = 1;
     MV.anchor_x = cx;
     MV.anchor_y = cy;
     MV.sel_x = cx;
     MV.sel_y = cy;
     MV.sel_w = MV.sel_h = 1;
-    MV.dragging = 1;
     draw_sel_frame();
     show_readout(cx, cy);
     return;
   }
   edit_begin();
   MV.stroking = 1;
-  MV.stroke_value = erase || MV.tool == TOOL_ERASE ? c64_map_blank(map) : MV.brush;
-  MV.last_x = cx;
-  MV.last_y = cy;
+  if (MV.tool == TOOL_COLOUR && is_bitmap()) MV.stroke_value = erase ? STROKE_OWN : STROKE_COLOUR;
+  else if (erase || MV.tool == TOOL_ERASE) MV.stroke_value = c64_map_blank(map);
+  else MV.stroke_value = MV.blk ? STROKE_BLOCK : MV.brush;
+  MV.anchor_x = MV.last_x = cx;
+  MV.anchor_y = MV.last_y = cy;
+  MV.tile_x = MV.tile_y = -32000;
   paint_cell(cx, cy, NULL);
 }
 
 static void stroke_end(void) {
   if (MV.dragging) {
+    int was = MV.dragging;
     MV.dragging = 0;
+    if (was == 1) draw_brush_row();
+    if (was == 5) toggle_nav(); /* back to the map, at the place chosen */
     return;
   }
   if (!MV.stroking) return;
@@ -975,6 +1353,10 @@ static void do_undo(int redo) {
 static void use_brush_as_blank(void) {
   int began;
   char t[64];
+  if (MV.blk) {
+    set_status("The blank char is one char: pick one from the sheet first.");
+    return;
+  }
   if (MV.brush == c64_map_blank(cur_map())) {
     set_status("The brush is already the blank char.");
     return;
@@ -987,6 +1369,114 @@ static void use_brush_as_blank(void) {
   snprintf(t, sizeof t, code_count() > 256 ? "Blank char is $%03X: the eraser writes it." : "Blank char is $%02X: the eraser writes it.",
            MV.brush);
   set_status(t);
+}
+
+/* ---- the selection */
+
+static int need_selection(void) {
+  if (MV.has_sel) return 1;
+  set_status("Select an area first (S, then drag over the map).");
+  return 0;
+}
+
+/* The selection becomes the brush: a block, or one char. With keep (Edit >
+   Copy) the selection stays; otherwise it goes and Paint is chosen. */
+static void selection_as_brush(int keep) {
+  MapRegion r;
+  char t[80];
+  int old = brush_entry();
+  if (!need_selection()) return;
+  if (c64_map_copy_region(cur_map(), MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h, &r) != 1 || !r.cells) {
+    set_status("Not enough memory for a brush that big.");
+    return;
+  }
+  if (r.width == 1 && r.height == 1) {
+    int code = r.cells[0];
+    c64_map_region_free(&r);
+    choose_brush(code, 0);
+  } else {
+    brush_drop_block();
+    MV.blk = r.cells;
+    MV.blk_w = (int)r.width;
+    MV.blk_h = (int)r.height;
+    MV.brush = MV.blk[0];
+    if (old >= 0) redraw_around(old);
+  }
+  if (!keep) {
+    drop_selection();
+    MV.tool = TOOL_PAINT;
+    draw_rail();
+  }
+  draw_brush_row();
+  if (MV.blk) {
+    snprintf(t, sizeof t, keep ? "Copied %d\327%d as the brush: Edit > Paste puts it at the selection."
+                               : "Brush: a %d\327%d block. It tiles as you drag.",
+             MV.blk_w, MV.blk_h);
+    set_status(t);
+  }
+}
+
+static void clear_selection(void) {
+  JNode *map = cur_map();
+  int began;
+  if (!need_selection()) return;
+  began = edit_begin();
+  c64_map_fill_rect(map, MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h, c64_map_blank(map));
+  if (edit_end(began, NULL)) {
+    draw_cells(MV.sel_x, MV.sel_y, MV.sel_x + MV.sel_w, MV.sel_y + MV.sel_h);
+    draw_title_row();
+  }
+  drop_selection();
+}
+
+/* dropRows: the selected rows go, the rows above move down and blank rows
+   come in at the top. */
+static void drop_selected_rows(void) {
+  int began, r;
+  char t[64];
+  if (!need_selection()) return;
+  began = edit_begin();
+  r = c64_map_drop_rows(cur_map(), MV.sel_y, MV.sel_h);
+  if (r == 0) set_status("Not enough memory.");
+  MV.has_sel = 0;
+  if (edit_end(began, NULL)) {
+    draw_view();
+    draw_title_row();
+    snprintf(t, sizeof t, MV.sel_h == 1 ? "Dropped row %d." : "Dropped rows %d-%d.", MV.sel_y,
+             MV.sel_y + MV.sel_h - 1);
+    set_status(t);
+  }
+  draw_brush_row();
+}
+
+/* Edit > Paste: the brush at the selection's top-left, else at the cell
+   under the pointer, else at the view's top-left. */
+static void paste_brush(void) {
+  JNode *map = cur_map();
+  long x = MV.vx, y = MV.vy;
+  int began, w = MV.blk ? MV.blk_w : 1, h = MV.blk ? MV.blk_h : 1;
+  if (MV.has_sel) {
+    x = MV.sel_x;
+    y = MV.sel_y;
+  } else if (MV.hover_x >= 0 && MV.hover_y >= 0 && MV.hover_x < map_w() && MV.hover_y < map_h()) {
+    x = MV.hover_x;
+    y = MV.hover_y;
+  }
+  began = edit_begin();
+  if (MV.blk) {
+    MapRegion r;
+    r.width = MV.blk_w;
+    r.height = MV.blk_h;
+    r.cells = MV.blk;
+    c64_map_paste_region(map, &r, x, y);
+  } else {
+    c64_map_set_cell(map, x, y, MV.brush);
+  }
+  if (edit_end(began, NULL)) {
+    draw_cells(x, y, x + w, y + h);
+    draw_sel_frame();
+    draw_title_row();
+  }
 }
 
 /* ---- maps */
@@ -1085,6 +1575,43 @@ static void rename_map(void) {
   if (edit_end(began, NULL)) draw_title_row();
 }
 
+/* Resize map...: a new size, and where the content stays (map-dialogs.tsx). */
+static void resize_map(void) {
+  static const char *const anchors[9] = {"Top left",    "Top",    "Top right",
+                                         "Left",        "Middle", "Right",
+                                         "Bottom left", "Bottom", "Bottom right"};
+  JNode *map = cur_map();
+  char size[24], t[80];
+  long w, h, ax, ay;
+  int anchor = 0, began, r;
+  snprintf(size, sizeof size, "%ldx%ld", map_w(), map_h());
+  for (;;) {
+    if (prompt_text("Resize map", "New size in chars (width x height)", size, sizeof size, 0) != 1)
+      return;
+    if (parse_size(size, &w, &h)) break;
+    message("The size is width x height, each 1-1024 (e.g. 80x25).");
+  }
+  if (w == map_w() && h == map_h()) return;
+  anchor = choose_item("Resize map", "The content stays at", anchors, 9, 0, "Resize");
+  if (anchor < 0) return;
+  c64_map_anchor_offset(anchor, map_w(), map_h(), w, h, &ax, &ay);
+  began = edit_begin();
+  r = c64_map_resize(map, w, h, ax, ay, c64_map_blank(map));
+  if (r <= 0) {
+    undo_cancel(&app.undo);
+    message(r == 0 ? "Not enough memory for a map that big." : "That size can't be used.");
+    return;
+  }
+  if (!edit_end(began, NULL)) return;
+  MV.has_sel = 0;
+  /* keep the same content in view */
+  MV.vx += (int)ax;
+  MV.vy += (int)ay;
+  map_page_draw();
+  snprintf(t, sizeof t, "Map is %ld\327%ld chars (Undo puts it back).", w, h);
+  set_status(t);
+}
+
 static void delete_map(void) {
   char name[48], msg[120], id[64];
   map_name(cur_map(), name, sizeof name);
@@ -1137,6 +1664,8 @@ static void switch_charset(void) {
   if (edit_end(began, NULL)) {
     cache_free();
     clamp_selection();
+    if (MV.tool == TOOL_COLOUR && !is_bitmap()) MV.tool = TOOL_PAINT;
+    brush_drop_block();
     map_page_draw();
     show_summary();
   }
@@ -1212,6 +1741,11 @@ void map_page_button(UWORD code, WORD x, WORD y) {
     default: return;
   }
   if (MV.stroking || MV.dragging) return;
+  if (MV.nav && view_shown() && x >= L.vx0 && x <= L.vx1 && y >= L.vy0 && y <= L.vy1) {
+    MV.dragging = 5;
+    nav_go(x, y);
+    return;
+  }
   if (view_cell(x, y, 0, &cx, &cy)) {
     if (MV.tool == TOOL_HAND) {
       MV.dragging = 4;
@@ -1228,18 +1762,43 @@ void map_page_button(UWORD code, WORD x, WORD y) {
   if (hit < HIT_SHEET) return;
   if (hit >= H_RAIL && hit < H_RAIL + RAIL_COUNT) {
     int r = hit - H_RAIL;
-    if (r <= RAIL_HAND) set_tool(r);
-    else if (r == RAIL_GRID) toggle_grid();
+    if (r <= RAIL_COLOUR) {
+      int was = MV.tool;
+      set_tool(r);
+      if (MV.tool == r && was != r) set_status(tools[r].name);
+    } else if (r == RAIL_GRID) toggle_grid();
+    else if (r == RAIL_RULERS) toggle_rulers();
+    else if (r == RAIL_NAV) toggle_nav();
     else if (r == RAIL_ZOOM_IN) set_zoom(MV.zoom + 1);
     else set_zoom(MV.zoom - 1);
-    if (r <= RAIL_HAND) set_status(tools[r].name);
+    return;
+  }
+  if (hit >= H_PALETTE && hit < H_PALETTE + 16) {
+    MV.cc_color = hit - H_PALETTE;
+    draw_chars();
+    draw_brush_row();
     return;
   }
   switch (hit) {
+    case H_SLOT1:
+    case H_SLOT2:
+    case H_SLOT3:
+      MV.cc_slot = hit - H_SLOT1 + 1;
+      draw_chars();
+      draw_brush_row();
+      break;
+    case H_OWN:
+      MV.cc_color = -1;
+      draw_chars();
+      draw_brush_row();
+      break;
+    case H_SEL_BRUSH: selection_as_brush(0); break;
+    case H_SEL_CLEAR: clear_selection(); break;
+    case H_SEL_DROP: drop_selected_rows(); break;
     case H_CHARS: {
       int e = sheet_hit(x, y);
       if (e < 0) break;
-      choose_brush(e);
+      choose_brush(e, 1);
       if (L.narrow && MV.chars_view) toggle_view();
       break;
     }
@@ -1268,6 +1827,10 @@ void map_page_move(WORD x, WORD y) {
   }
   if (MV.dragging == 4) {
     scroll_to(MV.drag_first - (x - MV.drag_from) / L.pitch_x, MV.drag_first_y - (y - MV.drag_from_y) / L.pitch_y);
+    return;
+  }
+  if (MV.dragging == 5) {
+    nav_go(x, y);
     return;
   }
   if (MV.dragging == 1 && view_cell(x, y, 1, &cx, &cy)) {
@@ -1333,7 +1896,13 @@ void map_page_vanilla(UWORD ch, UWORD qual) {
     case 'k': set_tool(TOOL_PICK); break;
     case 's': set_tool(TOOL_SELECT); break;
     case 'h': set_tool(TOOL_HAND); break;
+    case 'c': set_tool(TOOL_COLOUR); break;
     case 'g': toggle_grid(); break;
+    case 'r': toggle_rulers(); break;
+    case 'n': toggle_nav(); break;
+    case 'b': selection_as_brush(0); break;
+    case 8:
+    case 127: clear_selection(); break;
     case '+':
     case '=': set_zoom(MV.zoom + 1); break;
     case '-': set_zoom(MV.zoom - 1); break;
@@ -1341,9 +1910,12 @@ void map_page_vanilla(UWORD ch, UWORD qual) {
 }
 
 int map_page_escape(void) {
+  if (MV.nav) {
+    toggle_nav();
+    return 1;
+  }
   if (!MV.has_sel) return 0;
-  MV.has_sel = 0;
-  redraw_sel_edges(MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h);
+  drop_selection();
   show_summary();
   return 1;
 }
@@ -1360,6 +1932,14 @@ void map_page_menu(int id) {
   switch (id) {
     case M_UNDO: do_undo(0); break;
     case M_REDO: do_undo(1); break;
+    case M_COPY: selection_as_brush(1); break;
+    case M_PASTE: paste_brush(); break;
+    case M_MAP_RESIZE: resize_map(); break;
+    case M_MAP_SEL_BRUSH: selection_as_brush(0); break;
+    case M_MAP_SEL_CLEAR: clear_selection(); break;
+    case M_MAP_SEL_DROP: drop_selected_rows(); break;
+    case M_MAP_RULERS: toggle_rulers(); break;
+    case M_MAP_NAV: toggle_nav(); break;
     case M_MAP_DUP: duplicate_map(); break;
     case M_MAP_RENAME: rename_map(); break;
     case M_MAP_DELETE: delete_map(); break;
@@ -1392,8 +1972,8 @@ void map_menus_update(void) {
   }
   OnMenu(app.win, FULLMENUNUM(MENU_EDIT, NOITEM, NOSUB));
   OnMenu(app.win, FULLMENUNUM(MENU_MAP, NOITEM, NOSUB));
-  enable(MENU_EDIT, ITEM_COPY, 0);
-  enable(MENU_EDIT, ITEM_PASTE, 0);
+  enable(MENU_EDIT, ITEM_COPY, 1);
+  enable(MENU_EDIT, ITEM_PASTE, 1);
   for (i = 0; i <= ITEM_MAP_NEXT; i++) enable(MENU_MAP, i, 1);
   enable(MENU_MAP, ITEM_MAP_SWITCH, c64_count(app.project, "charsets") > 1);
   enable(MENU_MAP, ITEM_MAP_NEXT, c64_count(app.project, "maps") > 1);
