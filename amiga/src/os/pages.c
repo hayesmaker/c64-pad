@@ -715,11 +715,33 @@ void page_show(PageId page) {
   menus_update();
 }
 
+/* Reading project i of n: on the splash while starting, else the status line. */
+static void scan_progress(int i, int n, const char *path, ULONG permille) {
+  static int last = -1;
+  char name[48], t[80];
+  const char *file = (const char *)FilePart((STRPTR)path);
+  size_t len = strlen(file);
+  if (splash_active()) splash_progress(permille);
+  if (i == last && permille < 1000) return;
+  last = permille >= 1000 ? -1 : i;
+  if (permille >= 1000) {
+    if (splash_active()) splash_status("Ready");
+    return;
+  }
+  if (len > 7 && strcmp(file + len - 7, ".c64pad") == 0) len -= 7;
+  c64_to_latin1(file, len, name, sizeof name, 1);
+  snprintf(t, sizeof t, "Reading %s (%d of %d)", name, i + 1, n);
+  if (splash_active()) splash_status(t);
+  else set_status(t);
+}
+
 static void show_list(void) {
   if (app.project && app.dirty) project_save_now();
   page_leave();
-  set_status("Reading the projects drawer...");
-  projects_scan();
+  if (!splash_active()) set_status("Reading the projects drawer...");
+  projects_scan(scan_progress);
+  splash_wait();
+  splash_end();
   app.status[0] = 0;
   /* select the open project, if it is in the list */
   if (app.project) {

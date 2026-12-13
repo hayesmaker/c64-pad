@@ -113,7 +113,9 @@ static const WsTool tools[RAIL_COUNT] = {
     {{".###...", "#...#..", "#####..", "#...#..", ".###...", ".....#.", "......#"}, "Zoom out (-)", 0},
 };
 
-#define MAX_ZOOM 4
+/* Zoom in half steps: screen rows per C64 pixel times two. 1 is half a
+   row, so a 40-column screen fits across a PAL hires view. */
+#define MAX_ZOOM 8
 
 /* ---- layout */
 
@@ -224,7 +226,7 @@ static void layout(void) {
   L.narrow = L.x1 - L.x0 < 400;
   if (MV.zoom < 1) {
     /* first shown: rulers too, if there is room for them */
-    MV.zoom = L.unit;
+    MV.zoom = 2 * L.unit;
     MV.rulers = !L.narrow;
   }
   L.content_y = ws_content_y(L.narrow, L.y0);
@@ -277,8 +279,9 @@ static void layout(void) {
   L.vx0 = (WORD)(rail.x + rail.cols * (rail.w + 2) + 6 + L.rl_w);
   L.vx1 = (WORD)(L.x1 - wide(L.sb) - 3);
 
-  L.cell_h = (WORD)(8 * MV.zoom);
-  L.cell_w = (WORD)(8 * (wide((WORD)MV.zoom) > 0 ? wide((WORD)MV.zoom) : 1));
+  L.cell_h = (WORD)(4 * MV.zoom);
+  L.cell_w = (WORD)(4 * wide((WORD)MV.zoom));
+  if (L.cell_w < 2) L.cell_w = 2;
   L.pitch_x = (WORD)(L.cell_w + (MV.grid ? 1 : 0));
   L.pitch_y = (WORD)(L.cell_h + (MV.grid ? 1 : 0));
   L.cols = (L.vx1 - L.vx0) / L.pitch_x;
@@ -432,8 +435,26 @@ static void cell_pixels(const JNode *cs, long code, const uint8_t *own, uint8_t 
   }
 }
 
-static void fill_runs(struct RastPort *rp, const uint8_t *c, WORD x, WORD y, WORD sx, WORD sy) {
+/* A cell's 8x8 pixels into cell_w x cell_h: whole blocks per pixel, or
+   (zoomed out below a pixel a row) every other row or column. */
+static void fill_runs(struct RastPort *rp, const uint8_t *c, WORD x, WORD y) {
+  WORD sx = (WORD)(L.cell_w / 8), sy = (WORD)(L.cell_h / 8);
   int row, col;
+  if (sx * 8 != L.cell_w || sy * 8 != L.cell_h) {
+    int r, xx;
+    for (r = 0; r < L.cell_h; r++) {
+      const uint8_t *src = c + (r * 8 / L.cell_h) * 8;
+      xx = 0;
+      while (xx < L.cell_w) {
+        int v = src[xx * 8 / L.cell_w], end = xx + 1;
+        while (end < L.cell_w && src[end * 8 / L.cell_w] == v) end++;
+        SetAPen(rp, (ULONG)PEN_C64(v));
+        RectFill(rp, (WORD)(x + xx), (WORD)(y + r), (WORD)(x + end - 1), (WORD)(y + r));
+        xx = end;
+      }
+    }
+    return;
+  }
   for (row = 0; row < 8; row++) {
     col = 0;
     while (col < 8) {
@@ -482,7 +503,7 @@ static void put_cell(const Ctx *c, long cx, long cy, struct RastPort *rp, struct
     WORD bx = (WORD)((slot % CACHE_COLS) * L.cell_w), by = (WORD)((slot / CACHE_COLS) * L.cell_h);
     if (cache_tag[slot] != code) {
       cell_pixels(c->cs, code, NULL, px);
-      fill_runs(&cache_rp, px, bx, by, (WORD)(L.cell_w / 8), (WORD)(L.cell_h / 8));
+      fill_runs(&cache_rp, px, bx, by);
       cache_tag[slot] = code;
     }
     if (bm) BltBitMap(cache, bx, by, bm, x, y, L.cell_w, L.cell_h, 0xC0, 0xFF, NULL);
@@ -490,7 +511,7 @@ static void put_cell(const Ctx *c, long cx, long cy, struct RastPort *rp, struct
     return;
   }
   cell_pixels(c->cs, code, own, px);
-  fill_runs(rp, px, x, y, (WORD)(L.cell_w / 8), (WORD)(L.cell_h / 8));
+  fill_runs(rp, px, x, y);
 }
 
 /* The cells x0..x1, y0..y1 (ends exclusive) that are in view. A row of
@@ -1149,10 +1170,17 @@ static void set_zoom(int z) {
   clamp_view();
   draw_view();
   {
-    char t[32];
-    snprintf(t, sizeof t, "Zoom %d", z);
+    char t[48];
+    if (z == 1) snprintf(t, sizeof t, "Zoom 1/2: %d columns in view", L.cols);
+    else snprintf(t, sizeof t, "Zoom %d: %d columns in view", z / 2, L.cols);
     set_status(t);
   }
+}
+
+/* In: 1/2, 1, 2, 3, 4. Out: the other way. */
+static int zoom_step(int dir) {
+  if (dir > 0) return MV.zoom < 2 ? 2 : MV.zoom + 2;
+  return MV.zoom <= 2 ? 1 : MV.zoom - 2;
 }
 
 static void toggle_grid(void) {
@@ -1777,8 +1805,8 @@ void map_page_button(UWORD code, WORD x, WORD y) {
     } else if (r == RAIL_GRID) toggle_grid();
     else if (r == RAIL_RULERS) toggle_rulers();
     else if (r == RAIL_NAV) toggle_nav();
-    else if (r == RAIL_ZOOM_IN) set_zoom(MV.zoom + 1);
-    else set_zoom(MV.zoom - 1);
+    else if (r == RAIL_ZOOM_IN) set_zoom(zoom_step(1));
+    else set_zoom(zoom_step(-1));
     return;
   }
   if (hit >= H_PALETTE && hit < H_PALETTE + 16) {
@@ -1912,8 +1940,8 @@ void map_page_vanilla(UWORD ch, UWORD qual) {
     case 8:
     case 127: clear_selection(); break;
     case '+':
-    case '=': set_zoom(MV.zoom + 1); break;
-    case '-': set_zoom(MV.zoom - 1); break;
+    case '=': set_zoom(zoom_step(1)); break;
+    case '-': set_zoom(zoom_step(-1)); break;
   }
 }
 
@@ -1954,8 +1982,8 @@ void map_page_menu(int id) {
     case M_MAP_SWITCH: switch_charset(); break;
     case M_MAP_BLANK: use_brush_as_blank(); break;
     case M_MAP_GRID: toggle_grid(); break;
-    case M_MAP_ZOOM_IN: set_zoom(MV.zoom + 1); break;
-    case M_MAP_ZOOM_OUT: set_zoom(MV.zoom - 1); break;
+    case M_MAP_ZOOM_IN: set_zoom(zoom_step(1)); break;
+    case M_MAP_ZOOM_OUT: set_zoom(zoom_step(-1)); break;
     case M_MAP_NEXT: next_map(1); break;
   }
 }

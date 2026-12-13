@@ -48,6 +48,7 @@ typedef struct Entry {
   char path[PATH_MAX_LEN];
   ProjectSummary sum; /* name, program, dates and asset counts, Latin-1 */
   char error[120];    /* non-empty: the file could not be opened */
+  long size;          /* bytes, for the scan's progress */
 } Entry;
 
 typedef struct Hit {
@@ -236,7 +237,9 @@ void prefs_save(void);
 int projects_dir_ensure(void);
 void iso_now(char out[25]);
 ULONG random_seed(void);
-void projects_scan(void);
+/* progress(i, n, path, permille): reading project i of n, and how far
+   through all of them (by bytes); NULL for none. */
+void projects_scan(void (*progress)(int i, int n, const char *path, ULONG permille));
 void entries_free(void);
 
 /* pages.c */
@@ -298,6 +301,14 @@ void char_page_menu(int id);
 void char_menus_update(void);
 void char_view_reset(void);
 void char_new_charset(void); /* Charset > New charset..., from any page */
+
+/* splash.c: shown while starting, until the projects list is ready */
+void splash_begin(void);
+void splash_status(const char *latin1);
+void splash_progress(ULONG permille);
+void splash_wait(void); /* until a click or key (for now) */
+void splash_end(void);
+int splash_active(void);
 
 /* map_page.c */
 void map_page_show(void);

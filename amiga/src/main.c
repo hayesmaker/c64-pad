@@ -188,6 +188,7 @@ int main(void) {
     if (!screen_open()) {
       startup_message("Could not open the " APP_NAME " screen.");
     } else {
+      splash_begin();
       if (!projects_dir_ensure()) {
         message("Could not find or make the projects drawer.\n"
                 "Choose one under Settings > Projects drawer.");

@@ -202,14 +202,41 @@ static int room_for_full_load(size_t len) {
   return AvailMem(MEMF_ANY | MEMF_LARGEST) >= len * 2 + 65536;
 }
 
+/* The scan's progress: bytes of earlier files, plus this one's share. Its
+   first half is reading it, the second parsing (when the quick look at the
+   start of the file isn't enough). */
+static struct {
+  void (*fn)(int i, int n, const char *path, ULONG permille);
+  int i, n;
+  const char *path;
+  size_t done, total, size;
+} scan;
+
+static void scan_at(size_t part) {
+  if (scan.fn) {
+    scan.fn(scan.i, scan.n, scan.path,
+            (ULONG)((scan.done + part) / 64) * 1000 / (ULONG)(scan.total / 64 + 1));
+  }
+}
+
+static void read_part(size_t done, size_t total) {
+  if (total) scan_at(done / 2);
+}
+
+static void parse_part(size_t done, size_t total) {
+  if (total) scan_at(scan.size / 2 + (size_t)((done / 64) * (scan.size / 2 / 64) / (total / 64 + 1)) * 64);
+}
+
 static void summarise(Entry *e) {
   size_t len;
-  char *text = file_read(e->path, &len);
+  char *text = file_read_progress(e->path, &len, read_part);
   if (!text) {
     strcpy(e->error, "Could not read the file");
     return;
   }
+  j_progress = parse_part;
   c64_project_summary(text, len, &e->sum, e->error, sizeof e->error, room_for_full_load);
+  j_progress = NULL;
   free(text);
 }
 
@@ -231,7 +258,7 @@ static int is_project_file(const char *name) {
   return 0;
 }
 
-void projects_scan(void) {
+void projects_scan(void (*progress)(int i, int n, const char *path, ULONG permille)) {
   BPTR lock;
   struct FileInfoBlock *fib;
   char (*tmps)[108] = NULL;
@@ -264,6 +291,7 @@ void projects_scan(void) {
       }
       memset(&app.entries[app.n_entries], 0, sizeof(Entry));
       path_join(app.entries[app.n_entries].path, app.prefs.projects_dir, name);
+      app.entries[app.n_entries].size = fib->fib_Size;
       app.n_entries++;
     }
   }
@@ -285,7 +313,20 @@ void projects_scan(void) {
     }
   }
 
-  for (i = 0; i < app.n_entries; i++) summarise(&app.entries[i]);
+  memset(&scan, 0, sizeof scan);
+  scan.fn = progress;
+  scan.n = app.n_entries;
+  for (i = 0; i < app.n_entries; i++) scan.total += (size_t)app.entries[i].size;
+  for (i = 0; i < app.n_entries; i++) {
+    scan.i = i;
+    scan.path = app.entries[i].path;
+    scan.size = (size_t)app.entries[i].size;
+    scan_at(0);
+    summarise(&app.entries[i]);
+    scan.done += scan.size;
+  }
+  scan_at(0);
+  scan.fn = NULL;
   if (app.n_entries > 1) {
     qsort(app.entries, (size_t)app.n_entries, sizeof(Entry), by_updated_desc);
   }
