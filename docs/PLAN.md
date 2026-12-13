@@ -190,7 +190,10 @@ my open source web based emulator: "c64-ready".
 5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
    - 5a ✅ Export core (`core/export.c`): sprites (bin, KickAss, `.import` asm, `.spd`), charsets and maps (chars, colours, screen colours, attributes, lo/hi map tables, KickAss data or `.bin` imports), Koala and CharPad `.ctm` (v7, or v8 for wide tiles). The warnings match too. About 170 outputs from a second fixture project (`exports.c64pad`) are compared byte for byte with the app's.
    - 5b ✅ Import core (`core/import.c`): CharPad `.ctm` v5-v9 (prototype v8 included) and Koala `.kla`/`.koa`. Each read gives a plan with the app's facts, notes and errors. Building it adds the charset and map exactly as the app does. Tests cover 30 files, including the app's own `.ctm` and Koala exports read back, damaged and refused files, and the saved project after each import.
-   - 5c Export and import UI on the worksheets: menus, ASL requesters, and options (range, padding, tables).
+   - 5c Export and import UI, written and waiting for an Amiberry test.
+     - Project > Export... (Amiga+E) acts on the worksheet's sprite set, charset or map. It has the app's formats and options (no PNG): sprite range and 64th byte, KickAss as raw bytes or `.bin` imports, the map's colour RAM, attributes and charset, and the Koala screen start (from the view, as the app does). Then an ASL save requester.
+     - Amiga extras: KickAss with `.bin` imports can save the `.bin` files beside the `.asm`, named after it. Default file names are cut to 30 characters for FFS.
+     - Project > Import CharPad project... / Import Koala picture...: an ASL requester, then what the file holds and what changes on the way in, and whether to add the map too. The new charset or map opens.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
 

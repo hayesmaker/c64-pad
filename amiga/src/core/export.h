@@ -25,6 +25,11 @@ typedef struct ExportBuf {
 } ExportBuf;
 
 void export_buf_free(ExportBuf *b);
+void export_buf_put(ExportBuf *b, const void *data, size_t n);
+
+/* safeFileName: runs of anything but letters, digits, _ . - become one -,
+   with none at either end ("untitled" when nothing is left). */
+void c64_safe_file_name(const char *name_utf8, char *out, size_t size);
 
 /* asmLabel: a KickAssembler identifier from a name (UTF-8). */
 void c64_asm_label(const char *name, const char *fallback, char *out, size_t size);

@@ -1066,3 +1066,34 @@ int c64_export_ctm(const JNode *map, const JNode *cs, ExportBuf *out, ExportBuf 
   ctm_map_block(out, map);
   return done(out, warn);
 }
+
+void export_buf_put(ExportBuf *b, const void *data, size_t n) { put(b, data, n); }
+
+void c64_safe_file_name(const char *name, char *out, size_t size) {
+  const char *a = name, *z = name + strlen(name);
+  size_t n = 0, start = 0;
+  int run = 0;
+  if (size == 0) return;
+  /* trim() */
+  while (a < z && (*a == ' ' || (*a >= 9 && *a <= 13))) a++;
+  while (z > a && (z[-1] == ' ' || (z[-1] >= 9 && z[-1] <= 13))) z--;
+  /* .replace(/[^\w.-]+/g, '-') */
+  for (; a < z && n + 1 < size; a++) {
+    unsigned char c = (unsigned char)*a;
+    int word = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+               c == '.' || c == '-';
+    if (word) {
+      out[n++] = (char)c;
+      run = 0;
+    } else if (!run) {
+      out[n++] = '-';
+      run = 1;
+    }
+  }
+  /* .replace(/^-+|-+$/g, '') */
+  while (n > 0 && out[n - 1] == '-') n--;
+  while (start < n && out[start] == '-') start++;
+  memmove(out, out + start, n - start);
+  out[n - start] = 0;
+  if (n == start) snprintf(out, size, "untitled");
+}

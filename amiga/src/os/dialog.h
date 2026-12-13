@@ -14,4 +14,13 @@ int prompt_text(const char *title, const char *label, char *buf, size_t size, in
 int choose_item(const char *title, const char *label, const char *const *items, int n,
                 int initial, const char *ok);
 
+/* For other dialogs: a window of inner size w x h at left, top (-1: centred),
+   the main window's busy pointer, and dropping input it got meanwhile. */
+struct Gadget;
+struct Window;
+struct Window *dialog_window(const char *title, short w, short h, struct Gadget *glist, short left,
+                             short top);
+void dialog_busy(int on);
+void dialog_drop_input(void);
+
 #endif

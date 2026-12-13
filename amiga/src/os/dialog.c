@@ -18,31 +18,40 @@
 
 enum { GID_TEXT = 1, GID_LIST, GID_OK, GID_CANCEL };
 
-/* A dialog window centred on the screen, inner size w x h. */
-static struct Window *open_dialog(const char *title, WORD w, WORD h, struct Gadget *glist) {
+struct Window *dialog_window(const char *title, WORD w, WORD h, struct Gadget *glist, WORD left, WORD top) {
   struct Screen *s = app.scr;
   WORD bw = (WORD)(s->WBorLeft + s->WBorRight), bh = (WORD)(s->WBorTop + s->Font->ta_YSize + 1 + s->WBorBottom);
   WORD ww = (WORD)(w + bw), wh = (WORD)(h + bh);
-  struct Window *win = OpenWindowTags(
-      NULL, WA_CustomScreen, (ULONG)s, WA_Left, (s->Width - ww) / 2, WA_Top, (s->Height - wh) / 2,
+  struct Window *win;
+  if (left < 0 || left + ww > s->Width) left = (WORD)((s->Width - ww) / 2);
+  if (top < 0 || top + wh > s->Height) top = (WORD)((s->Height - wh) / 2);
+  if (left < 0) left = 0;
+  if (top < 0) top = 0;
+  win = OpenWindowTags(
+      NULL, WA_CustomScreen, (ULONG)s, WA_Left, left, WA_Top, top,
       WA_Width, ww, WA_Height, wh, WA_Title, (ULONG)title, WA_DragBar, TRUE, WA_DepthGadget, TRUE,
       WA_Activate, TRUE, WA_SmartRefresh, TRUE, WA_NewLookMenus, TRUE, WA_Gadgets, (ULONG)glist,
       WA_IDCMP,
-      IDCMP_GADGETUP | IDCMP_VANILLAKEY | IDCMP_REFRESHWINDOW | IDCMP_ACTIVEWINDOW | LISTVIEWIDCMP |
+      IDCMP_GADGETUP | IDCMP_GADGETDOWN | IDCMP_VANILLAKEY | IDCMP_REFRESHWINDOW | IDCMP_ACTIVEWINDOW | LISTVIEWIDCMP |
           STRINGIDCMP | BUTTONIDCMP,
       TAG_END);
   if (win) GT_RefreshWindow(win, NULL);
   return win;
 }
 
-static void busy(int on) {
+/* A dialog window centred on the screen, inner size w x h. */
+static struct Window *open_dialog(const char *title, WORD w, WORD h, struct Gadget *glist) {
+  return dialog_window(title, w, h, glist, -1, -1);
+}
+
+void dialog_busy(int on) {
   if (app.win) {
     SetWindowPointer(app.win, WA_BusyPointer, on ? TRUE : FALSE, WA_PointerDelay, TRUE, TAG_END);
   }
 }
 
 /* Drops input the main window got while a dialog was open. */
-static void drop_main_input(void) {
+void dialog_drop_input(void) {
   struct IntuiMessage *m, *next;
   struct MsgPort *port;
   if (!app.win) return;
@@ -109,7 +118,7 @@ int prompt_text(const char *title, const char *label, char *buf, size_t size, in
     FreeGadgets(glist);
     return 0;
   }
-  busy(1);
+  dialog_busy(1);
   win = open_dialog(title, (WORD)(w + 20), (WORD)(fh * 2 + bh * 2 + 30), glist);
   if (win) {
     ActivateGadget(text_g, win, NULL);
@@ -156,8 +165,8 @@ int prompt_text(const char *title, const char *label, char *buf, size_t size, in
     result = 0;
   }
   FreeGadgets(glist);
-  drop_main_input();
-  busy(0);
+  dialog_drop_input();
+  dialog_busy(0);
   return result;
 }
 
@@ -203,7 +212,7 @@ int choose_item(const char *title, const char *label, const char *const *items, 
     FreeVec(nodes);
     return -1;
   }
-  busy(1);
+  dialog_busy(1);
   win = open_dialog(title, (WORD)(w + 20), (WORD)((label ? fh + 4 : 0) + lv_h + bh + 26), glist);
   if (win) {
     while (result == -2) {
@@ -241,7 +250,7 @@ int choose_item(const char *title, const char *label, const char *const *items, 
   }
   FreeGadgets(glist);
   FreeVec(nodes);
-  drop_main_input();
-  busy(0);
+  dialog_drop_input();
+  dialog_busy(0);
   return result;
 }

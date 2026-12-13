@@ -28,6 +28,11 @@ struct Library *GadToolsBase;
 
 App app;
 
+/* libnix's startup moves to a stack this big when it starts on a smaller
+   one (4 KB from a default CLI or icon): the ASL requesters, EasyRequests
+   and DOS calls under the export window need more than that. */
+unsigned long __stack = 65536;
+
 static void startup_message(const char *text) {
   if (IntuitionBase) {
     struct EasyStruct es = {sizeof(struct EasyStruct), 0, (STRPTR)APP_NAME,
@@ -57,6 +62,9 @@ static void menu_pick(UWORD code) {
       if (app.project && project_save_now()) set_status("Saved.");
       break;
     case M_SAVE_AS: project_save_as(); break;
+    case M_EXPORT: export_dialog(); break;
+    case M_IMPORT_CTM: import_file(0); break;
+    case M_IMPORT_KOALA: import_file(1); break;
     case M_CLOSE: project_close(); break;
     case M_ABOUT:
       message(APP_NAME " " APP_VERSION "\n"

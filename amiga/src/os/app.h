@@ -251,6 +251,10 @@ void mark_dirty(void); /* an edit: autosave soon */
 void open_sprite_set(int index);
 void open_charset(int index);
 void open_map(int index);
+
+/* export_ui.c */
+int export_dialog(void);    /* Project > Export...: what the worksheet shows */
+void import_file(int koala); /* Project > Import CharPad project / Koala picture */
 void page_show(PageId page);
 void page_draw(void);
 void page_leave(void);
@@ -312,6 +316,8 @@ int splash_active(void);
 
 /* map_page.c */
 void map_page_show(void);
+/* The screen in view as the app's Koala export takes it (runStart). */
+void map_view_start(long *x, long *y);
 void map_page_draw(void);
 void map_page_leave(void);
 void map_page_button(UWORD code, WORD x, WORD y);

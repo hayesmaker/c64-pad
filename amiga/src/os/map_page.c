@@ -153,6 +153,19 @@ static long map_h(void) { return c64_map_height(cur_map()); }
 static int is_ecm(void) { return c64_charset_mode(cur_cs()) == CS_ECM; }
 static int code_count(void) { return cur_cs() ? (int)c64_code_count(cur_cs()) : 0; }
 
+/* runStart: how far through its scroll range the view is, as a 40x25 screen. */
+static long run_start(long first, long shown, long cells, long screen) {
+  long range = cells - shown, span = cells - screen;
+  if (range <= 0 || span <= 0) return 0;
+  if (first > range) first = range;
+  return (first * span * 2 + range) / (range * 2);
+}
+
+void map_view_start(long *x, long *y) {
+  *x = run_start(MV.vx, L.cols, map_w(), 40);
+  *y = run_start(MV.vy, L.rows, map_h(), 25);
+}
+
 void map_view_reset(void) {
   free(MV.blk);
   memset(&app.mv, 0, sizeof app.mv);

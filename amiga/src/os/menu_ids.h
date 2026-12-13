@@ -67,10 +67,21 @@ enum {
   M_MAP_SEL_DROP,
   M_MAP_RESIZE,
   M_MAP_RULERS,
-  M_MAP_NAV
+  M_MAP_NAV,
+  M_EXPORT,
+  M_IMPORT_CTM,
+  M_IMPORT_KOALA
 };
 
 /* Menu and item numbers, for OnMenu / OffMenu (bars count as items). */
+enum {
+  ITEM_SAVE = 2,
+  ITEM_SAVE_AS = 3,
+  ITEM_IMPORT_CTM = 5,
+  ITEM_IMPORT_KOALA = 6,
+  ITEM_EXPORT = 7,
+  ITEM_CLOSE = 9
+};
 enum { MENU_PROJECT, MENU_EDIT, MENU_SPRITE, MENU_CHARS, MENU_CHARSET, MENU_MAP, MENU_SETTINGS };
 enum {
   ITEM_MAP_NEW = 0,

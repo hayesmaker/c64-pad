@@ -21,7 +21,7 @@ TEST_SRC := $(wildcard tests/*.c)
 AMIGA_CC := m68k-amigaos-gcc
 AMIGA_CFLAGS := -mcrt=nix20 -m68020 -Os -fomit-frame-pointer -Wall -Wextra -Werror \
 	-Wno-unused-parameter -Isrc
-AMIGA_LDFLAGS := -mcrt=nix20 -s
+AMIGA_LDFLAGS := -mcrt=nix20 -Wl,-u,___stkinit -s
 
 HOST_CC ?= cc
 HOST_CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g -fsanitize=address,undefined -Isrc

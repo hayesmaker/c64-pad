@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/core/export.h"
 #include "../src/core/import.h"
 #include "../src/core/model.h"
 #include "test.h"
@@ -32,6 +33,16 @@ static void check_text(const char *what, const char *got, const char *path) {
     fprintf(stderr, "import %s (%s) differs:\n--- got\n%s--- want\n%s", what, path, got, want ? want : "(none)\n");
   }
   free(want);
+}
+
+static void safe_name(const char *in, const char *want) {
+  char out[64];
+  c64_safe_file_name(in, out, sizeof out);
+  test_checks++;
+  if (strcmp(out, want) != 0) {
+    test_failures++;
+    fprintf(stderr, "safe file name of \"%s\": got \"%s\", want \"%s\"\n", in, out, want);
+  }
 }
 
 void test_import(void) {
@@ -125,4 +136,21 @@ void test_import(void) {
   }
   CHECK(count > 25);
   free(index);
+
+  /* safeFileName, worked out by hand from its two replaces */
+  safe_name("  My Game! ", "My-Game");
+  safe_name("H\303\253ro \342\230\240 2", "H-ro-2");
+  safe_name("", "untitled");
+  safe_name("!!!", "untitled");
+  safe_name("--a--b--", "a--b");
+  safe_name("x.y_z-1", "x.y_z-1");
+  {
+    char out[80];
+    c64_import_base_name("Level1.CTM", out, sizeof out);
+    CHECK(strcmp(out, "Level1") == 0);
+    c64_import_base_name(".kla", out, sizeof out);
+    CHECK(strcmp(out, "Imported") == 0);
+    c64_import_base_name("pic.koa.bak", out, sizeof out);
+    CHECK(strcmp(out, "pic.koa.bak") == 0);
+  }
 }

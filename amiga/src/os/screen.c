@@ -53,6 +53,10 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Save", (STRPTR) "S", 0, 0, (APTR)M_SAVE},
     {NM_ITEM, (STRPTR) "Save as...", (STRPTR) "A", 0, 0, (APTR)M_SAVE_AS},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Import CharPad project...", NULL, 0, 0, (APTR)M_IMPORT_CTM},
+    {NM_ITEM, (STRPTR) "Import Koala picture...", NULL, 0, 0, (APTR)M_IMPORT_KOALA},
+    {NM_ITEM, (STRPTR) "Export...", (STRPTR) "E", 0, 0, (APTR)M_EXPORT},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Close project", (STRPTR) "W", 0, 0, (APTR)M_CLOSE},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "About...", NULL, 0, 0, (APTR)M_ABOUT},
@@ -311,12 +315,15 @@ void menus_update(void) {
   sprite_menus_update();
   char_menus_update();
   map_menus_update();
-  if (app.project) {
-    OnMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
-    OnMenu(app.win, FULLMENUNUM(0, 4, NOSUB));
-  } else {
-    OffMenu(app.win, FULLMENUNUM(0, 2, NOSUB));
-    OffMenu(app.win, FULLMENUNUM(0, 4, NOSUB));
+  {
+    static const int need_project[] = {ITEM_SAVE, ITEM_SAVE_AS, ITEM_IMPORT_CTM, ITEM_IMPORT_KOALA, ITEM_CLOSE};
+    int i, sheet = app.page == PAGE_SPRITES || app.page == PAGE_CHARS || app.page == PAGE_MAP;
+    for (i = 0; i < 5; i++) {
+      if (app.project) OnMenu(app.win, FULLMENUNUM(MENU_PROJECT, need_project[i], NOSUB));
+      else OffMenu(app.win, FULLMENUNUM(MENU_PROJECT, need_project[i], NOSUB));
+    }
+    if (app.project && sheet) OnMenu(app.win, FULLMENUNUM(MENU_PROJECT, ITEM_EXPORT, NOSUB));
+    else OffMenu(app.win, FULLMENUNUM(MENU_PROJECT, ITEM_EXPORT, NOSUB));
   }
 }
 
