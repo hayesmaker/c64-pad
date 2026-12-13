@@ -198,6 +198,14 @@ my open source web based emulator: "c64-ready".
      - The KickAss exports of charsets and maps, in the app and on the Amiga, are now complete KickAssembler programs: BasicUpstart, code that shows the charset or the map's top left screen, then the data. Checked with KickAss and VICE against the app's renderer, pixel for pixel, and on real exports by the user.
      - KickAss with `.bin` imports is now the default export for sprite sets, charsets and maps. The app saves one `.zip` holding the `.asm` and every `.bin` it imports (`platform/zip.ts`, stored, no dependency); the Amiga saves them in the chosen drawer. Sprites have a program too: the data at $2000 (VIC bank 0, 128 sprites at most), showing up to 8 of the range side by side with their colours, modes, expansion and overlays. Checked with KickAss and c64-ready, pixel for pixel, and byte for byte against the app through the fixtures.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
+   - 6a ✅ Tracing core (`core/tracing.c`), tested against the app (no screen work). 633 cases from the app's own code (`tracing.txt`), plus the sidecar round trip, the dither and the sampling tables:
+     - Placement from `editor/tracing/placement.ts`: crop, size (1:1, width, height, fit, stretch, custom %), the 9 anchors, nudge, follow a map resize.
+     - Char tracing from `char-tracing.ts`: the cells a char sits in, the pin first, shift to a cell, pins moved or dropped with a map's rows, pin a brush.
+     - Sampling tables: which image pixel each screen pixel of a grid shows, worked out once per redraw. There's no FPU on the 030, so no floating point per pixel.
+     - Settings saved in a sidecar file beside the project (`<project>.c64pad.traces`): per sprite and map, the image's path and its settings; per charset, the pins and how they show. The image stays where it is (not copied), as Amiga disks are small. The app keeps its tracings on the device too, never in projects.
+   - 6b. Loading images with datatypes: ILBM on 3.1, PNG/GIF/JPEG where those datatypes are installed. Read as RGB (picture.datatype 43+) or bitmap plus colour map (3.1). Kept as 8-bit grey, shrunk on load past 640×512 to save memory.
+   - 6c. Showing it: grey in the 5 free UI pens (11-15), opacity as an ordered dither, over the drawing or only on empty pixels. A Trace panel or menu per worksheet: load, remove, show/hide, size, anchor, nudge (cursor keys), crop, opacity, layer. Chars: step through the cells, pin.
+   - 6d. Wheel zoom polish on every worksheet (wheel scrolls, Ctrl+wheel zooms at the pointer), then the CD32 pad (lowlevel.library): d-pad moves a cursor over the grid, red paints, blue erases, shoulders change pen.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
 
 #### Amiga open questions

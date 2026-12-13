@@ -2047,3 +2047,153 @@ cell 1 0 0 0
   }
   writeFileSync(join(outDir, 'import-index.txt'), lines.join('\n') + '\n')
 }
+
+// ---- tracing (src/editor/tracing/placement.ts, char-tracing.ts)
+// tracing.txt: one case a line, "<inputs> => <what the app gives>". Maps
+// are named by their index in tracing.c64pad, pins as ch:map:x:y.
+{
+  const pl = await import('@/editor/tracing/placement')
+  const ct = await import('@/editor/tracing/char-tracing')
+  const { setCell } = await import('@/c64/charmap')
+  const lines: Array<string> = []
+  const sizes = ['one', 'width', 'height', 'fit', 'stretch', 'custom'] as const
+  const images = [
+    [24, 21],
+    [320, 200],
+    [17, 333],
+    [1, 1],
+    [640, 512],
+  ]
+  const targets = [
+    [24, 21],
+    [320, 200],
+    [8, 8],
+    [2048, 64],
+  ]
+  const crops = [
+    { top: 0, bottom: 0, left: 0, right: 0 },
+    { top: 3, bottom: 5, left: 7, right: 2 },
+    { top: 900, bottom: 900, left: 900, right: 900 },
+    { top: -4, bottom: 1, left: 0, right: 1000 },
+  ]
+  let k = 0
+  for (const [iw, ih] of images)
+    for (const [tw, th] of targets)
+      for (const size of sizes) {
+        const crop = crops[k % crops.length]
+        const settings = {
+          ...pl.DEFAULT_TRACING,
+          crop,
+          size,
+          customPercent: [100, 250, 33, 0][k % 4],
+          anchor: k % 9,
+          nudge: { x: (k % 7) - 3, y: (k % 5) * 2 - 4 },
+        }
+        k++
+        const p = pl.placeTracing(
+          { width: iw, height: ih },
+          { width: tw, height: th },
+          settings,
+        )
+        const input = [iw, ih, tw, th, crop.top, crop.bottom, crop.left, crop.right, size, settings.customPercent, settings.anchor, settings.nudge.x, settings.nudge.y]
+        lines.push(
+          `place ${input.join(' ')} => ${[p.source.x, p.source.y, p.source.width, p.source.height, p.target.x, p.target.y, p.target.width, p.target.height, p.scaleX, p.scaleY].join(' ')}`,
+        )
+        const sc = pl.sizeCheck({ width: iw, height: ih }, { width: tw, height: th }, crop)
+        lines.push(
+          `size ${[iw, ih, tw, th, crop.top, crop.bottom, crop.left, crop.right].join(' ')} => ${[sc.width, sc.height, sc.wider, sc.taller].join(' ')}`,
+        )
+        const [dx, dy] = [(k % 3) * 8, (k % 4) * 8]
+        const f = pl.followShift(
+          settings,
+          { width: iw, height: ih },
+          { width: tw, height: th },
+          { width: tw + dx + 8, height: th + dy },
+          dx,
+          dy,
+        )
+        lines.push(
+          `follow ${input.join(' ')} ${tw + dx + 8} ${th + dy} ${dx} ${dy} => ${f.nudge.x} ${f.nudge.y}`,
+        )
+      }
+
+  // Char tracing on three maps of one charset.
+  const tcs = createCharset({ name: 'Traced' })
+  let a = createCharmap({ charsetId: tcs.id, name: 'A', width: 6, height: 4 })
+  let b = createCharmap({ charsetId: tcs.id, name: 'B', width: 3, height: 3 })
+  let c = createCharmap({ charsetId: tcs.id, name: 'C', width: 40, height: 30 })
+  const codes = noise(24, 90, 6)
+  codes.forEach((v, i) => (a = setCell(a, i % 6, Math.floor(i / 6), v + 64 * (i % 3))))
+  b = { ...b, blank: 2 }
+  noise(9, 91, 4).forEach((v, i) => (b = setCell(b, i % 3, Math.floor(i / 3), v)))
+  for (let i = 0; i < 1200; i++) c = setCell(c, i % 40, Math.floor(i / 40), 1)
+  const maps = [a, b, c]
+  const tp = createProject({ name: 'Tracing', charsets: [tcs], maps }, NOW)
+  writeFileSync(join(outDir, 'tracing.c64pad'), exportProjectFile(tp))
+  const mapIndex = (id: string) => maps.findIndex((m) => m.id === id)
+  const pinsText = (prefs: { pins: Record<number, { mapId: string; x: number; y: number }> }) =>
+    Object.entries(prefs.pins)
+      .map(([ch, s]) => `${ch}:${mapIndex(s.mapId)}:${s.x}:${s.y}`)
+      .join(',') || '-'
+  const pinsOf = (text: string) => {
+    const pins: Record<number, { mapId: string; x: number; y: number }> = {}
+    if (text !== '-')
+      for (const p of text.split(',')) {
+        const [ch, m, x, y] = p.split(':').map(Number)
+        pins[ch] = { mapId: maps[m].id, x, y }
+      }
+    return { ...ct.DEFAULT_CHAR_TRACING, pins }
+  }
+  const lists = ['0,1,2', '1', '2,0', '1,0']
+  for (const list of lists)
+    for (const ch of [0, 1, 2, 3, 5, 65])
+      for (const ecm of [false, true])
+        for (const pin of ['-', '0:1:1', '0:9:0', '2:3:29', '1:0:0']) {
+          const ms = list.split(',').map((i) => maps[Number(i)])
+          const spot =
+            pin === '-'
+              ? undefined
+              : (() => {
+                  const [m, x, y] = pin.split(':').map(Number)
+                  return { mapId: maps[m].id, x, y }
+                })()
+          const src = ct.traceSources(ms, ch, ecm, spot)
+          lines.push(
+            `sources ${list} ${ch} ${ecm ? 1 : 0} ${pin} => ${src.length} ${src
+              .slice(0, 6)
+              .map((s) => `${mapIndex(s.mapId)}:${s.x}:${s.y}:${s.pinned ? 1 : 0}`)
+              .join(',')} ${src.length ? `${mapIndex(src[src.length - 1].mapId)}:${src[src.length - 1].x}:${src[src.length - 1].y}` : '-'}`,
+          )
+        }
+  const pinSets = ['-', '1:0:2:3,5:1:0:0,7:0:5:0,9:2:39:29', '3:0:0:3,4:0:1:1']
+  for (const pins of pinSets) {
+    for (const [m, dx, dy, w, h] of [
+      [0, 1, 0, 7, 4],
+      [0, -2, 1, 6, 5],
+      [1, 0, -1, 3, 2],
+      [2, 0, 0, 40, 30],
+    ]) {
+      const r = ct.shiftPins(pinsOf(pins), maps[m].id, dx, dy, w, h)
+      lines.push(`shift ${pins} ${m} ${dx} ${dy} ${w} ${h} => ${pinsText(r)}`)
+    }
+    for (const [m, y, count, undo] of [
+      [0, 1, 2, 0],
+      [0, 0, 1, 1],
+      [0, 2, 1, 1],
+      [2, 10, 5, 0],
+    ]) {
+      const r = ct.dropPinRows(pinsOf(pins), maps[m].id, y, count, undo === 1)
+      lines.push(`drop ${pins} ${m} ${y} ${count} ${undo} => ${pinsText(r)}`)
+    }
+    for (const [m, x, y, ecm] of [
+      [0, 0, 0, 0],
+      [0, 4, 2, 1],
+      [1, 1, 1, 0],
+    ]) {
+      const brush = { width: 3, height: 2, cells: Uint16Array.of(2, 65, 1, 2, 7, 129) }
+      const r = ct.pinBrush(pinsOf(pins), maps[m], brush, x, y, ecm === 1)
+      lines.push(`brush ${pins} ${m} ${x} ${y} ${ecm} => ${pinsText(r.prefs)} ${r.pinned.join(',') || '-'}`)
+    }
+  }
+  writeFileSync(join(outDir, 'tracing.txt'), lines.join('\n') + '\n')
+}

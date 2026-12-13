@@ -41,7 +41,7 @@ endif
 amiga: build/amiga/C64-Pad
 
 build/amiga/C64-Pad: $(AMIGA_OBJ)
-	$(AMIGA_CC) $(AMIGA_LDFLAGS) -o $@ $^
+	$(AMIGA_CC) $(AMIGA_LDFLAGS) -o $@ $^ -lm
 
 build/amiga/obj/%.o: src/%.c $(wildcard src/*.h src/core/*.h src/os/*.h)
 	@mkdir -p $(dir $@)
@@ -49,7 +49,7 @@ build/amiga/obj/%.o: src/%.c $(wildcard src/*.h src/core/*.h src/os/*.h)
 
 build/host/tests: $(TEST_SRC) $(CORE_SRC) $(wildcard tests/*.h src/core/*.h)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRC) $(CORE_SRC)
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRC) $(CORE_SRC) -lm
 
 test: build/host/tests tests/fixtures/index.txt
 	./build/host/tests
@@ -71,7 +71,7 @@ gen:
 	node tools/gen-palette.mjs
 	node tools/gen-chargen.mjs
 
-FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts* ../src/editor/map/map-shift.ts ../src/export/*.ts ../src/import/charpad/*.ts ../src/import/koala/*.ts)
+FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/editor/tracing/*.ts ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts* ../src/editor/map/map-shift.ts ../src/export/*.ts ../src/import/charpad/*.ts ../src/import/koala/*.ts)
 
 fixtures: tests/fixtures/index.txt
 
