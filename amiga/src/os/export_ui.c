@@ -162,7 +162,13 @@ static void about_text(char *out, size_t size) {
   if (E.cs && c64_charset_mode(E.cs) != CS_BITMAP) tables = 256;
   switch (fmt()) {
     case F_SP_BIN: snprintf(out, size, "Raw bytes, 64 per sprite, ready for KickAssembler's .import binary."); break;
-    case F_SP_ASM: snprintf(out, size, "KickAssembler source: labelled .byte rows with a picture of each row."); break;
+    case F_SP_ASM:
+      snprintf(out, size, "%s",
+               E.style == 0 ? "A KickAssembler program that shows the sprites (8 at a time): labelled .byte rows "
+                              "with a picture of each row."
+                            : "A KickAssembler program that imports the sprites .bin and shows the sprites (8 at "
+                              "a time).");
+      break;
     case F_SP_SPD: snprintf(out, size, "SpritePad .spd (version 1, readable by every SpritePad). Whole set."); break;
     case F_CH_CHARS:
       snprintf(out, size, "The charset as the VIC reads it, 8 bytes per char%s. Load it on a $800 boundary.",
@@ -307,19 +313,19 @@ static int setup(void) {
     E.range_labels[1] = (STRPTR)E.cur_label;
     E.range_labels[2] = (STRPTR) "From... to";
     E.range_labels[3] = NULL;
-    add_format(F_SP_BIN, ".bin");
     add_format(F_SP_ASM, "KickAss");
+    add_format(F_SP_BIN, ".bin");
     add_format(F_SP_SPD, "SpritePad");
   } else if (app.page == PAGE_CHARS) {
     JNode *list = j_get(app.project, "charsets");
     if (!list || list->type != J_ARRAY || app.cv.cs < 0 || (size_t)app.cv.cs >= list->u.arr.n) return 0;
     E.kind = K_CHARSET;
     E.asset = E.cs = list->u.arr.items[app.cv.cs];
+    add_format(F_CH_ASM, "KickAss");
     add_format(F_CH_CHARS, "Chars .bin");
     add_format(F_CH_COLOURS, "Colours");
     if (bitmap_cs()) add_format(F_CH_SCREEN, "Screen");
     add_format(F_CH_ATTRS, "Attributes");
-    add_format(F_CH_ASM, "KickAss");
   } else if (app.page == PAGE_MAP) {
     long w, h;
     E.kind = K_MAP;
@@ -332,6 +338,7 @@ static int setup(void) {
     map_view_start(&E.kx, &E.ky);
     E.colours = E.charset = 1;
     E.attributes = c64_charset_has_attributes(E.cs);
+    add_format(F_MAP_ASM, "KickAss");
     if (c64_charset_wide_tiles(E.cs)) {
       add_format(F_MAP, "Map lo");
       add_format(F_MAP_HI, "Map hi");
@@ -344,13 +351,14 @@ static int setup(void) {
       add_format(F_MAP_KOALA, "Koala");
     }
     add_format(F_MAP_ATTRS, "Attributes");
-    add_format(F_MAP_ASM, "KickAss");
     add_format(F_MAP_CTM, "CharPad");
   } else {
     return 0;
   }
   base_name(E.asset, E.base);
   if (E.cs) base_name(E.cs, E.cs_base);
+  /* the default: a KickAss program and the .bins it imports */
+  E.style = 1;
   E.also_bins = 1;
   return 1;
 }
@@ -420,8 +428,11 @@ typedef struct BinFile {
   ExportBuf data;
 } BinFile;
 
+/* The sprite editor's screen colour, behind the sprites. */
+static int sprite_background(void) { return app.sv.bg < 0 ? 6 : app.sv.bg; }
+
 /* KickAss with .bin imports: the program, and the tables it imports. */
-static int bins_source(const char *asm_base, ExportBuf *out, BinFile *bins, int *n_bins) {
+static int bins_source(const char *asm_base, long from, long to, ExportBuf *out, BinFile *bins, int *n_bins) {
   int r = 1, wide = c64_charset_wide_tiles(E.cs), bitmap = bitmap_cs();
   char *names[5] = {NULL, NULL, NULL, NULL, NULL};
   int k;
@@ -429,7 +440,12 @@ static int bins_source(const char *asm_base, ExportBuf *out, BinFile *bins, int 
 #define BIN(ext)                                                                    \
   (file_name(asm_base, ext, bins[*n_bins].name, sizeof bins[*n_bins].name), \
    names[*n_bins] = bins[*n_bins].name, &bins[(*n_bins)++].data)
-  if (E.kind == K_CHARSET) {
+  if (E.kind == K_SPRITES) {
+    r = c64_export_sprites_bin(E.asset, from, to, E.pad, BIN(".bin"));
+    if (r > 0)
+      r = c64_export_sprites_bins_program(E.asset, names[0], from, to, sprite_background(), name_of(app.project),
+                                          out);
+  } else if (E.kind == K_CHARSET) {
     char *chars, *colours, *screen = NULL, *attrs = NULL;
     r = c64_export_charset_bin(E.cs, BIN("-chars.bin"));
     chars = names[0];
@@ -523,9 +539,26 @@ static int do_export(void) {
   switch (f) {
     case F_SP_BIN: r = c64_export_sprites_bin(E.asset, from, to, E.pad, &out); break;
     case F_SP_ASM:
-      r = c64_export_sprites_kickass(E.asset, from, to, E.pad, name_of(app.project), &out);
+    case F_CH_ASM:
+    case F_MAP_ASM:
+      if (E.style == 0) {
+        if (f == F_SP_ASM)
+          r = c64_export_sprites_kickass(E.asset, from, to, E.pad, sprite_background(), name_of(app.project),
+                                         &out);
+        else if (f == F_CH_ASM)
+          r = c64_export_charset_kickass(E.cs, name_of(app.project), &out);
+        else
+          r = c64_export_map_kickass(E.asset, E.cs, name_of(app.project), E.colours, E.attributes, E.charset,
+                                     &out);
+      } else {
+        /* the .bins are named after the .asm chosen */
+        size_t n = strlen(name);
+        strcpy(asm_base, name);
+        if (n > 4 && Stricmp_like(asm_base + n - 4, ".asm") == 0) asm_base[n - 4] = 0;
+        r = bins_source(asm_base, from, to, &out, bins, &n_bins);
+      }
       break;
-    case F_SP_SPD: r = c64_export_sprites_spd(E.asset, app.sv.bg < 0 ? 6 : app.sv.bg, &out, &warn); break;
+    case F_SP_SPD: r = c64_export_sprites_spd(E.asset, sprite_background(), &out, &warn); break;
     case F_CH_CHARS: r = c64_export_charset_bin(E.cs, &out); break;
     case F_CH_COLOURS: r = c64_export_char_colors(E.cs, &out); break;
     case F_CH_SCREEN: r = c64_export_char_screen_colors(E.cs, &out); break;
@@ -537,20 +570,6 @@ static int do_export(void) {
     case F_MAP_ATTRS: r = c64_export_map_attributes(E.asset, E.cs, &out); break;
     case F_MAP_KOALA: r = c64_export_koala(E.asset, E.cs, E.big ? E.kx : 0, E.big ? E.ky : 0, &out); break;
     case F_MAP_CTM: r = c64_export_ctm(E.asset, E.cs, &out, &warn); break;
-    case F_CH_ASM:
-    case F_MAP_ASM:
-      if (E.style == 0) {
-        r = f == F_CH_ASM ? c64_export_charset_kickass(E.cs, name_of(app.project), &out)
-                          : c64_export_map_kickass(E.asset, E.cs, name_of(app.project), E.colours,
-                                                   E.attributes, E.charset, &out);
-      } else {
-        /* the .bins are named after the .asm chosen */
-        size_t n = strlen(name);
-        strcpy(asm_base, name);
-        if (n > 4 && Stricmp_like(asm_base + n - 4, ".asm") == 0) asm_base[n - 4] = 0;
-        r = bins_source(asm_base, &out, bins, &n_bins);
-      }
-      break;
   }
   if (r > 0 && out.oom) r = 0;
   if (r == 0) {
@@ -671,7 +690,7 @@ int export_dialog(void) {
       }
       row(&f, CHECKBOX_KIND, GID_PAD, "64th byte: SpritePad attributes", 26, GTCB_Checked, (ULONG)E.pad, TAG_IGNORE, 0);
     }
-    if (kf == F_CH_ASM || kf == F_MAP_ASM) {
+    if (kf == F_SP_ASM || kf == F_CH_ASM || kf == F_MAP_ASM) {
       row(&f, CYCLE_KIND, GID_STYLE, "KickAss", (WORD)(f.w - f.lw), GTCY_Labels, (ULONG)styles, GTCY_Active, (ULONG)E.style);
     }
     if (kf == F_MAP_ASM) {
@@ -679,7 +698,7 @@ int export_dialog(void) {
       row(&f, CHECKBOX_KIND, GID_ATTRS, "Attributes", 26, GTCB_Checked, (ULONG)E.attributes, TAG_IGNORE, 0);
       row(&f, CHECKBOX_KIND, GID_CHARSET, "Charset", 26, GTCB_Checked, (ULONG)E.charset, TAG_IGNORE, 0);
     }
-    if ((kf == F_CH_ASM || kf == F_MAP_ASM) && E.style == 1) {
+    if ((kf == F_SP_ASM || kf == F_CH_ASM || kf == F_MAP_ASM) && E.style == 1) {
       row(&f, CHECKBOX_KIND, GID_ALSO, "Save the .bin files too", 26, GTCB_Checked, (ULONG)E.also_bins, TAG_IGNORE, 0);
     }
     if (kf == F_MAP_KOALA && E.big) {

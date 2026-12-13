@@ -30,6 +30,17 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { indexedImageToPng } from '@/platform/png'
 import { usePalette } from '@/components/c64/palette-context'
 import { safeFileName, saveFile } from '@/platform/save-file'
+import { zipFiles } from '@/platform/zip'
+import {
+  CHARS_EXTENSION,
+  MAP_HI,
+  MAP_LO,
+  binNames,
+  charsetBins,
+  kickAssBundle,
+  mapBins,
+} from '@/export/kickass-bundle'
+import type { BinFile } from '@/export/kickass-bundle'
 import { AsmCode } from './asm-code'
 import { ImportCode } from './import-code'
 import { Segmented } from './segmented'
@@ -148,8 +159,8 @@ export function CharsetExportPanel({
   onClose: () => void
 }) {
   type Format = 'chars' | 'colours' | 'screen' | 'attributes' | 'asm' | 'png'
-  const [format, setFormat] = useState<Format>('chars')
-  const [asmStyle, setAsmStyle] = useState<AsmStyle>('bytes')
+  const [format, setFormat] = useState<Format>('asm')
+  const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const bitmap = charset.mode === 'bitmap'
   const [scale, setScale] = useState(4)
   const palette = usePalette().id
@@ -159,20 +170,12 @@ export function CharsetExportPanel({
     if (format !== 'asm') return ''
     if (asmStyle === 'bytes')
       return exportCharsetKickAss(charset, { projectName: project.name })
-    const file = (ext: string) => `${fileName}${ext}`
     return charsetBinsProgram(
       charset,
-      {
-        chars: file(CHARS_EXTENSION),
-        colours: file('-colours.bin'),
-        screen: bitmap ? file('-screen.bin') : undefined,
-        attributes: hasAttributes(charset)
-          ? file('-attributes.bin')
-          : undefined,
-      },
+      binNames(charsetBins(charset, fileName)),
       { projectName: project.name },
     )
-  }, [format, asmStyle, charset, project, fileName, bitmap])
+  }, [format, asmStyle, charset, project, fileName])
   const charsBin = exportCharsetBin(charset)
   const tables = exportCharColors(charset).length
   const lastTile = tables - 1
@@ -186,7 +189,7 @@ export function CharsetExportPanel({
     asm:
       asmStyle === 'bytes'
         ? `A KickAssembler program that shows the charset: its register values, chars and colours${hasAttributes(charset) ? ', attributes and attribute names' : ''} as data.`
-        : 'A KickAssembler program that imports the .bin files (save each from its tab) and shows the charset.',
+        : 'A KickAssembler program that imports the .bin files and shows the charset. Saved as a .zip with the .bin files, ready to assemble.',
     png: 'An image of the whole charset, 16 chars per row.',
   }
   const outputs: Record<Format, Output> = {
@@ -210,12 +213,15 @@ export function CharsetExportPanel({
       data: () => exportCharAttributes(charset),
       size: bytes(tables),
     },
-    asm: {
-      extension: '.asm',
-      data: () => asm,
-      mime: 'text/plain',
-      size: `${asm.split('\n').length} lines`,
-    },
+    asm:
+      asmStyle === 'bins'
+        ? zipOutput(fileName, asm, charsetBins(charset, fileName))
+        : {
+            extension: '.asm',
+            data: () => asm,
+            mime: 'text/plain',
+            size: `${asm.split('\n').length} lines`,
+          },
     png: {
       extension: '.png',
       data: () => indexedImageToPng(sheet, { scale, palette }),
@@ -230,11 +236,11 @@ export function CharsetExportPanel({
         label="Format"
         value={format}
         options={[
+          { value: 'asm', label: 'KickAss' },
           { value: 'chars', label: 'Chars .bin' },
           { value: 'colours', label: 'Colours' },
           ...(bitmap ? [{ value: 'screen' as const, label: 'Screen' }] : []),
           { value: 'attributes', label: 'Attributes' },
-          { value: 'asm', label: 'KickAss' },
           { value: 'png', label: 'PNG' },
         ]}
         onChange={setFormat}
@@ -275,18 +281,27 @@ export function CharsetExportPanel({
   )
 }
 
-type AsmStyle = 'bytes' | 'bins'
+export type AsmStyle = 'bytes' | 'bins'
 
-const CHARS_EXTENSION = '-chars.bin'
-/** A map's tile numbers when its charset has more than 256 tiles. */
-const MAP_LO = '-map-lo.bin'
-const MAP_HI = '-map-hi.bin'
+/** The KickAss program and the .bins it imports, as one .zip. */
+function zipOutput(
+  fileName: string,
+  asm: string,
+  bins: ReadonlyArray<BinFile>,
+): Output {
+  return {
+    extension: '.zip',
+    data: () => zipFiles(kickAssBundle(fileName, asm, bins)),
+    mime: 'application/zip',
+    size: `.asm + ${bins.length} .bin file${bins.length === 1 ? '' : 's'}`,
+  }
+}
 
 const charsetFileName = (project: Project, charset: Charset) =>
   `${safeFileName(project.name)}-${safeFileName(charset.name)}`
 
 /** KickAss tab: the data as .byte rows, or .import binary of the .bins. */
-function AsmStyleToggle({
+export function AsmStyleToggle({
   value,
   onChange,
 }: {
@@ -338,8 +353,8 @@ export function MapExportPanel({
     | 'asm'
     | 'ctm'
     | 'png'
-  const [format, setFormat] = useState<Format>('map')
-  const [asmStyle, setAsmStyle] = useState<AsmStyle>('bytes')
+  const [format, setFormat] = useState<Format>('asm')
+  const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const bitmap = charset.mode === 'bitmap'
   const wide = wideTiles(charset)
   const big = map.width > 40 || map.height > 25
@@ -362,6 +377,18 @@ export function MapExportPanel({
     [format, map, charset],
   )
   const fileName = `${safeFileName(project.name)}-${safeFileName(map.name)}`
+  // The .bins the KickAss tab's ".bin imports" imports (and the zip holds).
+  const bins = useMemo(
+    () =>
+      mapBins(map, charset, fileName, {
+        colours: withColours,
+        attributes: withAttributes,
+        charsetFile: withCharset
+          ? charsetFileName(project, charset)
+          : undefined,
+      }),
+    [map, charset, project, fileName, withColours, withAttributes, withCharset],
+  )
   const asm = useMemo(() => {
     if (format !== 'asm') return ''
     if (asmStyle === 'bytes')
@@ -371,31 +398,16 @@ export function MapExportPanel({
         attributes: withAttributes,
         charset: withCharset,
       })
-    const file = (ext: string) => `${fileName}${ext}`
-    return mapBinsProgram(
-      map,
-      charset,
-      {
-        map: file(wide ? MAP_LO : '-map.bin'),
-        mapHigh: wide ? file(MAP_HI) : undefined,
-        colours: withColours ? file('-colours.bin') : undefined,
-        screen: withColours && bitmap ? file('-screen.bin') : undefined,
-        attributes: withAttributes ? file('-attributes.bin') : undefined,
-        charsetChars: withCharset
-          ? `${charsetFileName(project, charset)}${CHARS_EXTENSION}`
-          : undefined,
-      },
-      { projectName: project.name },
-    )
+    return mapBinsProgram(map, charset, binNames(bins), {
+      projectName: project.name,
+    })
   }, [
     format,
     asmStyle,
     map,
     charset,
     project,
-    fileName,
-    bitmap,
-    wide,
+    bins,
     withColours,
     withAttributes,
     withCharset,
@@ -423,7 +435,7 @@ export function MapExportPanel({
     asm:
       asmStyle === 'bytes'
         ? 'A KickAssembler program that shows the map’s top left screen: its size and rows as data, with its colour RAM, attributes and charset if you like.'
-        : 'A KickAssembler program that imports the .bin files (save each from its tab, and the charset’s Chars .bin) and shows the map’s top left screen.',
+        : 'A KickAssembler program that imports the .bin files (with the charset’s chars) and shows the map’s top left screen. Saved as a .zip with the .bin files, ready to assemble.',
     ctm: wide
       ? 'A CharPad project (.ctm version 8, multicolour bitmap) with every tile, its colours and material (attribute), and this map.'
       : 'A CharPad project (.ctm version 7) with the charset, a colour and material (attribute) per char and this map. Opens in CharPad 2.8 and later.',
@@ -460,12 +472,15 @@ export function MapExportPanel({
       data: () => exportMapAttributes(map, charset),
       size: bytes(cells),
     },
-    asm: {
-      extension: '.asm',
-      data: () => asm,
-      mime: 'text/plain',
-      size: `${asm.split('\n').length} lines`,
-    },
+    asm:
+      asmStyle === 'bins'
+        ? zipOutput(fileName, asm, bins)
+        : {
+            extension: '.asm',
+            data: () => asm,
+            mime: 'text/plain',
+            size: `${asm.split('\n').length} lines`,
+          },
     ctm: ctm && {
       extension: '.ctm',
       data: () => ctm.bytes,
@@ -485,6 +500,7 @@ export function MapExportPanel({
         label="Format"
         value={format}
         options={[
+          { value: 'asm', label: 'KickAss' },
           {
             value: 'map',
             label: wide ? 'Map lo' : bitmap ? 'Map' : 'Map .bin',
@@ -498,7 +514,6 @@ export function MapExportPanel({
               ]
             : []),
           { value: 'attributes', label: 'Attributes' },
-          { value: 'asm', label: 'KickAss' },
           { value: 'ctm', label: 'CharPad' },
           { value: 'png', label: 'PNG' },
         ]}

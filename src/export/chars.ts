@@ -8,6 +8,15 @@ import {
 import { CELL_COLOR_NONE, SCREEN_HEIGHT, SCREEN_WIDTH } from '@/c64/charmap'
 import { cellColorsOf, renderCharmap } from '@/c64/render'
 import { asmLabel } from './sprites'
+import {
+  addPtr,
+  asm,
+  copyCall,
+  fillCall,
+  kickAssProgram,
+  oneLine,
+  setPtr,
+} from './kickass-program'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
 import type { IndexedImage } from '@/c64/render'
@@ -259,7 +268,7 @@ export function mapBinsImport(
   const prefix = asmLabel(map.name, 'map')
   const bitmap = cs.mode === 'bitmap'
   const lines = [
-    `// Map "${map.name}", ${map.width} x ${map.height} cells; each table has one byte per cell, row by row`,
+    `// Map "${oneLine(map.name)}", ${map.width} x ${map.height} cells; each table has one byte per cell, row by row`,
     `.label ${prefix}_width = ${map.width}`,
     `.label ${prefix}_height = ${map.height}`,
   ]
@@ -453,7 +462,7 @@ const MODE_NAME = {
 function registerLabels(cs: Charset, prefix: string): Array<string> {
   const r = charsetRegisters(cs)
   const lines = [
-    `// Charset "${cs.name}", ${MODE_NAME[cs.mode]}`,
+    `// Charset "${oneLine(cs.name)}", ${MODE_NAME[cs.mode]}`,
     `.label ${prefix}_d021 = ${r.d021}  // background`,
   ]
   if (cs.mode === 'bitmap') {
@@ -605,8 +614,8 @@ export function exportMapKickAss(
   }
   const lines = [
     wideTiles(cs)
-      ? `// Map "${map.name}", ${map.width} x ${map.height} cells; tile numbers in two tables, tile = lo + hi * 256`
-      : `// Map "${map.name}", ${map.width} x ${map.height} chars, one screen code per cell`,
+      ? `// Map "${oneLine(map.name)}", ${map.width} x ${map.height} cells; tile numbers in two tables, tile = lo + hi * 256`
+      : `// Map "${oneLine(map.name)}", ${map.width} x ${map.height} chars, one screen code per cell`,
     `.label ${prefix}_width = ${map.width}`,
     `.label ${prefix}_height = ${map.height}`,
     '',
@@ -706,8 +715,6 @@ export function mapBinsProgram(
 
 /** Where the VIC reads a text charset in the programs ($D018 = $1e). */
 const PROGRAM_CHARS = '$3800'
-/** Where the data starts: after the screen, charset and bitmap. */
-const PROGRAM_DATA = '$4000'
 
 /** The chars go at PROGRAM_CHARS; the data carries on after. */
 const charsAt = () => [
@@ -715,39 +722,6 @@ const charsAt = () => [
   `* = ${PROGRAM_CHARS} "Charset"`,
 ]
 const charsDone = () => ['* = chars_skipped "Data"']
-
-/** Lines of code (indented) and labels (not). */
-const asm = (...lines: Array<string>) =>
-  lines.map((l) => (l.endsWith(':') || l.startsWith('!') ? l : `        ${l}`))
-
-const setPtr = (zp: string, value: string) =>
-  asm(`lda #<${value}`, `sta ${zp}`, `lda #>${value}`, `sta ${zp} + 1`)
-
-const addPtr = (zp: string, n: number) =>
-  asm(
-    'clc',
-    `lda ${zp}`,
-    `adc #<${n}`,
-    `sta ${zp}`,
-    `lda ${zp} + 1`,
-    `adc #>${n}`,
-    `sta ${zp} + 1`,
-  )
-
-/** Calls fill: n bytes of value from address. */
-const fillCall = (address: string, n: number, value: number, about: string) => [
-  ...setPtr('dst', address),
-  ...setPtr('len', String(n)),
-  ...asm(`lda #${value}`, `jsr fill${about ? `  // ${about}` : ''}`),
-]
-
-/** Calls copy: n bytes from label to address. */
-const copyCall = (from: string, address: string, n: number, about: string) => [
-  ...setPtr('src', from),
-  ...setPtr('dst', address),
-  ...setPtr('len', String(n)),
-  ...asm(`jsr copy  // ${about}`),
-]
 
 /** Sets the VIC up for the charset's mode, with its colour registers. */
 function vicSetup(cs: Charset, chars: boolean): Array<string> {
@@ -1041,86 +1015,6 @@ function showMap(map: Charmap, cs: Charset, at: MapLabels) {
       'shown:',
     ],
   }
-}
-
-/** The whole program: header, BasicUpstart, the code, then the data. */
-function kickAssProgram(
-  projectName: string,
-  show: { about: string; lines: Array<string> },
-  data: Array<string>,
-): string {
-  return [
-    `// ${projectName} · made with C64-Pad`,
-    `// A KickAssembler program: assemble and run it to see ${show.about}.`,
-    '//     java -jar KickAss.jar <this file>',
-    `// The code is at $0810, the data from ${PROGRAM_DATA}; the screen is at $0400.`,
-    '',
-    '.const src = $f7  // zero page pointers',
-    '.const dst = $f9',
-    '.const csrc = $fb',
-    '.const cdst = $fd',
-    '.const len = $22',
-    '.const tile = $24',
-    '.const bmp = $26',
-    '.const hsrc = $28',
-    '.const ssrc = $2a',
-    '.const count = $2c',
-    '.const col = $2d',
-    '',
-    'BasicUpstart2(start)',
-    '',
-    '* = $0810 "Code"',
-    'start:',
-    ...show.lines,
-    'done:',
-    ...asm('jmp done  // stay on this screen'),
-    '',
-    '// Fills len bytes from dst with A.',
-    'fill:',
-    ...asm('ldy #0', 'ldx len + 1', 'beq fillRest'),
-    'fillPage:',
-    ...asm(
-      'sta (dst),y',
-      'iny',
-      'bne fillPage',
-      'inc dst + 1',
-      'dex',
-      'bne fillPage',
-    ),
-    'fillRest:',
-    ...asm('ldx len', 'beq fillDone'),
-    'fillByte:',
-    ...asm('sta (dst),y', 'iny', 'dex', 'bne fillByte'),
-    'fillDone:',
-    ...asm('rts'),
-    '',
-    '// Copies len bytes from src to dst.',
-    'copy:',
-    ...asm('ldy #0', 'ldx len + 1', 'beq copyRest'),
-    'copyPage:',
-    ...asm(
-      'lda (src),y',
-      'sta (dst),y',
-      'iny',
-      'bne copyPage',
-      'inc src + 1',
-      'inc dst + 1',
-      'dex',
-      'bne copyPage',
-    ),
-    'copyRest:',
-    ...asm('ldx len', 'beq copyDone'),
-    'copyByte:',
-    ...asm('lda (src),y', 'sta (dst),y', 'iny', 'dex', 'bne copyByte'),
-    'copyDone:',
-    ...asm('rts'),
-    '',
-    `* = ${PROGRAM_DATA} "Data"`,
-    ...data,
-    '',
-    '.errorif * > $d000, "The data runs past $CFFF: too much to load into a C64 with this program"',
-    '',
-  ].join('\n')
 }
 
 /**

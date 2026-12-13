@@ -1482,6 +1482,27 @@ cell 1 0 0 0
       name: '9 lives__x',
       sprites: [createSprite({ name: 'One', data: noise(63, 44) })],
     })
+    // More than 8 hardware sprites: wide ones wrap past x 255 to a new row,
+    // and overlays (one expanded on a base that is not) take two slots.
+    const manySprites = Array.from({ length: 13 }, (_, n) =>
+      createSprite({
+        name: `M${n}`,
+        mode: n % 2 ? 'multicolor' : 'hires',
+        data: noise(63, 60 + n),
+        color: (n + 2) % 16,
+        expandX: n % 3 !== 2,
+        expandY: n % 4 === 1,
+      }),
+    )
+    for (const n of [3, 8])
+      manySprites[n] = { ...manySprites[n], overlayId: manySprites[n + 1].id }
+    manySprites[8] = { ...manySprites[8], expandX: false }
+    const many = createSpriteSet({
+      name: 'Many',
+      multicolor1: 9,
+      multicolor2: 13,
+      sprites: manySprites,
+    })
     const bits = createCharset({
       name: 'Bits',
       mode: 'bitmap',
@@ -1523,7 +1544,7 @@ cell 1 0 0 0
     return createProject(
       {
         name: 'Exports',
-        spriteSets: [set, lone],
+        spriteSets: [set, lone, many],
         charsets: [bits, plain],
         maps: [pic, screen, strip],
       },
@@ -1553,8 +1574,25 @@ cell 1 0 0 0
             file,
             'sprites-asm',
             i,
-            [0, last, pad, p.name],
+            [0, last, pad, 6, p.name],
             sp.exportSpritesKickAss(set, { range, pad, projectName: p.name }),
+          )
+        }
+        for (const range of [
+          { from: 0, to: last },
+          { from: last, to: last },
+          { from: Math.min(2, last), to: last },
+        ]) {
+          out(
+            file,
+            'sprites-program',
+            i,
+            [range.from, range.to, 'P-sprites.bin', 11, p.name],
+            sp.spritesBinsProgram(set, 'P-sprites.bin', {
+              range,
+              projectName: p.name,
+              background: 11,
+            }),
           )
         }
         const mid = { from: Math.min(1, last), to: last }
@@ -1569,11 +1607,12 @@ cell 1 0 0 0
           file,
           'sprites-asm',
           i,
-          [mid.from, mid.to, 'zero', ''],
+          [mid.from, mid.to, 'zero', 0, ''],
           sp.exportSpritesKickAss(set, {
             range: mid,
             pad: 'zero',
             projectName: '',
+            background: 0,
           }),
         )
         out(

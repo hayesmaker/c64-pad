@@ -38,8 +38,12 @@ void c64_asm_label(const char *name, const char *fallback, char *out, size_t siz
 
 /* pad_attributes: the 64th byte is the SpritePad attribute byte, not 0. */
 int c64_export_sprites_bin(const JNode *set, long from, long to, int pad_attributes, ExportBuf *out);
-int c64_export_sprites_kickass(const JNode *set, long from, long to, int pad_attributes,
+/* exportSpritesKickAss: a program that shows them (background: the screen). */
+int c64_export_sprites_kickass(const JNode *set, long from, long to, int pad_attributes, int background,
                                const char *project_name, ExportBuf *out);
+/* spritesBinsProgram: a program that imports the .bin and shows them. */
+int c64_export_sprites_bins_program(const JNode *set, const char *file_name, long from, long to, int background,
+                                    const char *project_name, ExportBuf *out);
 /* spritesImport: KickAssembler lines that .import the .bin. */
 int c64_export_sprites_import(const JNode *set, const char *file_name, long from, long to,
                               ExportBuf *out);

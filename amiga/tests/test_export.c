@@ -97,7 +97,10 @@ void test_export(void) {
       a = item(proj, "spriteSets", asset);
       if (CMD("sprites-bin")) r = c64_export_sprites_bin(a, atol(f[3]), atol(f[4]), strcmp(f[5], "attributes") == 0, &out);
       if (CMD("sprites-asm"))
-        r = c64_export_sprites_kickass(a, atol(f[3]), atol(f[4]), strcmp(f[5], "attributes") == 0, f[6], &out);
+        r = c64_export_sprites_kickass(a, atol(f[3]), atol(f[4]), strcmp(f[5], "attributes") == 0, atoi(f[6]),
+                                       f[7], &out);
+      if (CMD("sprites-program"))
+        r = c64_export_sprites_bins_program(a, f[5], atol(f[3]), atol(f[4]), atoi(f[6]), f[7], &out);
       if (CMD("sprites-import")) r = c64_export_sprites_import(a, f[5], atol(f[3]), atol(f[4]), &out);
       if (CMD("sprites-spd")) r = c64_export_sprites_spd(a, atoi(f[3]), &out, &warn);
     } else if (strncmp(f[1], "charset-", 8) == 0) {

@@ -196,6 +196,7 @@ my open source web based emulator: "c64-ready".
      - Project > Import CharPad project... / Import Koala picture...: an ASL requester, then what the file holds and what changes on the way in, and whether to add the map too. The new charset or map opens.
      - 5c tested in Amiberry. Saving KickAss with its .bin files hung the export window and crashed Amiberry on exit: a 4 KB stack overflowing under the ASL and DOS calls. Fixed with a 64 KB stack (libnix `__stack`).
      - The KickAss exports of charsets and maps, in the app and on the Amiga, are now complete KickAssembler programs: BasicUpstart, code that shows the charset or the map's top left screen, then the data. Checked with KickAss and VICE against the app's renderer, pixel for pixel, and on real exports by the user.
+     - KickAss with `.bin` imports is now the default export for sprite sets, charsets and maps. The app saves one `.zip` holding the `.asm` and every `.bin` it imports (`platform/zip.ts`, stored, no dependency); the Amiga saves them in the chosen drawer. Sprites have a program too: the data at $2000 (VIC bank 0, 128 sprites at most), showing up to 8 of the range side by side with their colours, modes, expansion and overlays. Checked with KickAss and c64-ready, pixel for pixel, and byte for byte against the app through the fixtures.
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
 
