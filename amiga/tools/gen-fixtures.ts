@@ -1362,7 +1362,10 @@ cell 1 0 0 0
           const rest = line.slice('map-add '.length)
           const bar = rest.lastIndexOf('|')
           const raw = rest.slice(0, bar)
-          const [w, h, c] = rest.slice(bar + 1).split(' ').map(Number)
+          const [w, h, c] = rest
+            .slice(bar + 1)
+            .split(' ')
+            .map(Number)
           const name = raw === '-' ? nextName('Map', p.maps) : raw.trim()
           if (!name) throw new ModelError('no name')
           const cs = p.charsets[c]
@@ -1396,4 +1399,576 @@ cell 1 0 0 0
   out.push('=== final')
   out.push(numberIds(exportProjectFile(p)))
   writeFileSync(join(outDir, 'map-script.out'), out.join('\n') + '\n')
+}
+
+// ---- exports: the app's own exporters on two projects, every format.
+// export-index.txt has one line per output:
+//   <project file>|<command>|<asset index>|<args...>|<output file>
+// The Amiga runs the same command and must write exactly those bytes (and
+// for .spd / .ctm, the warnings in <output>.warn).
+{
+  const sp = await import('@/export/sprites')
+  const ch = await import('@/export/chars')
+  const exportDir = join(outDir, 'export')
+  mkdirSync(exportDir, { recursive: true })
+  const lines: Array<string> = []
+  let k = 0
+  const out = (
+    project: string,
+    cmd: string,
+    asset: number,
+    args: Array<string | number>,
+    data: Uint8Array | string,
+    warnings?: Array<string>,
+  ) => {
+    const file = `${String(++k).padStart(3, '0')}-${cmd}`
+    writeFileSync(
+      join(exportDir, file),
+      typeof data === 'string' ? Buffer.from(data) : data,
+    )
+    if (warnings)
+      writeFileSync(
+        join(exportDir, `${file}.warn`),
+        warnings.map((w) => w + '\n').join(''),
+      )
+    lines.push([project, cmd, asset, ...args, file].join('|'))
+  }
+
+  const second = (() => {
+    const s0 = createSprite({
+      name: 'Base',
+      mode: 'multicolor',
+      data: noise(63, 40),
+      color: 3,
+    })
+    const s1 = createSprite({
+      name: 'Wide\nname',
+      mode: 'hires',
+      data: noise(63, 41),
+      color: 12,
+      expandX: true,
+      expandY: true,
+    })
+    const s2 = createSprite({
+      name: 'Over',
+      mode: 'hires',
+      data: noise(63, 42),
+    })
+    const s3 = createSprite({ name: 'Last', data: noise(63, 43), color: 15 })
+    const base = { ...s0, overlayId: s2.id } // an overlay, but not on the next sprite
+    const set = createSpriteSet({
+      name: 'Hëro ☠ 2',
+      multicolor1: 0,
+      multicolor2: 1,
+      sprites: [base, s1, s2, s3],
+      animations: [
+        {
+          id: 'a1',
+          name: 'Run',
+          frames: [s0.id, s1.id],
+          speed: 3,
+          mode: 'loop',
+        },
+        {
+          id: 'a2',
+          name: 'Gap',
+          frames: [s3.id, s1.id],
+          speed: 9,
+          mode: 'pingpong',
+        },
+      ],
+    })
+    const lone = createSpriteSet({
+      name: '9 lives__x',
+      sprites: [createSprite({ name: 'One', data: noise(63, 44) })],
+    })
+    const bits = createCharset({
+      name: 'Bits',
+      mode: 'bitmap',
+      data: noise(256 * 8, 45),
+      colors: noise(256, 46, 16),
+      screenColors: noise(256, 47),
+      attributeNames: ['', 'Wall', 'wall', '', 'Wall'],
+    })
+    const plain = createCharset({
+      name: '  ',
+      mode: 'multicolor',
+      data: noise(2048, 48),
+      colors: noise(256, 49, 16),
+    })
+    const cellColors = noise(40 * 25 * 3, 50, 16)
+    for (let i = 0; i < cellColors.length; i += 3) cellColors[i] = 0xff
+    const pic = createCharmap({
+      name: 'Picture',
+      charsetId: bits.id,
+      width: 40,
+      height: 25,
+      cells: Uint16Array.from(noise(1000, 51)),
+      cellColors,
+    })
+    const screen = createCharmap({
+      name: 'Screen',
+      charsetId: plain.id,
+      width: 40,
+      height: 25,
+      cells: Uint16Array.from(noise(1000, 52)),
+    })
+    const strip = createCharmap({
+      name: 'Strip',
+      charsetId: plain.id,
+      width: 90,
+      height: 3,
+      cells: Uint16Array.from(noise(270, 53)),
+    })
+    return createProject(
+      {
+        name: 'Exports',
+        spriteSets: [set, lone],
+        charsets: [bits, plain],
+        maps: [pic, screen, strip],
+      },
+      NOW,
+    )
+  })()
+  writeFileSync(join(outDir, 'exports.c64pad'), exportProjectFile(second))
+
+  const projects: Array<[string, typeof full]> = [
+    ['full.out.c64pad', full],
+    ['exports.c64pad', second],
+  ]
+  for (const [file, p] of projects) {
+    p.spriteSets.forEach((set, i) => {
+      if (set.sprites.length) {
+        const last = set.sprites.length - 1
+        for (const pad of ['zero', 'attributes'] as const) {
+          const range = { from: 0, to: last }
+          out(
+            file,
+            'sprites-bin',
+            i,
+            [0, last, pad],
+            sp.exportSpritesBin(set, range, pad),
+          )
+          out(
+            file,
+            'sprites-asm',
+            i,
+            [0, last, pad, p.name],
+            sp.exportSpritesKickAss(set, { range, pad, projectName: p.name }),
+          )
+        }
+        const mid = { from: Math.min(1, last), to: last }
+        out(
+          file,
+          'sprites-bin',
+          i,
+          [mid.from, mid.to, 'attributes'],
+          sp.exportSpritesBin(set, mid, 'attributes'),
+        )
+        out(
+          file,
+          'sprites-asm',
+          i,
+          [mid.from, mid.to, 'zero', ''],
+          sp.exportSpritesKickAss(set, {
+            range: mid,
+            pad: 'zero',
+            projectName: '',
+          }),
+        )
+        out(
+          file,
+          'sprites-import',
+          i,
+          [mid.from, mid.to, 'my sprites.bin'],
+          sp.spritesImport(set, 'my sprites.bin', { range: mid }),
+        )
+      }
+      for (const bg of [0, 6]) {
+        const r = sp.exportSpritesSpd(set, bg)
+        out(file, 'sprites-spd', i, [bg], r.bytes, r.warnings)
+      }
+    })
+    p.charsets.forEach((cs, i) => {
+      out(file, 'charset-bin', i, [], ch.exportCharsetBin(cs))
+      out(file, 'charset-colours', i, [], ch.exportCharColors(cs))
+      out(file, 'charset-screen', i, [], ch.exportCharScreenColors(cs))
+      out(file, 'charset-attributes', i, [], ch.exportCharAttributes(cs))
+      out(
+        file,
+        'charset-asm',
+        i,
+        [p.name],
+        ch.exportCharsetKickAss(cs, { projectName: p.name }),
+      )
+      const combos: Array<[string, string, string, string]> = [
+        ['c.bin', 'col.bin', 'scr.bin', 'att.bin'],
+        ['c.bin', '', '', ''],
+        ['', 'col.bin', '', 'att.bin'],
+        ['', '', 'scr.bin', ''],
+        ['', '', '', ''],
+      ]
+      for (const [c, col, scr, att] of combos) {
+        out(
+          file,
+          'charset-import',
+          i,
+          [c, col, scr, att],
+          ch.charsetBinsImport(cs, {
+            chars: c || undefined,
+            colours: col || undefined,
+            screen: scr || undefined,
+            attributes: att || undefined,
+          }),
+        )
+      }
+    })
+    p.maps.forEach((map, i) => {
+      const cs = p.charsets.find((c) => c.id === map.charsetId)!
+      out(file, 'map-low', i, [], ch.exportMapLow(map))
+      out(file, 'map-high', i, [], ch.exportMapHigh(map))
+      out(file, 'map-colours', i, [], ch.exportMapColors(map, cs))
+      if (cs.mode === 'bitmap')
+        out(file, 'map-screen', i, [], ch.exportMapScreenRam(map, cs))
+      out(file, 'map-attributes', i, [], ch.exportMapAttributes(map, cs))
+      for (const [colours, attributes, charset] of [
+        [1, 0, 1],
+        [0, 1, 0],
+        [1, 1, 0],
+      ]) {
+        out(
+          file,
+          'map-asm',
+          i,
+          [colours, attributes, charset, p.name],
+          ch.exportMapKickAss(map, cs, {
+            projectName: p.name,
+            colours: !!colours,
+            attributes: !!attributes,
+            charset: !!charset,
+          }),
+        )
+      }
+      const combos: Array<Array<string>> = [
+        ['m.bin', 'h.bin', 'col.bin', 'scr.bin', 'att.bin'],
+        ['m.bin', '', '', '', ''],
+        ['', '', 'col.bin', '', ''],
+        ['', '', '', 'scr.bin', 'att.bin'],
+      ]
+      for (const [m, h, col, scr, att] of combos) {
+        out(
+          file,
+          'map-import',
+          i,
+          [m, h, col, scr, att],
+          ch.mapBinsImport(map, cs, {
+            map: m || undefined,
+            mapHigh: h || undefined,
+            colours: col || undefined,
+            screen: scr || undefined,
+            attributes: att || undefined,
+          }),
+        )
+      }
+      if (cs.mode === 'bitmap') {
+        for (const [x, y] of [
+          [0, 0],
+          [5, 3],
+          [100, 100],
+        ]) {
+          out(file, 'koala', i, [x, y], ch.exportKoala(map, cs, { x, y }))
+        }
+      }
+      const ctm = ch.exportCharpadCtm(map, cs)
+      out(file, 'ctm', i, [], ctm.bytes, ctm.warnings)
+    })
+  }
+  writeFileSync(join(outDir, 'export-index.txt'), lines.join('\n') + '\n')
+}
+
+// ---- imports: CharPad .ctm and Koala files read, converted and built by the
+// app's own code. import-index.txt has one line per case:
+//   <ctm|koala>|<input file>|<file name>|<add map 0/1>|<case>
+// <case>.plan is the plan as text, and when it can be built, <case>.out.c64pad
+// is full.out.c64pad with the import added (ids numbered).
+{
+  const { parseCtm } = await import('@/import/charpad/parse')
+  const { convertCtm, ctmBaseName } = await import('@/import/charpad/convert')
+  const { parseKoala, convertKoala, koalaBaseName } =
+    await import('@/import/koala/koala')
+  const { writeCtm } = await import('@/import/charpad/test-writer')
+  const { koalaFile } = await import('@/import/koala/test-writer')
+  const { ImportFileError } = await import('@/import/charset-import')
+  const { uniqueName } = await import('@/import/aseprite/convert')
+  const { addAsset } = await import('@/c64/project')
+  const ch = await import('@/export/chars')
+  const importDir = join(outDir, 'import')
+  mkdirSync(importDir, { recursive: true })
+  const numberIds = (text: string) => {
+    const seen = new Map<string, number>()
+    return text.replace(
+      /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/g,
+      (_m, id: string) => {
+        if (!seen.has(id)) seen.set(id, seen.size + 1)
+        return `"${('#' + seen.get(id)).padEnd(36)}"`
+      },
+    )
+  }
+  const lines: Array<string> = []
+  let k = 0
+  const add = (
+    kind: 'ctm' | 'koala',
+    fileName: string,
+    bytes: Uint8Array,
+    addMap = true,
+  ) => {
+    const name = String(++k).padStart(3, '0')
+    writeFileSync(join(importDir, `${name}.in`), bytes)
+    lines.push([kind, `${name}.in`, fileName, addMap ? 1 : 0, name].join('|'))
+    const plan: Array<string> = []
+    let built: string | null = null
+    try {
+      const read =
+        kind === 'ctm'
+          ? (() => {
+              const doc = parseCtm(bytes)
+              return {
+                description: `CharPad file version ${doc.version}`,
+                plan: convertCtm(doc),
+              }
+            })()
+          : { description: '', plan: convertKoala(parseKoala(bytes)) }
+      const p = read.plan
+      plan.push(`description ${read.description}`)
+      for (const f of p.facts) plan.push(`fact ${f}`)
+      for (const n of p.notes) plan.push(`note ${n}`)
+      if (p.error) plan.push(`error ${p.error}`)
+      plan.push(
+        `mode ${p.mode} chars ${p.chars} map ${p.map ? `${p.map.width}x${p.map.height}` : 'none'}`,
+      )
+      if (!p.error) {
+        const base = (kind === 'ctm' ? ctmBaseName : koalaBaseName)(fileName)
+        const names = {
+          charset: uniqueName(base, full.charsets),
+          map: uniqueName(base, full.maps),
+        }
+        const { charset, map } = p.build(names)
+        let next = addAsset(full, 'charsets', charset)
+        if (addMap && map) next = addAsset(next, 'maps', map)
+        built = numberIds(exportProjectFile(next))
+      }
+    } catch (e) {
+      if (!(e instanceof ImportFileError)) throw e
+      plan.push(`error ${e.message}`)
+    }
+    writeFileSync(join(importDir, `${name}.plan`), plan.join('\n') + '\n')
+    if (built) writeFileSync(join(importDir, `${name}.out.c64pad`), built)
+  }
+
+  const chars = (n: number, seed: number) =>
+    Array.from({ length: n }, (_, i) => [...noise(8, seed + i)])
+  const cells = (n: number, max: number, seed: number) =>
+    [...noise(n, seed, 256)].map((v, i) => (v + i) % max)
+
+  add(
+    'ctm',
+    'level1.ctm',
+    writeCtm({
+      version: 5,
+      colouring: 0,
+      base: [5, 0, 0],
+      chars: chars(3, 100),
+      map: { width: 4, height: 2, cells: cells(8, 3, 1) },
+    }),
+  )
+  add(
+    'ctm',
+    'Multi.CTM',
+    writeCtm({
+      version: 5,
+      mode: 1,
+      chars: chars(20, 200),
+      colours: chars(20, 300).map((c) => [c[0] & 15]),
+      materials: [...noise(20, 4, 16)],
+      map: { width: 10, height: 3, cells: cells(30, 20, 2) },
+    }),
+  )
+  add(
+    'ctm',
+    'v6.ctm',
+    writeCtm({
+      version: 6,
+      mode: 1,
+      registers: [0, 9, 10, 0],
+      chars: chars(256, 400),
+      colours: chars(256, 500).map((c) => [c[0] & 15]),
+      map: { width: 40, height: 25, cells: cells(1000, 256, 3) },
+    }),
+  )
+  add(
+    'ctm',
+    'Font.ctm',
+    writeCtm({
+      version: 7,
+      mode: 2,
+      registers: [0, 1, 2, 3],
+      chars: chars(64, 600),
+      colours: chars(64, 700).map((c) => [c[0] & 15]),
+      materials: [...noise(64, 5, 16)],
+      map: { width: 8, height: 8, cells: cells(64, 256, 4) },
+    }),
+    false,
+  )
+  add(
+    'ctm',
+    'tiles.ctm',
+    writeCtm({
+      version: 7,
+      tiles: true,
+      chars: chars(2, 1),
+      map: { width: 1, height: 1, cells: [0] },
+    }),
+  )
+  add(
+    'ctm',
+    'big.ctm',
+    writeCtm({
+      version: 8,
+      mode: 4,
+      chars: chars(300, 800),
+      colours: chars(300, 900).map((c) => [c[0] & 15, c[1] & 15, c[2] & 15]),
+      map: {
+        width: 30,
+        height: 10,
+        cells: cells(300, 300, 5).map((v, i) => (i === 7 ? 299 : v)),
+      },
+    }),
+  )
+  add(
+    'ctm',
+    'hiresbmp.ctm',
+    writeCtm({
+      version: 8,
+      mode: 3,
+      chars: chars(12, 1000),
+      colours: Array.from({ length: 12 }, (_, i) => [
+        i % 4 === 0 ? 2 : 6,
+        i & 15,
+      ]),
+      map: { width: 6, height: 2, cells: cells(12, 12, 6) },
+    }),
+  )
+  add(
+    'ctm',
+    'nomap.ctm',
+    writeCtm({
+      version: 9,
+      colouring: 0,
+      base: [3, 0, 0],
+      chars: chars(5, 1100),
+      map: { width: 0, height: 0, cells: [] },
+    }),
+  )
+  {
+    // CharPad 2.8's prototype V8: 4 header colours, 4 bytes per char.
+    const v = writeCtm({
+      version: 8,
+      mode: 4,
+      chars: chars(4, 1200),
+      colours: chars(4, 1300).map((c) => [
+        c[0] & 15,
+        c[1] & 15,
+        c[2] & 15,
+        c[3] & 15,
+      ]),
+      map: { width: 2, height: 2, cells: [0, 1, 2, 3] },
+    })
+    const out = new Uint8Array(v.length + 1)
+    out.set(v.subarray(0, 14))
+    out[14] = 7
+    out.set(v.subarray(14), 15)
+    add('ctm', 'proto.ctm', out)
+  }
+  {
+    const v7 = writeCtm({
+      version: 7,
+      chars: chars(10, 1400),
+      map: { width: 5, height: 5, cells: cells(25, 10, 7) },
+    })
+    add('ctm', 'cut.ctm', v7.slice(0, 50))
+    const bad = v7.slice()
+    bad[14] = 0xb5
+    add('ctm', 'marker.ctm', bad)
+  }
+  add('ctm', 'notctm.ctm', Uint8Array.from([1, 2, 3, 4, 5]))
+  add('ctm', 'old.ctm', Uint8Array.from([0x43, 0x54, 0x4d, 4, 0, 0]))
+  add('ctm', 'new.ctm', Uint8Array.from([0x43, 0x54, 0x4d, 10, 0, 0]))
+  add(
+    'ctm',
+    'mode3v7.ctm',
+    writeCtm({
+      version: 7,
+      mode: 3,
+      chars: chars(1, 1),
+      map: { width: 1, height: 1, cells: [0] },
+    }),
+  )
+  add(
+    'ctm',
+    'mode7.ctm',
+    writeCtm({
+      version: 8,
+      mode: 7,
+      chars: chars(1, 1),
+      map: { width: 1, height: 1, cells: [0] },
+    }),
+  )
+  add(
+    'ctm',
+    'colouring5.ctm',
+    writeCtm({
+      version: 7,
+      colouring: 5,
+      chars: chars(1, 1),
+      map: { width: 1, height: 1, cells: [0] },
+    }),
+  )
+  add(
+    'ctm',
+    'high.ctm',
+    writeCtm({
+      version: 7,
+      chars: chars(3, 1500),
+      map: { width: 2, height: 1, cells: [1, 300] },
+    }),
+  )
+  add(
+    'ctm',
+    'wide.ctm',
+    writeCtm({
+      version: 7,
+      chars: chars(1, 1600),
+      map: { width: 1100, height: 1, cells: new Array(1100).fill(0) },
+    }),
+  )
+  // The app's own .ctm exports, read back.
+  full.maps.forEach((map, i) => {
+    const cs = full.charsets.find((c) => c.id === map.charsetId)!
+    add(
+      'ctm',
+      `export ${i}.ctm`,
+      ch.exportCharpadCtm(map, cs).bytes,
+      i % 2 === 0,
+    )
+  })
+  add('koala', 'picture.kla', koalaFile(300))
+  add('koala', 'All different.KOA', koalaFile(1000))
+  add('koala', 'raw.koa', koalaFile(5, false))
+  add('koala', 'short.kla', new Uint8Array(5000))
+  {
+    const map = full.maps[2]
+    const cs = full.charsets.find((c) => c.id === map.charsetId)!
+    add('koala', 'Title.kla', ch.exportKoala(map, cs, { x: 3, y: 0 }))
+  }
+  writeFileSync(join(outDir, 'import-index.txt'), lines.join('\n') + '\n')
 }

@@ -188,6 +188,9 @@ my open source web based emulator: "c64-ready".
      - A1200 check (2026-12-13): existing projects' maps are fine. A 1024×1024 map was slow but semi-usable, which led to the 256×256 cap and autosave off by default.
      - Also after the A1200 test: a zoom of 1/2 (8×4-pixel cells in PAL hires, so a whole 40×25 screen fits), and a startup splash. The splash shows the name in the C64 font, the 16 colours and a progress bar while the projects drawer is read. For now it waits for a click or key.
 5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
+   - 5a ✅ Export core (`core/export.c`): sprites (bin, KickAss, `.import` asm, `.spd`), charsets and maps (chars, colours, screen colours, attributes, lo/hi map tables, KickAss data or `.bin` imports), Koala and CharPad `.ctm` (v7, or v8 for wide tiles). The warnings match too. About 170 outputs from a second fixture project (`exports.c64pad`) are compared byte for byte with the app's.
+   - 5b ✅ Import core (`core/import.c`): CharPad `.ctm` v5-v9 (prototype v8 included) and Koala `.kla`/`.koa`. Each read gives a plan with the app's facts, notes and errors. Building it adds the charset and map exactly as the app does. Tests cover 30 files, including the app's own `.ctm` and Koala exports read back, damaged and refused files, and the saved project after each import.
+   - 5c Export and import UI on the worksheets: menus, ASL requesters, and options (range, padding, tables).
 6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
 
