@@ -53,7 +53,7 @@ static void prefs_tests(void) {
   Prefs p;
   char buf[512];
   const char *text =
-      "# hi\r\nscreen_mode=00029004\r\nprojects_dir=Work:C64\nbogus\nx=1\nthumbnails=1\n";
+      "# hi\r\nscreen_mode=00029004\r\nprojects_dir=Work:C64\nbogus\nx=1\nthumbnails=1\nautosave=1\n";
 
   prefs_defaults(&p);
   CHECK(!p.has_screen_mode && strcmp(p.projects_dir, DEFAULT_PROJECTS_DIR) == 0);
@@ -61,6 +61,7 @@ static void prefs_tests(void) {
   CHECK(p.has_screen_mode && p.screen_mode == 0x29004UL);
   CHECK(strcmp(p.projects_dir, "Work:C64") == 0);
   CHECK(p.thumbnails);
+  CHECK(p.autosave);
 
   prefs_format(&p, buf, sizeof buf);
   prefs_defaults(&p);
@@ -68,9 +69,11 @@ static void prefs_tests(void) {
   CHECK(p.has_screen_mode && p.screen_mode == 0x29004UL);
   CHECK(strcmp(p.projects_dir, "Work:C64") == 0);
   CHECK(p.thumbnails);
+  CHECK(p.autosave);
 
   prefs_defaults(&p);
   CHECK(!p.thumbnails);
+  CHECK(!p.autosave); /* off unless chosen: saving a big project is slow on a 68020/030 */
   prefs_parse(&p, "screen_mode=zz\n", 15);
   CHECK(!p.has_screen_mode);
 }

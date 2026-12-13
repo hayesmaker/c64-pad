@@ -4,6 +4,7 @@
 enum {
   M_NEW = 1,
   M_OPEN,
+  M_SAVE,
   M_SAVE_AS,
   M_CLOSE,
   M_ABOUT,
@@ -49,6 +50,7 @@ enum {
   M_CS_RENAME,
   M_CS_DELETE,
   M_THUMBNAILS,
+  M_AUTOSAVE,
   /* Map */
   M_MAP_NEW,
   M_MAP_DUP,
@@ -118,10 +120,12 @@ enum {
   ITEM_CS_DELETE = 15
 };
 
-enum { ITEM_THUMBNAILS = 3 };
+enum { ITEM_THUMBNAILS = 3, ITEM_AUTOSAVE = 4 };
 
 void choose_screen_mode(void);
 /* Settings > Show thumbnails, from the menu (from_menu) or the T key. */
 void toggle_thumbnails(int from_menu);
+/* Settings > Autosave, from the menu. */
+void toggle_autosave(void);
 
 #endif

@@ -264,6 +264,8 @@ void project_open_requester(void);
 void project_save_as(void);
 void project_close(void);
 int project_save_now(void);
+/* Saves or asks before the project closes; 0: keep it open. */
+int project_flush(void);
 void choose_projects_dir(void);
 void show_projects(void); /* flush, rescan the drawer, show the list */
 

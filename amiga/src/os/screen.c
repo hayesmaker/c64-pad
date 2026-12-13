@@ -50,6 +50,7 @@ static struct NewMenu new_menus[] = {
     {NM_TITLE, (STRPTR) "Project", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "New project", (STRPTR) "N", 0, 0, (APTR)M_NEW},
     {NM_ITEM, (STRPTR) "Open file...", (STRPTR) "O", 0, 0, (APTR)M_OPEN},
+    {NM_ITEM, (STRPTR) "Save", (STRPTR) "S", 0, 0, (APTR)M_SAVE},
     {NM_ITEM, (STRPTR) "Save as...", (STRPTR) "A", 0, 0, (APTR)M_SAVE_AS},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Close project", (STRPTR) "W", 0, 0, (APTR)M_CLOSE},
@@ -129,6 +130,7 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Show thumbnails", (STRPTR) "T", CHECKIT | MENUTOGGLE, 0, (APTR)M_THUMBNAILS},
+    {NM_ITEM, (STRPTR) "Autosave", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_AUTOSAVE},
     {NM_END, NULL, NULL, 0, 0, NULL},
 };
 
@@ -253,11 +255,14 @@ int screen_open(void) {
 
   app.vi = GetVisualInfo(app.scr, TAG_END);
   {
-    /* Settings > Show thumbnails starts ticked as the prefs say */
+    /* Settings > Show thumbnails and Autosave start ticked as the prefs say */
     struct NewMenu *nm;
     for (nm = new_menus; nm->nm_Type != NM_END; nm++) {
-      if ((ULONG)nm->nm_UserData != M_THUMBNAILS) continue;
-      if (app.prefs.thumbnails) nm->nm_Flags |= CHECKED;
+      int on;
+      if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = app.prefs.thumbnails;
+      else if ((ULONG)nm->nm_UserData == M_AUTOSAVE) on = app.prefs.autosave;
+      else continue;
+      if (on) nm->nm_Flags |= CHECKED;
       else nm->nm_Flags &= ~CHECKED;
     }
   }
@@ -369,6 +374,16 @@ void choose_screen_mode(void) {
   }
   if (req) FreeAslRequest(req);
   if (AslBase) CloseLibrary(AslBase);
+}
+
+void toggle_autosave(void) {
+  struct MenuItem *it = app.menus ? ItemAddress(app.menus, FULLMENUNUM(MENU_SETTINGS, ITEM_AUTOSAVE, NOSUB)) : NULL;
+  /* Intuition has ticked or unticked it already */
+  if (it) app.prefs.autosave = (it->Flags & CHECKED) != 0;
+  prefs_save();
+  app.idle_ticks = 0;
+  set_status(app.prefs.autosave ? "Autosave on: changes are saved a moment after you stop."
+                                : "Autosave off: Project > Save (Amiga+S) saves.");
 }
 
 void toggle_thumbnails(int from_menu) {

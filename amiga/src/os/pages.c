@@ -151,9 +151,10 @@ void draw_status(void) {
     else draw_text_fit((WORD)(lay.x1 - pw), y, pw, PEN_MUTED, path);
     draw_text_fit(lay.x0, y, (WORD)(lay.x1 - lay.x0 - pw - 12),
                   app.dirty ? PEN_MUTED : PEN_PRIMARY,
-                  app.status[0] ? app.status
-                  : app.dirty  ? "Saving soon..."
-                               : "All changes saved");
+                  app.status[0]       ? app.status
+                  : !app.dirty        ? "All changes saved"
+                  : app.prefs.autosave ? "Saving soon..."
+                                      : "Not saved yet (Amiga+S saves)");
   } else {
     draw_text_fit(lay.x0, y, (WORD)(lay.x1 - lay.x0), PEN_MUTED,
                   app.status[0] ? app.status
@@ -920,7 +921,7 @@ void page_tick(void) {
   else sync_fields();
   if (app.dirty && !was_dirty && app.page != PAGE_LIST) draw_status();
   if (!app.dirty) return;
-  if (++app.idle_ticks >= AUTOSAVE_TICKS) project_save_now();
+  if (app.prefs.autosave && ++app.idle_ticks >= AUTOSAVE_TICKS) project_save_now();
 }
 
 /* ---- opening and saving */
@@ -980,12 +981,23 @@ int project_save_now(void) {
   return 1;
 }
 
-/* Saves the open project, asking before giving up on unsaved changes. */
-static int project_flush(void) {
+/* Before closing the project: with autosave it is saved; without, the user
+   chooses. Returns 0 to keep it open. */
+int project_flush(void) {
   if (!app.project || !app.dirty) return 1;
+  if (!app.prefs.autosave) {
+    char name[48], msg[120];
+    c64_to_latin1(c64_text(app.project, "name", NULL), strlen(c64_text(app.project, "name", NULL)),
+                  name, sizeof name, 1);
+    snprintf(msg, sizeof msg, "Save the changes to \"%s\"?", name);
+    switch (ask(msg, "Save|Don't save|Cancel")) {
+      case 1: break;
+      case 2: return 1;
+      default: return 0;
+    }
+  }
   if (project_save_now()) return 1;
-  return ask("This project could not be saved.\nClose it and lose the latest changes?",
-             "Keep it open|Lose changes") == 0;
+  return ask("This project could not be saved.\nLose the latest changes?", "Keep it open|Lose changes") == 0;
 }
 
 void project_close(void) {

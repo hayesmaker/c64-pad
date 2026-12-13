@@ -12,6 +12,7 @@ typedef struct Prefs {
   unsigned long screen_mode;   /* display ID */
   char projects_dir[PREFS_PATH_MAX];
   int thumbnails;              /* the project page shows pictures */
+  int autosave;                /* save a moment after editing stops (off: Project > Save) */
 } Prefs;
 
 void prefs_defaults(Prefs *p);

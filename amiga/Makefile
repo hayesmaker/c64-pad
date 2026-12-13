@@ -6,6 +6,7 @@
 #   make gen      regenerate files mirrored from the TypeScript app
 #   make fixtures regenerate test fixtures with the app's own code
 #   make check-files  check the Shared: drawer's projects with the app's code
+#   make lha      build/C64-Pad.lha with the program (no icons or installer yet)
 #   make clean    remove build/
 
 # bebbo's m68k-amigaos-gcc with the OS 3.x NDK, pinned for reproducible builds.
@@ -27,7 +28,7 @@ HOST_CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g -fsan
 
 AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC))
 
-.PHONY: all amiga test deploy gen fixtures check-files clean
+.PHONY: all amiga test deploy lha gen fixtures check-files clean
 
 ifeq ($(IN_DOCKER),)
 all:
@@ -57,6 +58,14 @@ deploy: all
 	mkdir -p "$(SHARED_DIR)"
 	cp build/amiga/C64-Pad "$(SHARED_DIR)/C64-Pad"
 	@echo "Deployed: run Shared:C64-Pad/C64-Pad in Amiberry"
+
+lha: all
+	rm -rf build/lha build/C64-Pad.lha
+	mkdir -p build/lha/C64-Pad
+	cp build/amiga/C64-Pad build/lha/C64-Pad/C64-Pad
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(CURDIR)":/work -w /work/build/lha \
+		$(IMAGE) lha a ../C64-Pad.lha C64-Pad
+	@echo "Archive: build/C64-Pad.lha"
 
 gen:
 	node tools/gen-palette.mjs

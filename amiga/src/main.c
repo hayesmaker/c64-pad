@@ -40,11 +40,7 @@ static void startup_message(const char *text) {
 }
 
 static void quit(void) {
-  if (app.project && app.dirty && !project_save_now() &&
-      ask("This project could not be saved.\nQuit and lose the latest changes?",
-          "Keep C64-Pad open|Quit") != 0) {
-    return;
-  }
+  if (!project_flush()) return;
   app.quit = 1;
 }
 
@@ -57,6 +53,9 @@ static void menu_pick(UWORD code) {
   switch ((ULONG)GTMENUITEM_USERDATA(item)) {
     case M_NEW: project_new(); break;
     case M_OPEN: project_open_requester(); break;
+    case M_SAVE:
+      if (app.project && project_save_now()) set_status("Saved.");
+      break;
     case M_SAVE_AS: project_save_as(); break;
     case M_CLOSE: project_close(); break;
     case M_ABOUT:
@@ -71,6 +70,7 @@ static void menu_pick(UWORD code) {
     case M_SCREEN_MODE: choose_screen_mode(); break;
     case M_DRAWER: choose_projects_dir(); break;
     case M_THUMBNAILS: toggle_thumbnails(1); break;
+    case M_AUTOSAVE: toggle_autosave(); break;
     default:
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));

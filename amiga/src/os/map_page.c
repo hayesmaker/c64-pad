@@ -1486,14 +1486,19 @@ static void map_name(const JNode *map, char *out, size_t size) {
   c64_to_latin1(nm && nm->type == J_STRING ? nm->u.text.s : "", nm ? nm->u.text.len : 0, out, size, 1);
 }
 
-/* "40x25", "40 25" or "40,25". */
-static int parse_size(const char *s, long *w, long *h) {
+/* New maps and resizes stop at 256x256 here: a bigger map is slow to save
+   and scroll on a 68020/030, and far more than a C64 can hold (64KB of
+   screen codes). Bigger maps made in the app still open and edit. */
+#define AMIGA_MAX_MAP 256
+
+/* "40x25", "40 25" or "40,25", each 1 to max_w / max_h. */
+static int parse_size(const char *s, long *w, long *h, long max_w, long max_h) {
   char *end;
   *w = strtol(s, &end, 10);
   while (*end == ' ' || *end == 'x' || *end == 'X' || *end == ',' || *end == (char)0xd7) end++;
   *h = strtol(end, &end, 10);
   while (*end == ' ') end++;
-  return *end == 0 && *w >= 1 && *h >= 1 && *w <= MAX_MAP_SIZE && *h <= MAX_MAP_SIZE;
+  return *end == 0 && *w >= 1 && *h >= 1 && *w <= max_w && *h <= max_h;
 }
 
 void map_new_map(void) {
@@ -1527,8 +1532,8 @@ void map_new_map(void) {
   strcpy(size, "40x25");
   for (;;) {
     if (prompt_text("New map", "Size in chars (one screen is 40x25)", size, sizeof size, 0) != 1) return;
-    if (parse_size(size, &w, &h)) break;
-    message("The size is width x height, each 1-1024 (e.g. 40x25).");
+    if (parse_size(size, &w, &h, AMIGA_MAX_MAP, AMIGA_MAX_MAP)) break;
+    message("The size is width x height, each 1-256 (e.g. 40x25).");
   }
   if (n > 1) {
     static char rows[64][48];
@@ -1581,15 +1586,18 @@ static void resize_map(void) {
                                          "Left",        "Middle", "Right",
                                          "Bottom left", "Bottom", "Bottom right"};
   JNode *map = cur_map();
-  char size[24], t[80];
-  long w, h, ax, ay;
+  char size[24], t[96];
+  /* a map from the app may be bigger already: it can shrink, not grow */
+  long w, h, ax, ay, max_w = map_w() > AMIGA_MAX_MAP ? map_w() : AMIGA_MAX_MAP;
+  long max_h = map_h() > AMIGA_MAX_MAP ? map_h() : AMIGA_MAX_MAP;
   int anchor = 0, began, r;
   snprintf(size, sizeof size, "%ldx%ld", map_w(), map_h());
   for (;;) {
     if (prompt_text("Resize map", "New size in chars (width x height)", size, sizeof size, 0) != 1)
       return;
-    if (parse_size(size, &w, &h)) break;
-    message("The size is width x height, each 1-1024 (e.g. 80x25).");
+    if (parse_size(size, &w, &h, max_w, max_h)) break;
+    snprintf(t, sizeof t, "The size is width x height, up to %ldx%ld (e.g. 80x25).", max_w, max_h);
+    message(t);
   }
   if (w == map_w() && h == map_h()) return;
   anchor = choose_item("Resize map", "The content stays at", anchors, 9, 0, "Resize");
