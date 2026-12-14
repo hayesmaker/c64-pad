@@ -28,6 +28,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/menu_ids.h"
+#include "os/trace.h"
 #include "os/ws.h"
 
 #define RP (app.win->RPort)
@@ -159,6 +160,17 @@ static const char *id_of(const JNode *n) {
 }
 
 static int cur_mc(void) { return c64_sprite_mc(cur_sprite()); }
+
+/* Tracing paper: the selected sprite's, over its 24 x 21 pixels. */
+static WsTrace trace_wt;
+
+static TraceTarget trace_target(void) {
+  TraceTarget t;
+  t.id = id_of(cur_sprite());
+  t.w = 24;
+  t.h = 21;
+  return t;
+}
 
 static int *cur_pen(void) { return cur_mc() ? &SV.pen_mc : &SV.pen_hires; }
 
@@ -348,6 +360,11 @@ static void prepare_cells(void) {
   G.bg = SV.bg;
   G.no_minor = SV.no_minor;
   G.hex = SV.hex;
+  {
+    TraceTarget t = trace_target();
+    G.trace = cur_sprite() && trace_grid(&trace_wt, &t, G.gx, G.gy, G.cw, G.ch, 24, 21) ? &trace_wt : NULL;
+    G.trace_empty = -1;
+  }
 }
 
 static void draw_cell(int hx, int y) {
@@ -1793,6 +1810,13 @@ void sprite_page_key(UWORD raw, UWORD qual) {
   int shift = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
   tip_dismiss();
   if (!cur_sprite()) return;
+  if (!SV.anim_edit) {
+    TraceTarget t = trace_target();
+    if (trace_key(raw, qual, &t)) {
+      draw_grid();
+      return;
+    }
+  }
   if (SV.anim_edit) {
     /* cursor keys pick a frame, Shift moves it, Del removes it */
     if (raw == 0x4f) {
@@ -1914,6 +1938,11 @@ void sprite_page_tick(void) {
 void sprite_page_menu(int id) {
   tip_dismiss();
   if (!cur_set()) return;
+  if (id >= M_TR_LOAD && id <= M_TR_PIN_BRUSH) {
+    TraceTarget t = trace_target();
+    if (cur_sprite() && trace_menu(id, &t)) draw_grid();
+    return;
+  }
   switch (id) {
     case M_UNDO: do_undo(0); break;
     case M_REDO: do_undo(1); break;
@@ -1948,6 +1977,9 @@ void sprite_menus_update(void) {
                        c64_overlay_of(cur_set(), (size_t)SV.sprite) >= 0);
   if (!app.win || !app.menus) return;
   if (on) {
+    TraceTarget t = trace_target();
+    trace_menu_target(has ? &t : NULL, NULL, 0);
+    trace_menus_update();
     OnMenu(app.win, FULLMENUNUM(MENU_EDIT, NOITEM, NOSUB));
     OnMenu(app.win, FULLMENUNUM(MENU_SPRITE, NOITEM, NOSUB));
   } else {

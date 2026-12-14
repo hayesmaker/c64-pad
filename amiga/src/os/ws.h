@@ -16,6 +16,28 @@ WORD ws_wide(WORD h);
 
 /* ---- the pixel grid */
 
+/* ---- tracing paper: grey pixels over (or under) a drawing */
+
+struct TraceImage;
+typedef struct WsTrace {
+  const struct TraceImage *img; /* grey, shrunk by k */
+  int k;
+  /* image column per screen x from x0 (nx of them), row per screen y from
+     y0; -1 where the image isn't */
+  const long *xs, *ys;
+  WORD x0, y0;
+  long nx, ny;
+  int opacity; /* percent */
+  int under;   /* only on empty pixels */
+} WsTrace;
+
+/* Puts the trace on the window in x0..x1, y0..y1 (inclusive) where may()
+   allows (NULL: everywhere). */
+void ws_trace_area(const WsTrace *t, WORD x0, WORD y0, WORD x1, WORD y1, int (*may)(WORD x, WORD y, void *ctx),
+                   void *ctx);
+/* Frees the line buffers (closing the screen). */
+void ws_trace_free(void);
+
 typedef struct WsGrid {
   int w, h;          /* in hires pixels: 24x21, 8x8 */
   int bytes_per_row; /* 3 for a sprite, 1 for a char */
@@ -36,6 +58,10 @@ typedef struct WsGrid {
   int (*other)(int hx, int y);
   int other_on_top;
   int bg; /* see-through cells: -1 for the stipple, or a C64 colour */
+  /* tracing paper over the cells (NULL: none); with under, only on cells
+     that are see-through or of colour trace_empty (-1: none) */
+  const WsTrace *trace;
+  int trace_empty;
 } WsGrid;
 
 void ws_grid_draw(const WsGrid *g); /* lines, cells, byte and row labels */

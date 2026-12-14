@@ -9,12 +9,97 @@
 #include <string.h>
 
 #include "core/charset.h"
+#include "core/tracing.h"
 #include "core/sprites.h"
 #include "os/app.h"
 
 #define RP (app.win->RPort)
 
 WORD ws_wide(WORD h) { return (WORD)((LONG)h * app.aspect_x100 / 100); }
+
+/* ---- tracing paper */
+
+static struct RastPort line_rp; /* ReadPixelLine8's one-row scratch */
+static struct BitMap *line_bm;
+static UBYTE *line_buf;
+static WORD line_w;
+
+void ws_trace_free(void) {
+  if (line_bm) FreeBitMap(line_bm);
+  FreeVec(line_buf);
+  line_bm = NULL;
+  line_buf = NULL;
+  line_w = 0;
+}
+
+static int line_ensure(WORD w) {
+  WORD need = (WORD)(((w + 15) >> 4) << 4);
+  if (line_bm && line_w >= need) return 1;
+  ws_trace_free();
+  line_bm = AllocBitMap((ULONG)need, 1, SCREEN_DEPTH, 0, app.win->RPort->BitMap);
+  line_buf = AllocVec((ULONG)need + 16, MEMF_ANY);
+  if (!line_bm || !line_buf) {
+    ws_trace_free();
+    return 0;
+  }
+  InitRastPort(&line_rp);
+  line_rp.BitMap = line_bm;
+  line_w = need;
+  return 1;
+}
+
+void ws_trace_area(const WsTrace *t, WORD x0, WORD y0, WORD x1, WORD y1, int (*may)(WORD x, WORD y, void *ctx),
+                   void *ctx) {
+  WORD y, n;
+  if (!t || !t->img || !t->img->grey) return;
+  if (x0 < t->x0) x0 = t->x0;
+  if (y0 < t->y0) y0 = t->y0;
+  if (x1 >= t->x0 + t->nx) x1 = (WORD)(t->x0 + t->nx - 1);
+  if (y1 >= t->y0 + t->ny) y1 = (WORD)(t->y0 + t->ny - 1);
+  if (x0 > x1 || y0 > y1) return;
+  n = (WORD)(x1 - x0 + 1);
+  if (!line_ensure(n)) return;
+  for (y = y0; y <= y1; y++) {
+    long row = t->ys[y - t->y0], gy;
+    const uint8_t *src;
+    WORD i;
+    int changed = 0;
+    if (row < 0) continue;
+    gy = row / t->k;
+    if (gy >= t->img->h) gy = t->img->h - 1;
+    src = t->img->grey + gy * t->img->w;
+    ReadPixelLine8(RP, (UWORD)x0, (UWORD)y, (UWORD)n, line_buf, &line_rp);
+    for (i = 0; i < n; i++) {
+      WORD x = (WORD)(x0 + i);
+      long col = t->xs[x - t->x0], gx;
+      if (col < 0 || !c64_trace_dither(x, y, t->opacity)) continue;
+      if (may && !may(x, y, ctx)) continue;
+      gx = col / t->k;
+      if (gx >= t->img->w) gx = t->img->w - 1;
+      line_buf[i] = (UBYTE)PEN_TRACE(c64_trace_level(src[gx], TRACE_LEVELS));
+      changed = 1;
+    }
+    if (changed) WritePixelLine8(RP, (UWORD)x0, (UWORD)y, (UWORD)n, line_buf, &line_rp);
+  }
+}
+
+/* Whether the trace goes at screen (x, y) of a grid: inside a cell (not
+   on its lines), and with under only on an empty cell. */
+static int grid_may(WORD x, WORD y, void *ctx) {
+  const WsGrid *g = ctx;
+  int hx = (x - g->gx) / g->cw, row = (y - g->gy) / g->ch, e;
+  if ((x - g->gx) % g->cw == 0 || (y - g->gy) % g->ch == 0) return 0;
+  if (hx < 0 || row < 0 || hx >= g->w || row >= g->h) return 0;
+  if (!g->trace->under) return 1;
+  e = g->color(g->mc ? hx & ~1 : hx, row);
+  return e < 0 || e == g->trace_empty;
+}
+
+static void grid_trace(const WsGrid *g, int hx0, int y0, int hx1, int y1) {
+  if (!g->trace) return;
+  ws_trace_area(g->trace, (WORD)(g->gx + hx0 * g->cw), (WORD)(g->gy + y0 * g->ch), (WORD)(g->gx + hx1 * g->cw - 1),
+                (WORD)(g->gy + y1 * g->ch - 1), grid_may, (void *)g);
+}
 
 /* ---- the pixel grid */
 
@@ -45,6 +130,7 @@ void ws_grid_cell(const WsGrid *g, int hx, int y) {
     WORD dx = (WORD)(w / 3), dy = (WORD)(h / 3);
     draw_fill((WORD)(x0 + dx), (WORD)(y0 + dy), (WORD)(x1 - dx), (WORD)(y1 - dy), (ULONG)PEN_C64(o));
   }
+  grid_trace(g, hx, y, hx + span, y + 1);
 }
 
 void ws_grid_draw(const WsGrid *g) {
@@ -62,8 +148,14 @@ void ws_grid_draw(const WsGrid *g) {
   for (i = g->heavy_rows; g->heavy_rows && i < g->h; i += g->heavy_rows) {
     draw_hline(g->gx, (WORD)(g->gx + w), (WORD)(g->gy + i * g->ch), PEN_RULE);
   }
-  for (y = 0; y < g->h; y++) {
-    for (x = 0; x < g->w; x += g->mc ? 2 : 1) ws_grid_cell(g, x, y);
+  {
+    /* the cells, then the trace over them all in one pass */
+    WsGrid plain = *g;
+    plain.trace = NULL;
+    for (y = 0; y < g->h; y++) {
+      for (x = 0; x < g->w; x += g->mc ? 2 : 1) ws_grid_cell(&plain, x, y);
+    }
+    grid_trace(g, 0, 0, g->w, g->h);
   }
   /* byte labels above, row numbers beside */
   draw_fill(g->gx, (WORD)(g->gy - g->label_h), (WORD)(g->gx + w), (WORD)(g->gy - 1), PEN_PAPER);

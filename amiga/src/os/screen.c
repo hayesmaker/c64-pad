@@ -13,6 +13,8 @@
 #include <string.h>
 
 #include "os/app.h"
+#include "os/trace.h"
+#include "os/ws.h"
 #include "os/menu_ids.h"
 
 static const uint32_t ui_rgb[UI_PEN_COUNT] = {
@@ -129,6 +131,43 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Zoom out (-)", NULL, 0, 0, (APTR)M_MAP_ZOOM_OUT},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Next map", NULL, 0, 0, (APTR)M_MAP_NEXT},
+    {NM_TITLE, (STRPTR) "Trace", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Load picture...", NULL, 0, 0, (APTR)M_TR_LOAD},
+    {NM_ITEM, (STRPTR) "Remove picture", NULL, 0, 0, (APTR)M_TR_REMOVE},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Show tracing", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_TR_SHOW},
+    {NM_ITEM, (STRPTR) "Only under empty pixels", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_TR_UNDER},
+    {NM_ITEM, (STRPTR) "Opacity", NULL, 0, 0, NULL},
+    {NM_SUB, (STRPTR) "25%", NULL, CHECKIT, 0xeL, (APTR)M_TR_OP25},
+    {NM_SUB, (STRPTR) "50%", NULL, CHECKIT, 0xdL, (APTR)M_TR_OP50},
+    {NM_SUB, (STRPTR) "75%", NULL, CHECKIT, 0xbL, (APTR)M_TR_OP75},
+    {NM_SUB, (STRPTR) "100%", NULL, CHECKIT, 0x7L, (APTR)M_TR_OP100},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Size", NULL, 0, 0, NULL},
+    {NM_SUB, (STRPTR) "Actual size", NULL, CHECKIT, 0x3eL, (APTR)M_TR_SIZE_ONE},
+    {NM_SUB, (STRPTR) "Fit the width", NULL, CHECKIT, 0x3dL, (APTR)M_TR_SIZE_WIDTH},
+    {NM_SUB, (STRPTR) "Fit the height", NULL, CHECKIT, 0x3bL, (APTR)M_TR_SIZE_HEIGHT},
+    {NM_SUB, (STRPTR) "Fit inside", NULL, CHECKIT, 0x37L, (APTR)M_TR_SIZE_FIT},
+    {NM_SUB, (STRPTR) "Stretch to fill", NULL, CHECKIT, 0x2fL, (APTR)M_TR_SIZE_STRETCH},
+    {NM_SUB, (STRPTR) "Custom...", NULL, CHECKIT, 0x1fL, (APTR)M_TR_SIZE_CUSTOM},
+    {NM_ITEM, (STRPTR) "Place", NULL, 0, 0, NULL},
+    {NM_SUB, (STRPTR) "Top left", NULL, CHECKIT, 0x1feL, (APTR)M_TR_ANCHOR},
+    {NM_SUB, (STRPTR) "Top", NULL, CHECKIT, 0x1fdL, (APTR)(M_TR_ANCHOR + 1)},
+    {NM_SUB, (STRPTR) "Top right", NULL, CHECKIT, 0x1fbL, (APTR)(M_TR_ANCHOR + 2)},
+    {NM_SUB, (STRPTR) "Left", NULL, CHECKIT, 0x1f7L, (APTR)(M_TR_ANCHOR + 3)},
+    {NM_SUB, (STRPTR) "Centre", NULL, CHECKIT, 0x1efL, (APTR)(M_TR_ANCHOR + 4)},
+    {NM_SUB, (STRPTR) "Right", NULL, CHECKIT, 0x1dfL, (APTR)(M_TR_ANCHOR + 5)},
+    {NM_SUB, (STRPTR) "Bottom left", NULL, CHECKIT, 0x1bfL, (APTR)(M_TR_ANCHOR + 6)},
+    {NM_SUB, (STRPTR) "Bottom", NULL, CHECKIT, 0x17fL, (APTR)(M_TR_ANCHOR + 7)},
+    {NM_SUB, (STRPTR) "Bottom right", NULL, CHECKIT, 0xffL, (APTR)(M_TR_ANCHOR + 8)},
+    {NM_ITEM, (STRPTR) "Nudge... (Alt+cursor)", NULL, 0, 0, (APTR)M_TR_NUDGE},
+    {NM_ITEM, (STRPTR) "Crop...", NULL, 0, 0, (APTR)M_TR_CROP},
+    {NM_ITEM, (STRPTR) "Reset placement", NULL, 0, 0, (APTR)M_TR_RESET},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Next cell (Alt+right)", NULL, 0, 0, (APTR)M_TR_NEXT},
+    {NM_ITEM, (STRPTR) "Previous cell (Alt+left)", NULL, 0, 0, (APTR)M_TR_PREV},
+    {NM_ITEM, (STRPTR) "Pin char to this cell", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_TR_PIN},
+    {NM_ITEM, (STRPTR) "Pin chars in the selection", NULL, 0, 0, (APTR)M_TR_PIN_BRUSH},
     {NM_TITLE, (STRPTR) "Settings", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Screen mode...", NULL, 0, 0, (APTR)M_SCREEN_MODE},
     {NM_ITEM, (STRPTR) "Projects drawer...", NULL, 0, 0, (APTR)M_DRAWER},
@@ -154,7 +193,7 @@ void screen_set_palette(const C64Palette *pal) {
 static const char *const titles[][2] = {{"Project", "File"}, {"Edit", "Edit"},
                                         {"Sprite", "Sprite"}, {"Chars", "Chars"},
                                         {"Charset", "Set"},   {"Map", "Map"},
-                                        {"Settings", "Prefs"}};
+                                        {"Trace", "Trace"},   {"Settings", "Prefs"}};
 
 static int make_menus(int short_titles) {
   struct NewMenu *nm;
@@ -234,6 +273,8 @@ int screen_open(void) {
   app.scr = open_best_screen();
   if (!app.scr) return 0;
   for (i = 0; i < UI_PEN_COUNT; i++) set_rgb(&app.scr->ViewPort, i, ui_rgb[i]);
+  /* tracing paper: greys, dark to light */
+  for (i = 0; i < TRACE_LEVELS; i++) set_rgb(&app.scr->ViewPort, PEN_TRACE(i), 0x1c1c1c + 0x2a2a2a * (uint32_t)i);
   screen_set_palette(app.pal ? app.pal : c64_palette_find(NULL));
 
   app.win = OpenWindowTags(
@@ -283,6 +324,7 @@ int screen_open(void) {
 
 void screen_close(void) {
   page_leave();
+  ws_trace_free();
   if (app.win) {
     if (app.menus) ClearMenuStrip(app.win);
     CloseWindow(app.win);
@@ -312,9 +354,11 @@ int screen_reopen(void) {
 
 void menus_update(void) {
   if (!app.win || !app.menus) return;
+  trace_menu_target(NULL, NULL, 0);
   sprite_menus_update();
   char_menus_update();
   map_menus_update();
+  trace_menus_update();
   {
     static const int need_project[] = {ITEM_SAVE, ITEM_SAVE_AS, ITEM_IMPORT_CTM, ITEM_IMPORT_KOALA, ITEM_CLOSE};
     int i, sheet = app.page == PAGE_SPRITES || app.page == PAGE_CHARS || app.page == PAGE_MAP;

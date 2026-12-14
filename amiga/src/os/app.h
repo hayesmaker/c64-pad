@@ -30,6 +30,9 @@ enum {
   PEN_ACCENT,
   UI_PEN_COUNT
 };
+/* Tracing paper: greys in the free pens 11-15, dark to light. */
+#define TRACE_LEVELS 5
+#define PEN_TRACE(n) (11 + (n))
 /* The 16 C64 colours: pens 16-31 of the 32-colour screen. */
 #define PEN_C64(n) (16 + (n))
 #define SCREEN_DEPTH 5

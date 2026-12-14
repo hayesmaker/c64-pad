@@ -41,6 +41,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/menu_ids.h"
+#include "os/trace.h"
 #include "os/ws.h"
 
 #define RP (app.win->RPort)
@@ -527,6 +528,34 @@ static void put_cell(const Ctx *c, long cx, long cy, struct RastPort *rp, struct
   fill_runs(rp, px, x, y);
 }
 
+/* ---- tracing paper over the view */
+
+static WsTrace trace_wt;
+static int traced;
+
+static TraceTarget trace_target(void) {
+  TraceTarget t;
+  t.id = id_of(cur_map());
+  t.w = map_w() * 8;
+  t.h = map_h() * 8;
+  return t;
+}
+
+/* The view's tables, after it scrolls, zooms or the tracing changes. */
+static void trace_tables(void) {
+  TraceTarget t = trace_target();
+  traced = cur_map() && view_shown() && !MV.nav &&
+           trace_map_view(&trace_wt, &t, L.vx0, L.vy0, L.cell_w, L.cell_h, L.pitch_x, L.pitch_y, MV.vx, MV.vy,
+                          L.cols, L.rows);
+}
+
+/* Under the drawing: only on cells holding the blank char. */
+static int trace_may(WORD x, WORD y, void *ctx) {
+  JNode *map = ctx;
+  long cx = MV.vx + (x - L.vx0) / L.pitch_x, cy = MV.vy + (y - L.vy0) / L.pitch_y;
+  return c64_map_cell(map, cx, cy) == c64_map_blank(map);
+}
+
 /* The cells x0..x1, y0..y1 (ends exclusive) that are in view. A row of
    more than one cell is put together in the strip (grid lines included)
    and blitted to the window in one go. */
@@ -554,6 +583,11 @@ static void draw_cells(long x0, long y0, long x1, long y1) {
     } else {
       for (cx = x0; cx < x1; cx++) put_cell(&c, cx, cy, RP, NULL, (WORD)(x + (cx - x0) * L.pitch_x), y);
     }
+  }
+  if (traced) {
+    ws_trace_area(&trace_wt, (WORD)(L.vx0 + (x0 - MV.vx) * L.pitch_x), (WORD)(L.vy0 + (y0 - MV.vy) * L.pitch_y),
+                  (WORD)(L.vx0 + (x1 - MV.vx) * L.pitch_x - 1), (WORD)(L.vy0 + (y1 - MV.vy) * L.pitch_y - 1),
+                  trace_wt.under ? trace_may : NULL, cur_map());
   }
 }
 
@@ -782,6 +816,7 @@ static void draw_view(void) {
   ey = (WORD)(L.vy0 + (mh - MV.vy < L.rows ? mh - MV.vy : L.rows) * L.pitch_y);
   draw_fill(L.vx0, L.vy0, L.vx1, L.vy1, PEN_RULE_SOFT);
   if (MV.grid) draw_fill(L.vx0, L.vy0, (WORD)(ex - 1), (WORD)(ey - 1), PEN_GRID_MINOR);
+  trace_tables();
   draw_cells(MV.vx, MV.vy, MV.vx + L.cols, MV.vy + L.rows);
   draw_sel_frame();
   draw_bars();
@@ -1269,6 +1304,7 @@ static void scroll_to(long vx, long vy) {
     MV.vx = nx;
     MV.vy = ny;
   }
+  trace_tables();
   ClipBlit(RP, (WORD)(L.vx0 + (dx > 0 ? dx : 0) * L.pitch_x), (WORD)(L.vy0 + (dy > 0 ? dy : 0) * L.pitch_y), RP,
            (WORD)(L.vx0 + (dx < 0 ? adx : 0) * L.pitch_x), (WORD)(L.vy0 + (dy < 0 ? ady : 0) * L.pitch_y),
            (WORD)((sc - adx) * L.pitch_x), (WORD)((sr - ady) * L.pitch_y), 0xC0);
@@ -1479,6 +1515,7 @@ static void drop_selected_rows(void) {
   began = edit_begin();
   r = c64_map_drop_rows(cur_map(), MV.sel_y, MV.sel_h);
   if (r == 0) set_status("Not enough memory.");
+  if (r > 0) trace_map_rows_dropped(id_of(cur_map()), MV.sel_y, MV.sel_h, 0);
   MV.has_sel = 0;
   if (edit_end(began, NULL)) {
     draw_view();
@@ -1488,6 +1525,18 @@ static void drop_selected_rows(void) {
     set_status(t);
   }
   draw_brush_row();
+}
+
+/* Trace > Pin chars in the selection: each char traced from its cell. */
+static void pin_selection(void) {
+  MapRegion r;
+  if (!need_selection()) return;
+  if (c64_map_copy_region(cur_map(), MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h, &r) <= 0) {
+    set_status("Not enough memory.");
+    return;
+  }
+  trace_pin_brush(cur_map(), is_ecm(), r.width, r.height, r.cells, MV.sel_x, MV.sel_y);
+  c64_map_region_free(&r);
 }
 
 /* Edit > Paste: the brush at the selection's top-left, else at the cell
@@ -1630,7 +1679,7 @@ static void resize_map(void) {
   char size[24], t[96];
   /* a map from the app may be bigger already: it can shrink, not grow */
   long w, h, ax, ay, max_w = map_w() > AMIGA_MAX_MAP ? map_w() : AMIGA_MAX_MAP;
-  long max_h = map_h() > AMIGA_MAX_MAP ? map_h() : AMIGA_MAX_MAP;
+  long max_h = map_h() > AMIGA_MAX_MAP ? map_h() : AMIGA_MAX_MAP, from_w, from_h;
   int anchor = 0, began, r;
   snprintf(size, sizeof size, "%ldx%ld", map_w(), map_h());
   for (;;) {
@@ -1644,6 +1693,8 @@ static void resize_map(void) {
   anchor = choose_item("Resize map", "The content stays at", anchors, 9, 0, "Resize");
   if (anchor < 0) return;
   c64_map_anchor_offset(anchor, map_w(), map_h(), w, h, &ax, &ay);
+  from_w = map_w();
+  from_h = map_h();
   began = edit_begin();
   r = c64_map_resize(map, w, h, ax, ay, c64_map_blank(map));
   if (r <= 0) {
@@ -1652,6 +1703,7 @@ static void resize_map(void) {
     return;
   }
   if (!edit_end(began, NULL)) return;
+  trace_map_resized(id_of(map), from_w, from_h, w, h, ax, ay);
   MV.has_sel = 0;
   /* keep the same content in view */
   MV.vx += (int)ax;
@@ -1920,6 +1972,13 @@ void map_page_key(UWORD raw, UWORD qual) {
   int sx = shift ? L.cols - 1 : 1, sy = shift ? L.rows - 1 : 1;
   ws_tip_dismiss();
   if (!cur_map()) return;
+  {
+    TraceTarget t = trace_target();
+    if (trace_key(raw, qual, &t)) {
+      draw_view();
+      return;
+    }
+  }
   switch (raw) {
     case 0x4f: scroll_to(MV.vx - sx, MV.vy); break; /* left */
     case 0x4e: scroll_to(MV.vx + sx, MV.vy); break; /* right */
@@ -1978,6 +2037,15 @@ void map_page_menu(int id) {
     return;
   }
   if (!cur_map()) return;
+  if (id == M_TR_PIN_BRUSH) {
+    pin_selection();
+    return;
+  }
+  if (id >= M_TR_LOAD && id <= M_TR_PIN_BRUSH) {
+    TraceTarget t = trace_target();
+    if (trace_menu(id, &t)) draw_view();
+    return;
+  }
   switch (id) {
     case M_UNDO: do_undo(0); break;
     case M_REDO: do_undo(1); break;
@@ -2018,6 +2086,11 @@ void map_menus_update(void) {
       OffMenu(app.win, FULLMENUNUM(MENU_MAP, NOITEM, NOSUB));
     }
     return;
+  }
+  {
+    TraceTarget t = trace_target();
+    trace_menu_target(&t, NULL, 0);
+    trace_menus_update();
   }
   OnMenu(app.win, FULLMENUNUM(MENU_EDIT, NOITEM, NOSUB));
   OnMenu(app.win, FULLMENUNUM(MENU_MAP, NOITEM, NOSUB));

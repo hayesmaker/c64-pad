@@ -90,20 +90,20 @@ void c64_trace_shift_to_cell(TracePlacement *p, long x, long y) {
   p->ty -= (double)(y * 8);
 }
 
+long c64_trace_sample(double u, double t_origin, double t_size, double scale, long s_origin, long s_size) {
+  long k;
+  u -= t_origin;
+  if (u < 0 || u >= t_size) return -1;
+  k = (long)floor(u / scale);
+  if (k >= s_size) k = s_size - 1;
+  return s_origin + k;
+}
+
 void c64_trace_axis(double t_origin, double t_size, double scale, long s_origin, long s_size, long first,
                     double px, long n, long *out) {
   long i;
-  for (i = 0; i < n; i++) {
-    double u = (double)first + ((double)i + 0.5) / px - t_origin;
-    long k;
-    if (u < 0 || u >= t_size) {
-      out[i] = -1;
-      continue;
-    }
-    k = (long)floor(u / scale);
-    if (k >= s_size) k = s_size - 1;
-    out[i] = s_origin + k;
-  }
+  for (i = 0; i < n; i++)
+    out[i] = c64_trace_sample((double)first + ((double)i + 0.5) / px, t_origin, t_size, scale, s_origin, s_size);
 }
 
 /* ---- grey and dither */

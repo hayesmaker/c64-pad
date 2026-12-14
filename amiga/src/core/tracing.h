@@ -63,6 +63,8 @@ void c64_trace_shift_to_cell(TracePlacement *p, long x, long y);
  * neighbour (the app's imageSmoothingEnabled = false). Worked out once per
  * redraw, so drawing needs no floating point.
  */
+/* The image column (or row) at C64 coordinate u, or -1. */
+long c64_trace_sample(double u, double t_origin, double t_size, double scale, long s_origin, long s_size);
 void c64_trace_axis(double t_origin, double t_size, double scale, long s_origin, long s_size, long first,
                     double px, long n, long *out);
 
@@ -132,7 +134,8 @@ void c64_char_drop_pin_rows(CharTracePrefs *p, const char *map_id, long y, long 
 int c64_char_pin_brush(CharTracePrefs *p, const JNode *map, long bw, long bh, const uint16_t *cells, long x,
                        long y, int ecm, long *pinned, size_t *n);
 
-/* ---- the sidecar file (<project>.c64pad.traces): JSON
+/* ---- the tracings file (ENVARC:C64-Pad.traces, one for all projects: asset
+   ids are unique, and the app too keeps tracings on the device): JSON
    { "version": 1,
      "assets": { "<sprite or map id>": { "image": "path", settings... } },
      "chars": { "<charset id>": { "pins": { "<char>": [mapId, x, y] }, ... } } } */

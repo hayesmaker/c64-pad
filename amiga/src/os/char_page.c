@@ -28,6 +28,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/menu_ids.h"
+#include "os/trace.h"
 #include "os/ws.h"
 
 #define RP (app.win->RPort)
@@ -334,6 +335,30 @@ static int ecm_bg(void) { return CV.ecm_target >= 0 ? CV.ecm_target : 0; }
 
 static int grid_color(int hx, int y) { return px[y * 8 + hx]; }
 
+/* Tracing: the char's cell on a screen with tracing paper. The cells are
+   found again when the char or charset changes, or the page is shown. */
+static CharTrace char_trace;
+static WsTrace char_wt;
+static long trace_ch = -1;
+static const JNode *trace_cs;
+
+static void trace_stale(void) { trace_ch = -1; }
+
+static void trace_show_status(void) {
+  char t[128];
+  trace_char_status(&char_trace, t, sizeof t);
+  if (t[0]) set_status(t);
+}
+
+static void trace_update(void) {
+  JNode *cs = cur_cs();
+  if (trace_ch == CV.sel && trace_cs == cs) return;
+  trace_ch = CV.sel;
+  trace_cs = cs;
+  trace_char_sources(&char_trace, cs, CV.sel, cur_mode() == CS_ECM);
+  trace_show_status();
+}
+
 /* The grid's view of the selected char, before drawing on it. */
 static void prepare_cells(void) {
   JNode *cs = cur_cs();
@@ -345,6 +370,9 @@ static void prepare_cells(void) {
   G.bg = -1;
   G.no_minor = CV.no_minor;
   G.hex = CV.hex;
+  trace_update();
+  G.trace = trace_char_grid(&char_wt, &char_trace, cs, G.gx, G.gy, G.cw, G.ch) ? &char_wt : NULL;
+  G.trace_empty = (int)c64_int(cs, "background", 0);
 }
 
 static void draw_grid(void) {
@@ -812,6 +840,7 @@ void char_page_draw(void) {
 }
 
 void char_page_show(void) {
+  trace_stale();
   clamp_selection();
   show_summary();
   char_page_draw();
@@ -1445,6 +1474,12 @@ void char_page_key(UWORD raw, UWORD qual) {
   int row = cur_mode() == CS_ECM ? 64 : L.cols;
   ws_tip_dismiss();
   if (!cur_cs()) return;
+  if (trace_char_key(raw, qual, &char_trace)) {
+    draw_grid();
+    trace_show_status();
+    char_menus_update();
+    return;
+  }
   switch (raw) {
     case 0x4f: /* left */
       if (shift) transform(RAIL_LEFT);
@@ -1509,6 +1544,15 @@ void char_page_tick(void) { ws_tip_tick(); }
 void char_page_menu(int id) {
   ws_tip_dismiss();
   if (!cur_cs()) return;
+  if (id >= M_TR_LOAD && id <= M_TR_PIN_BRUSH) {
+    if (trace_char_menu(id, &char_trace, cur_cs(), CV.sel)) {
+      if (id == M_TR_PIN) trace_stale();
+      draw_grid();
+      trace_show_status();
+      char_menus_update();
+    }
+    return;
+  }
   switch (id) {
     case M_UNDO: do_undo(0); break;
     case M_REDO: do_undo(1); break;
@@ -1553,6 +1597,9 @@ void char_menus_update(void) {
     }
     return;
   }
+  trace_menu_target(NULL, cur_cs(),
+                    char_trace.n && trace_ch == CV.sel && char_trace.spots[char_trace.index].pinned);
+  trace_menus_update();
   m = cur_mode();
   big = c64_charset_size(cur_cs()) > CHARSET_SIZE;
   OnMenu(app.win, FULLMENUNUM(MENU_EDIT, NOITEM, NOSUB));
