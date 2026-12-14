@@ -41,6 +41,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/menu_ids.h"
+#include "os/pad.h"
 #include "os/trace.h"
 #include "os/ws.h"
 
@@ -1220,16 +1221,18 @@ static void set_tool(int tool) {
   if (was != colouring()) draw_chars();
 }
 
-static void set_zoom(int z) {
-  long cx, cy;
+static int zoom_step(int dir);
+
+/* Zoom to z with the cell at screen (ax, ay) staying under it. */
+static void set_zoom_at(int z, WORD ax, WORD ay) {
+  long cx, cy, px = ax - L.vx0, py = ay - L.vy0;
   if (z < 1 || z > MAX_ZOOM || z == MV.zoom) return;
-  /* keep the middle of the view in the middle */
-  cx = MV.vx + L.cols / 2;
-  cy = MV.vy + L.rows / 2;
+  cx = MV.vx + px / L.pitch_x;
+  cy = MV.vy + py / L.pitch_y;
   MV.zoom = z;
   layout();
-  MV.vx = (int)(cx - L.cols / 2);
-  MV.vy = (int)(cy - L.rows / 2);
+  MV.vx = (int)(cx - (ax - L.vx0) / L.pitch_x);
+  MV.vy = (int)(cy - (ay - L.vy0) / L.pitch_y);
   clamp_view();
   draw_view();
   {
@@ -1241,6 +1244,12 @@ static void set_zoom(int z) {
 }
 
 /* In: 1/2, 1, 2, 3, 4. Out: the other way. */
+/* Zoom keeping the middle of the view in the middle. */
+static void set_zoom(int z) {
+  set_zoom_at(z, (WORD)(L.vx0 + L.cols / 2 * L.pitch_x + L.pitch_x / 2),
+              (WORD)(L.vy0 + L.rows / 2 * L.pitch_y + L.pitch_y / 2));
+}
+
 static int zoom_step(int dir) {
   if (dir > 0) return MV.zoom < 2 ? 2 : MV.zoom + 2;
   return MV.zoom <= 2 ? 1 : MV.zoom - 2;
@@ -2048,6 +2057,30 @@ void map_page_move(WORD x, WORD y) {
   tip_track(x, y);
 }
 
+/* The wheel: over the chars it scrolls them a row; over the map it
+   scrolls (Shift: sideways), and with Ctrl zooms at the pointer. */
+static void wheel(int dir, UWORD qual) {
+  WORD mx = app.win->MouseX, my = app.win->MouseY;
+  if (chars_shown() && !colouring() && my >= L.sh_y - 4 && my < L.status_y - 4) {
+    int top = MV.sheet_top + dir, max_top = sheet_rows() - L.vis_rows;
+    if (top > max_top) top = max_top;
+    if (top < 0) top = 0;
+    if (top != MV.sheet_top) {
+      MV.sheet_top = top;
+      draw_chars();
+    }
+    return;
+  }
+  if (qual & IEQUALIFIER_CONTROL) {
+    int z = zoom_step(-dir);
+    if (view_shown() && mx >= L.vx0 && mx <= L.vx1 && my >= L.vy0 && my <= L.vy1) set_zoom_at(z, mx, my);
+    else set_zoom(z);
+    return;
+  }
+  if (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) scroll_to(MV.vx + 3 * dir, MV.vy);
+  else scroll_to(MV.vx, MV.vy + 3 * dir);
+}
+
 void map_page_key(UWORD raw, UWORD qual) {
   int shift = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
   int sx = shift ? L.cols - 1 : 1, sy = shift ? L.rows - 1 : 1;
@@ -2066,10 +2099,7 @@ void map_page_key(UWORD raw, UWORD qual) {
     case 0x4c: scroll_to(MV.vx, MV.vy - sy); break; /* up */
     case 0x4d: scroll_to(MV.vx, MV.vy + sy); break; /* down */
     case 0x7a: /* wheel */
-    case 0x7b:
-      if (shift) scroll_to(MV.vx + (raw == 0x7a ? -3 : 3), MV.vy);
-      else scroll_to(MV.vx, MV.vy + (raw == 0x7a ? -3 : 3));
-      break;
+    case 0x7b: wheel(raw == 0x7a ? -1 : 1, qual); break;
   }
 }
 
@@ -2180,4 +2210,33 @@ void map_menus_update(void) {
   for (i = 0; i <= ITEM_MAP_NEXT; i++) enable(MENU_MAP, i, 1);
   enable(MENU_MAP, ITEM_MAP_SWITCH, c64_count(app.project, "charsets") > 1);
   enable(MENU_MAP, ITEM_MAP_NEXT, c64_count(app.project, "maps") > 1);
+}
+
+/* ---- the CD32 pad */
+
+int map_page_pad_grid(PadGrid *g) {
+  long mw = map_w(), mh = map_h();
+  if (!cur_map() || !view_shown() || MV.nav) return 0;
+  g->x0 = L.vx0;
+  g->y0 = L.vy0;
+  g->sx = L.pitch_x;
+  g->sy = L.pitch_y;
+  g->cols = (int)(mw - MV.vx < L.cols ? mw - MV.vx : L.cols);
+  g->rows = (int)(mh - MV.vy < L.rows ? mh - MV.vy : L.rows);
+  return 1;
+}
+
+int map_page_pad_scroll(int dx, int dy) {
+  int ox = MV.vx, oy = MV.vy;
+  if (!cur_map() || MV.nav) return 0;
+  scroll_to(MV.vx + dx, MV.vy + dy);
+  return MV.vx != ox || MV.vy != oy;
+}
+
+void map_page_pad_pen(int dir) {
+  int n = code_count(), to = MV.brush + dir;
+  if (!cur_map() || n < 1) return;
+  if (to < 0) to = n - 1;
+  if (to >= n) to = 0;
+  choose_brush(to, 1);
 }

@@ -18,6 +18,7 @@
 #include "core/model.h"
 #include "os/app.h"
 #include "os/menu_ids.h"
+#include "os/pad.h"
 
 static const char version_tag[] __attribute__((used)) =
     "$VER: " APP_NAME " " APP_VERSION " (" APP_DATE ")";
@@ -96,7 +97,11 @@ static void run(void) {
        is handled (strokes join the points up), so drawing never lags. */
     int moved = 0;
     WORD move_x = 0, move_y = 0;
-    WaitPort(win->UserPort);
+    {
+      ULONG pad = pad_signal(), got = Wait((1UL << win->UserPort->mp_SigBit) | pad);
+      if (got & pad) pad_tick();
+      if (app.quit || app.win != win) continue;
+    }
     while (!app.quit && app.win == win) {
       ULONG cls, secs, micros;
       UWORD code, qual;
@@ -202,7 +207,9 @@ int main(void) {
                 "Choose one under Settings > Projects drawer.");
       }
       show_projects();
+      pad_open();
       run();
+      pad_close();
       screen_close();
       rc = RETURN_OK;
     }

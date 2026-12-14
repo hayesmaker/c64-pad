@@ -214,6 +214,8 @@ my open source web based emulator: "c64-ready".
      - The navigator shows the trace too. Undo and redo of a resize or dropped rows move the trace, the pins and the view with the content (the map page notes those steps by `undo_step_seq`, as the app's map-shift.ts does). Tested in Amiberry.
      - Test pictures: `Shared:C64-Pad/Samples/Trace/` (a Round 8-1 screen, the whole map at 320x2048 to test shrinking, Zen-chan at 4x).
    - 6d. Wheel zoom polish on every worksheet (wheel scrolls, Ctrl+wheel zooms at the pointer), then the CD32 pad (lowlevel.library): d-pad moves a cursor over the grid, red paints, blue erases, shoulders change pen.
+     - Written, waiting for an Amiberry test. Wheel: the map scrolls (Shift: sideways), Ctrl+wheel zooms keeping the cell under the pointer; over the map's chars it scrolls them a row. The char page steps a char (a row over the sheet), the sprite page a sprite (a frame in an animation), stopping at the ends.
+     - CD32 pad (`os/pad.c`): polled at 50 Hz with ReadJoyPort on port 2, it moves the real pointer (IECLASS_NEWPOINTERPOS) and presses the real buttons (IECLASS_RAWMOUSE) through input.device, so strokes, tips and readouts need nothing new. D-pad a cell at a time on a grid (repeats when held), a few pixels off it; while drawing it stays on the grid, and on the map scrolls at the view's edge. Red: left button, blue: right (erase), shoulders: pen (map: brush char), green/yellow: Undo/Redo. A plain joystick works too: fire paints, a second button erases.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
 
 #### Amiga open questions

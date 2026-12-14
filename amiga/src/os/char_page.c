@@ -28,6 +28,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/menu_ids.h"
+#include "os/pad.h"
 #include "os/trace.h"
 #include "os/ws.h"
 
@@ -1497,6 +1498,15 @@ void char_page_key(UWORD raw, UWORD qual) {
       if (shift) transform(RAIL_DOWN);
       else if (row < count()) select_char(CV.sel + row);
       break;
+    case 0x7a: /* wheel: over the sheet a row at a time, else a char; no
+                  wrapping round, so a spin stops at the ends */
+    case 0x7b: {
+      int dir = raw == 0x7a ? -1 : 1, step = 1, to;
+      if (sheet_shown() && app.win->MouseY >= L.sh_y - 4 && row < count()) step = row;
+      to = CV.sel + dir * step;
+      if (to >= 0 && to < count()) select_char(to);
+      break;
+    }
   }
 }
 
@@ -1614,4 +1624,24 @@ void char_menus_update(void) {
   enable(MENU_CHARSET, ITEM_CS_TRIM_TILES,
          m == CS_BITMAP && c64_charset_trimmed_size(app.project, cur_cs()) < c64_charset_size(cur_cs()));
   for (i = ITEM_CS_PETSCII_UPPER; i <= ITEM_CS_DELETE; i++) enable(MENU_CHARSET, i, 1);
+}
+
+/* ---- the CD32 pad */
+
+int char_page_pad_grid(PadGrid *g) {
+  if (!cur_cs() || !edit_shown()) return 0;
+  G.mc = cur_mc();
+  g->x0 = G.gx;
+  g->y0 = G.gy;
+  g->sx = (WORD)(G.mc ? 2 * G.cw : G.cw);
+  g->sy = G.ch;
+  g->cols = G.mc ? 4 : 8;
+  g->rows = 8;
+  return 1;
+}
+
+void char_page_pad_pen(int dir) {
+  int n = pen_count();
+  if (!cur_cs()) return;
+  choose_pen(((*pen_store() + dir) % n + n) % n);
 }

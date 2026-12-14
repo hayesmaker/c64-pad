@@ -28,6 +28,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/menu_ids.h"
+#include "os/pad.h"
 #include "os/trace.h"
 #include "os/ws.h"
 
@@ -1831,7 +1832,15 @@ void sprite_page_key(UWORD raw, UWORD qual) {
       select_frame(SV.frame_sel + AG.per_row);
     } else if (raw == 0x46) {
       remove_frame();
+    } else if (raw == 0x7a || raw == 0x7b) {
+      select_frame(SV.frame_sel + (raw == 0x7a ? -1 : 1));
     }
+    return;
+  }
+  if (raw == 0x7a || raw == 0x7b) {
+    /* the wheel steps through the sprites, stopping at the ends */
+    int to = SV.sprite + (raw == 0x7a ? -1 : 1);
+    if (to >= 0 && to < (int)c64_sprite_count(cur_set())) select_sprite(to);
     return;
   }
   switch (raw) {
@@ -2000,4 +2009,24 @@ void sprite_menus_update(void) {
   menu_enable(MENU_SPRITE, ITEM_SP_LEFT, has && SV.sprite > 0);
   menu_enable(MENU_SPRITE, ITEM_SP_RIGHT, has && SV.sprite < n - 1);
   menu_enable(MENU_SPRITE, ITEM_SP_DELETE, n > 1);
+}
+
+/* ---- the CD32 pad */
+
+int sprite_page_pad_grid(PadGrid *g) {
+  if (!cur_sprite() || !grid_shown()) return 0;
+  G.mc = cur_mc();
+  g->x0 = G.gx;
+  g->y0 = G.gy;
+  g->sx = (WORD)(G.mc ? 2 * G.cw : G.cw);
+  g->sy = G.ch;
+  g->cols = G.mc ? 12 : 24;
+  g->rows = 21;
+  return 1;
+}
+
+void sprite_page_pad_pen(int dir) {
+  int n = cur_mc() ? 4 : 2;
+  if (!cur_sprite() || SV.anim_edit) return;
+  choose_pen(((*cur_pen() + dir) % n + n) % n);
 }

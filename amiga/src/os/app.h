@@ -290,6 +290,10 @@ void sprite_page_vanilla(UWORD ch, UWORD qual);
 void sprite_page_gadget(struct Gadget *g, UWORD code);
 void sprite_page_tick(void);
 void sprite_page_menu(int id);
+/* The CD32 pad (os/pad.c): the page's grid, and the shoulders' pen. */
+struct PadGrid;
+int sprite_page_pad_grid(struct PadGrid *g);
+void sprite_page_pad_pen(int dir);
 void sprite_menus_update(void);
 void sprite_view_reset(void); /* a project was opened or closed */
 int sprite_page_escape(void); /* 1: Esc was used (animation editing ended) */
@@ -305,6 +309,8 @@ void char_page_vanilla(UWORD ch, UWORD qual);
 int char_page_escape(void); /* 1: Esc was used (a swap cancelled) */
 void char_page_tick(void);
 void char_page_menu(int id);
+int char_page_pad_grid(struct PadGrid *g);
+void char_page_pad_pen(int dir);
 void char_menus_update(void);
 void char_view_reset(void);
 void char_new_charset(void); /* Charset > New charset..., from any page */
@@ -330,6 +336,10 @@ void map_page_vanilla(UWORD ch, UWORD qual);
 int map_page_escape(void); /* 1: Esc was used (the selection dropped) */
 void map_page_tick(void);
 void map_page_menu(int id);
+int map_page_pad_grid(struct PadGrid *g);
+void map_page_pad_pen(int dir);
+/* At the view's edge: scroll a cell that way (0 when it can't). */
+int map_page_pad_scroll(int dx, int dy);
 void map_menus_update(void);
 void map_view_reset(void);
 void map_new_map(void); /* Map > New map..., from the project page too */
