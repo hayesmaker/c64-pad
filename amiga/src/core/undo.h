@@ -93,6 +93,10 @@ void undo_close_group(Undo *u, const char *asset_id);
 
 int undo_can_undo(const Undo *u, const char *asset_id);
 int undo_can_redo(const Undo *u, const char *asset_id);
+/* The number of the step Undo (redo 0) or Redo (redo 1) would take next, 0
+   when none. Each step committed gets a new one, so a page can note what a
+   step did outside the project (tracing paper following a resize). */
+unsigned long undo_step_seq(const Undo *u, const char *asset_id, int redo);
 /* Returns 1 when done, 0 when there was nothing to do or no memory. */
 int undo_undo(Undo *u, JNode *project, const char *asset_id);
 int undo_redo(Undo *u, JNode *project, const char *asset_id);

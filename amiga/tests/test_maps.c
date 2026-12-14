@@ -264,6 +264,19 @@ static void test_map_undo(void) {
   CHECK(c64_map_resize(map, 30, 30, 0, 0, 0) == 1);
   CHECK(undo_commit(&u, p, NULL) == 1);
   CHECK(c64_map_width(c64_map_at(p, 3)) == 30);
+  {
+    /* the resize's number: what Undo takes next, then what Redo does */
+    unsigned long resize = undo_step_seq(&u, id, 0), before;
+    CHECK(resize != 0);
+    CHECK(undo_step_seq(&u, id, 1) == 0);
+    CHECK(undo_undo(&u, p, id));
+    CHECK(undo_step_seq(&u, id, 1) == resize);
+    before = undo_step_seq(&u, id, 0);
+    CHECK(before != 0 && before < resize);
+    CHECK(undo_redo(&u, p, id));
+    CHECK(undo_step_seq(&u, id, 0) == resize);
+    CHECK(undo_step_seq(&u, "nope", 0) == 0);
+  }
 
   for (i = 0; i < 3; i++) CHECK(undo_undo(&u, p, id));
   CHECK(!undo_can_undo(&u, id));

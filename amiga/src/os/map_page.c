@@ -752,6 +752,13 @@ static void nav_box(void) {
   SetDrMd(RP, JAM1);
 }
 
+/* Under the drawing, on the navigator: the cell under the pixel is blank. */
+static int nav_may(WORD x, WORD y, void *ctx) {
+  JNode *map = ctx;
+  return c64_map_cell(map, (long)(x - L.nav_x) * map_w() / L.nav_w, (long)(y - L.nav_y) * map_h() / L.nav_h) ==
+         c64_map_blank(map);
+}
+
 /* The whole map, a pixel showing the commonest colour of the cell under it. */
 static void draw_nav(void) {
   Ctx c;
@@ -795,6 +802,14 @@ static void draw_nav(void) {
   free(col);
   free(line);
   free(pens);
+  {
+    /* the tables are the navigator's now: the view makes its own again */
+    TraceTarget t = trace_target();
+    traced = 0;
+    if (trace_map_scaled(&trace_wt, &t, L.nav_x, L.nav_y, L.nav_w, L.nav_h))
+      ws_trace_area(&trace_wt, L.nav_x, L.nav_y, (WORD)(L.nav_x + L.nav_w - 1), (WORD)(L.nav_y + L.nav_h - 1),
+                    trace_wt.under ? nav_may : NULL, cur_map());
+  }
   nav_box();
 }
 
@@ -1414,10 +1429,64 @@ static void stroke_end(void) {
   if (edit_end(app.undo.pending.active, NULL)) draw_title_row();
 }
 
+/* Resizes that moved the content and row drops, by undo step: tracing
+   paper and pins (kept outside the project) follow them through undo and
+   redo, as in the app (map-shift.ts). */
+#define SHIFT_LOG 32
+static struct {
+  unsigned long seq;
+  int drop;
+  long from_w, from_h, to_w, to_h, dx, dy; /* drop: dy = y, dx = count */
+} shift_log[SHIFT_LOG];
+static int shift_next;
+
+static void note_shift(const char *aid, unsigned long before, int drop, long from_w, long from_h, long to_w,
+                       long to_h, long dx, long dy) {
+  unsigned long seq = undo_step_seq(&app.undo, aid, 0);
+  if (!seq || seq == before) return;
+  shift_log[shift_next].seq = seq;
+  shift_log[shift_next].drop = drop;
+  shift_log[shift_next].from_w = from_w;
+  shift_log[shift_next].from_h = from_h;
+  shift_log[shift_next].to_w = to_w;
+  shift_log[shift_next].to_h = to_h;
+  shift_log[shift_next].dx = dx;
+  shift_log[shift_next].dy = dy;
+  shift_next = (shift_next + 1) % SHIFT_LOG;
+}
+
+static void follow_step(const char *aid, unsigned long seq, int redo) {
+  int i;
+  if (!seq) return;
+  for (i = 0; i < SHIFT_LOG; i++) {
+    if (shift_log[i].seq != seq) continue;
+    if (shift_log[i].drop) {
+      trace_map_rows_dropped(aid, shift_log[i].dy, shift_log[i].dx, !redo);
+    } else if (redo) {
+      trace_map_resized(aid, shift_log[i].from_w, shift_log[i].from_h, shift_log[i].to_w, shift_log[i].to_h,
+                        shift_log[i].dx, shift_log[i].dy);
+      MV.vx += (int)shift_log[i].dx;
+      MV.vy += (int)shift_log[i].dy;
+    } else {
+      trace_map_resized(aid, shift_log[i].to_w, shift_log[i].to_h, shift_log[i].from_w, shift_log[i].from_h,
+                        -shift_log[i].dx, -shift_log[i].dy);
+      MV.vx -= (int)shift_log[i].dx;
+      MV.vy -= (int)shift_log[i].dy;
+    }
+    MV.has_sel = 0;
+    return;
+  }
+}
+
 static void do_undo(int redo) {
-  const char *aid = id_of(cur_map());
+  char aid[UNDO_ID_MAX];
+  unsigned long seq;
+  strncpy(aid, id_of(cur_map()), sizeof aid - 1);
+  aid[sizeof aid - 1] = 0;
   undo_cancel(&app.undo);
+  seq = undo_step_seq(&app.undo, aid, redo);
   if (redo ? undo_redo(&app.undo, app.project, aid) : undo_undo(&app.undo, app.project, aid)) {
+    follow_step(aid, seq, redo);
     mark_dirty();
     clamp_selection();
     map_page_draw();
@@ -1510,14 +1579,22 @@ static void clear_selection(void) {
    come in at the top. */
 static void drop_selected_rows(void) {
   int began, r;
+  char aid[UNDO_ID_MAX];
+  unsigned long before;
   char t[64];
   if (!need_selection()) return;
   began = edit_begin();
+  strncpy(aid, id_of(cur_map()), sizeof aid - 1);
+  aid[sizeof aid - 1] = 0;
+  before = undo_step_seq(&app.undo, aid, 0);
   r = c64_map_drop_rows(cur_map(), MV.sel_y, MV.sel_h);
   if (r == 0) set_status("Not enough memory.");
-  if (r > 0) trace_map_rows_dropped(id_of(cur_map()), MV.sel_y, MV.sel_h, 0);
   MV.has_sel = 0;
   if (edit_end(began, NULL)) {
+    if (r > 0) {
+      trace_map_rows_dropped(aid, MV.sel_y, MV.sel_h, 0);
+      note_shift(aid, before, 1, 0, 0, 0, 0, MV.sel_h, MV.sel_y);
+    }
     draw_view();
     draw_title_row();
     snprintf(t, sizeof t, MV.sel_h == 1 ? "Dropped row %d." : "Dropped rows %d-%d.", MV.sel_y,
@@ -1681,6 +1758,7 @@ static void resize_map(void) {
   long w, h, ax, ay, max_w = map_w() > AMIGA_MAX_MAP ? map_w() : AMIGA_MAX_MAP;
   long max_h = map_h() > AMIGA_MAX_MAP ? map_h() : AMIGA_MAX_MAP, from_w, from_h;
   int anchor = 0, began, r;
+  unsigned long before;
   snprintf(size, sizeof size, "%ldx%ld", map_w(), map_h());
   for (;;) {
     if (prompt_text("Resize map", "New size in chars (width x height)", size, sizeof size, 0) != 1)
@@ -1696,6 +1774,7 @@ static void resize_map(void) {
   from_w = map_w();
   from_h = map_h();
   began = edit_begin();
+  before = undo_step_seq(&app.undo, id_of(map), 0);
   r = c64_map_resize(map, w, h, ax, ay, c64_map_blank(map));
   if (r <= 0) {
     undo_cancel(&app.undo);
@@ -1703,7 +1782,9 @@ static void resize_map(void) {
     return;
   }
   if (!edit_end(began, NULL)) return;
+  map = cur_map();
   trace_map_resized(id_of(map), from_w, from_h, w, h, ax, ay);
+  note_shift(id_of(map), before, 0, from_w, from_h, w, h, ax, ay);
   MV.has_sel = 0;
   /* keep the same content in view */
   MV.vx += (int)ax;

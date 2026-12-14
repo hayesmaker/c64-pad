@@ -426,6 +426,13 @@ int undo_can_redo(const Undo *u, const char *asset_id) {
   return h && h->pos < h->n;
 }
 
+unsigned long undo_step_seq(const Undo *u, const char *asset_id, int redo) {
+  UndoHistory *h = find_hist(u, asset_id);
+  if (!h) return 0;
+  if (redo) return h->pos < h->n ? h->steps[h->pos].seq : 0;
+  return h->pos > 0 ? h->steps[h->pos - 1].seq : 0;
+}
+
 /* Puts a copy of `state` in the step's place; drops the history if the
    part is gone (it can no longer be found). */
 static int apply(Undo *u, JNode *project, UndoHistory *h, UndoStep *s, int to_before) {

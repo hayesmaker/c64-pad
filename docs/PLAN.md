@@ -205,12 +205,13 @@ my open source web based emulator: "c64-ready".
      - Settings saved in a sidecar file beside the project (`<project>.c64pad.traces`): per sprite and map, the image's path and its settings; per charset, the pins and how they show. The image stays where it is (not copied), as Amiga disks are small. The app keeps its tracings on the device too, never in projects.
    - 6b. Loading images with datatypes: ILBM on 3.1, PNG/GIF/JPEG where those datatypes are installed. Read as RGB (picture.datatype 43+) or bitmap plus colour map (3.1). Kept as 8-bit grey, shrunk on load past 640×512 to save memory.
    - 6c. Showing it: grey in the 5 free UI pens (11-15), opacity as an ordered dither, over the drawing or only on empty pixels. A Trace panel or menu per worksheet: load, remove, show/hide, size, anchor, nudge (cursor keys), crop, opacity, layer. Chars: step through the cells, pin.
-   - 6b and 6c written, waiting for an Amiberry test (`os/trace.c`, `ws_trace_area` in `ws.c`):
+   - 6b and 6c ✅ (`os/trace.c`, `ws_trace_area` in `ws.c`); loading tested in Amiberry:
      - A Trace menu on every worksheet in place of a panel: it works the same in the narrow layout. Load picture..., Remove, Show, Only under empty pixels, Opacity (25-100%), Size (actual, fit width/height, fit inside, stretch, custom %), Place (9 anchors, which reset the nudge as in the app), Nudge... (and Alt+cursor, Shift for 8), Crop..., Reset placement.
      - Chars: the picture is the screen's. Next/Previous cell (Alt+right/left), Pin char to this cell, and the status line says which cell it's traced from. On the map, Pin chars in the selection pins each char to its cell (the app's Pin tool).
      - Tracings live in one file, `ENVARC:C64-Pad.traces`, keyed by asset id: a sidecar beside each project would pass FFS's 30-character names.
      - Drawing reads each screen row, puts grey in where the dither allows, and writes it back (ReadPixelLine8/WritePixelLine8). On the grids only inside cells, so the lines stay.
-     - Not done: the navigator doesn't show the trace, and undoing a resize or dropped rows doesn't move the trace or the pins back.
+     - Loading: the 3.1 way first (the picture's planes and colours, HAM/EHB too), picture.datatype 43's RGB only for true colour. Laying a picture out in V43 mode with no screen crashed 43.41 on AGA.
+     - The navigator shows the trace too. Undo and redo of a resize or dropped rows move the trace, the pins and the view with the content (the map page notes those steps by `undo_step_seq`, as the app's map-shift.ts does). Tested in Amiberry.
      - Test pictures: `Shared:C64-Pad/Samples/Trace/` (a Round 8-1 screen, the whole map at 320x2048 to test shrinking, Zen-chan at 4x).
    - 6d. Wheel zoom polish on every worksheet (wheel scrolls, Ctrl+wheel zooms at the pointer), then the CD32 pad (lowlevel.library): d-pad moves a cursor over the grid, red paints, blue erases, shoulders change pen.
 7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._

@@ -387,6 +387,28 @@ int trace_map_view(WsTrace *wt, const TraceTarget *t, WORD x0, WORD y0, WORD cel
   return r;
 }
 
+int trace_map_scaled(WsTrace *wt, const TraceTarget *t, WORD x0, WORD y0, long nx, long ny) {
+  TraceEntry e;
+  TracePic *pic;
+  TracePlacement pl;
+  long i;
+  int r = 0;
+  if (nx < 1 || ny < 1 || !entry_of(t->id, &e)) return 0;
+  if (nx > MAX_TABLE) nx = MAX_TABLE;
+  if (ny > MAX_TABLE) ny = MAX_TABLE;
+  if (e.settings.visible && (pic = picture(e.image, 1)) != NULL) {
+    c64_trace_place(pic->full_w, pic->full_h, t->w, t->h, &e.settings, &pl);
+    for (i = 0; i < nx; i++)
+      xs[i] = c64_trace_sample(((double)i + 0.5) * t->w / nx, pl.tx, pl.tw, pl.scale_x, pl.sx, pl.sw);
+    for (i = 0; i < ny; i++)
+      ys[i] = c64_trace_sample(((double)i + 0.5) * t->h / ny, pl.ty, pl.th, pl.scale_y, pl.sy, pl.sh);
+    fill_wt(wt, pic, x0, y0, nx, ny, e.settings.opacity, e.settings.under);
+    r = 1;
+  }
+  c64_trace_entry_free(&e);
+  return r;
+}
+
 /* ---- the Trace menu */
 
 static int choose_picture(char *path) {

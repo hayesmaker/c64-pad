@@ -26,6 +26,9 @@ int trace_grid(WsTrace *wt, const TraceTarget *t, WORD gx, WORD gy, WORD cw, WOR
    from map cell (vx, vy), cols x rows of them, at screen (x0, y0). */
 int trace_map_view(WsTrace *wt, const TraceTarget *t, WORD x0, WORD y0, WORD cell_w, WORD cell_h, WORD pitch_x,
                    WORD pitch_y, long vx, long vy, int cols, int rows);
+/* The same over the navigator: the whole map scaled to nx x ny pixels at
+   x0, y0. */
+int trace_map_scaled(WsTrace *wt, const TraceTarget *t, WORD x0, WORD y0, long nx, long ny);
 
 /* The Trace menu on the sprite and map pages, and Alt+cursor nudging.
    Return 1 when the view must be redrawn. */
