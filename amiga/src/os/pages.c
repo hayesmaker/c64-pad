@@ -627,7 +627,11 @@ static void draw_project(void) {
   }
 
   y = lay.below_fields;
-  if (!lay.narrow) {
+  /* The notes (also Project > Notes...) when the lists keep room for two
+     thumbnails under them; short screens (NTSC) give that room to the lists. */
+  if (!lay.narrow &&
+      lay.status_y - (y + lh * 2 + 6) - lh - 4 >=
+          (thumbnails_on() ? 2 * (lh + picture_h(HIT_SPRITES) + 6) : 4 * lh) + lh) {
     draw_text(x0, y, PEN_MUTED, "Notes");
     s = c64_text(app.project, "notes", &len);
     c64_to_latin1(s, len, notes, sizeof notes, 0);
