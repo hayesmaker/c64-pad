@@ -23,6 +23,8 @@ export interface SpacesSettings {
 export interface DriveSettings {
   provider: 'gdrive'
   email: string
+  /** Desktop app only (Android and the web keep their own sign-in). */
+  refreshToken?: string
 }
 
 /** The signed-in account's Dropbox, in the app's folder (Apps/…). */
@@ -149,7 +151,13 @@ export function parseSettings(v: unknown): CloudSettings | null {
   const o = v as Record<string, unknown>
   const s = (k: string) => (typeof o[k] === 'string' ? o[k].trim() : '')
   if (o.provider === 'gdrive')
-    return s('email') ? { provider: 'gdrive', email: s('email') } : null
+    return s('email')
+      ? {
+          provider: 'gdrive',
+          email: s('email'),
+          ...(s('refreshToken') && { refreshToken: s('refreshToken') }),
+        }
+      : null
   if (o.provider === 'dropbox')
     return s('accountId') && s('refreshToken')
       ? {

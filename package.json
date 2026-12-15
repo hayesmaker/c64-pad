@@ -14,7 +14,7 @@
     "lint": "eslint",
     "format": "prettier --write . && eslint --fix",
     "check": "prettier --check .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p electron",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

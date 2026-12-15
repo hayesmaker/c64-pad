@@ -11,12 +11,14 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, nativeTheme, net, protocol, shell } from 'electron'
+import { installAuth } from './auth.js'
 
 const SCHEME = 'app'
 const ORIGIN = `${SCHEME}://c64-pad`
 /** The web build, copied beside this file by the release script. */
 const ROOT = join(import.meta.dirname, 'web')
 const ICON = join(import.meta.dirname, 'icon.png')
+const PRELOAD = join(import.meta.dirname, 'preload.cjs')
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -75,7 +77,7 @@ function open() {
     autoHideMenuBar: true,
     // The desk colour, so the window doesn't flash before the app draws.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#121210' : '#e9e7df',
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: PRELOAD },
   })
   // Links out (the Pro page, help) open in the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -108,6 +110,7 @@ if (!app.requestSingleInstanceLock()) {
         ? net.fetch(pathToFileURL(path).toString())
         : new Response('Not found', { status: 404 })
     })
+    installAuth(ORIGIN)
     win = open()
     // macOS: clicking the Dock icon with no window open opens one.
     app.on('activate', () => {

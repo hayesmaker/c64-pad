@@ -108,7 +108,7 @@ See `PLAN.md` → _Decisions_ for the reasoning behind these.
 
 - [ ] Desktop: Dec | Hex switch on the DATA columns and type-to-edit data cells (touch keeps tap-to-switch; see DESIGN.md "Platform differences")
 - [x] Electron desktop app for Windows, macOS and Linux (`electron/`, `scripts/desktop-build.sh`)
-- [ ] Desktop: cloud sign-in (Google, Dropbox, Spaces) from `app://c64-pad`
+- [ ] Desktop: cloud sign-in (Google, Dropbox, Spaces) built and tested with fake keys; test with the real Desktop OAuth client, Dropbox redirect URI and Space CORS
 - [ ] Desktop: test the Windows and both macOS builds on real machines; ad-hoc sign the macOS app (e.g. rcodesign) if Apple Silicon calls it damaged
 - [ ] Homepage polish (worksheet-styled entry tiles: Sprites / Characters / Screens)
 - [ ] Portrait layouts: tablet portrait, then phone

@@ -2,6 +2,11 @@ import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { CloudError } from './types'
+import {
+  DESKTOP_AUTH_ORIGIN,
+  desktop,
+  desktopErrorMessage,
+} from '@/platform/desktop'
 import type { DropboxSettings } from './settings'
 
 /**
@@ -16,15 +21,19 @@ export const dropboxAvailable = () => DROPBOX_APP_KEY !== ''
 
 /** Registered in the Dropbox App Console and in AndroidManifest.xml. */
 export const NATIVE_REDIRECT = 'com.hayesmaker64.c64pad://dropbox-auth'
+/** The desktop app's, registered in the Dropbox App Console. */
+export const DESKTOP_REDIRECT = `${DESKTOP_AUTH_ORIGIN}/dropbox-auth`
 /** The page the web popup lands on: public/dropbox-auth.html. */
 export const AUTH_CHANNEL = 'c64pad-dropbox-auth'
 
 const API = 'https://api.dropboxapi.com'
 
 const redirectUri = () =>
-  Capacitor.isNativePlatform()
-    ? NATIVE_REDIRECT
-    : `${location.origin}/dropbox-auth.html`
+  desktop
+    ? DESKTOP_REDIRECT
+    : Capacitor.isNativePlatform()
+      ? NATIVE_REDIRECT
+      : `${location.origin}/dropbox-auth.html`
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -44,7 +53,8 @@ let cancelPending: (() => void) | null = null
 export async function signInToDropbox(): Promise<DropboxSettings> {
   if (!dropboxAvailable())
     throw new CloudError("Dropbox isn't set up in this build of C64-Pad.")
-  const native = Capacitor.isNativePlatform()
+  // Android and the desktop app sign in in a browser outside the app.
+  const native = Capacitor.isNativePlatform() || desktop !== null
   // Before any await, or the browser blocks the popup.
   const popup = native
     ? null
@@ -72,9 +82,11 @@ export async function signInToDropbox(): Promise<DropboxSettings> {
     state,
   })}`
 
-  const search = await (native
-    ? waitForDeepLink(url)
-    : waitForPopup(popup as Window, url))
+  const search = await (desktop
+    ? waitForDesktop(url)
+    : native
+      ? waitForDeepLink(url)
+      : waitForPopup(popup as Window, url))
   const params = new URLSearchParams(search)
   if (params.get('state') !== state)
     throw new CloudError('Dropbox sign-in was interrupted. Try again.')
@@ -127,6 +139,18 @@ function waitForPopup(popup: Window, url: string) {
       reject(new CloudError('Sign-in was cancelled.'))
     }
   })
+}
+
+/** The system browser, which comes back to DESKTOP_REDIRECT. */
+async function waitForDesktop(url: string) {
+  let search: string | null
+  try {
+    search = await desktop!.authorize(url, '/dropbox-auth')
+  } catch (e) {
+    throw new CloudError(desktopErrorMessage(e))
+  }
+  if (search === null) throw new CloudError('Sign-in was cancelled.')
+  return search
 }
 
 /** A Custom Tab, then the app is opened again at NATIVE_REDIRECT. */

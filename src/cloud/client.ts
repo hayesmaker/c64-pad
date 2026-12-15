@@ -21,9 +21,13 @@ export function createCloudClient(settings: CloudSettings): CloudClient {
 /** After a sign-in expired or was revoked. Call it straight from a tap. */
 export async function signInAgain(settings: CloudSettings) {
   switch (settings.provider) {
-    case 'gdrive':
-      await signInToGoogle()
+    case 'gdrive': {
+      const { email, refreshToken } = await signInToGoogle()
+      // The desktop app's sign-in is a new refresh token.
+      if (refreshToken)
+        saveCloudSettings({ provider: 'gdrive', email, refreshToken })
       return
+    }
     case 'dropbox':
       // A new refresh token.
       saveCloudSettings(await signInToDropbox())

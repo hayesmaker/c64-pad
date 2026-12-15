@@ -18,6 +18,7 @@ if (!SPACES_REGION || !SPACES_BUCKET || !SPACES_KEY || !SPACES_SECRET) {
 const origins = [
   'https://localhost', // the Android app (Capacitor's WebView)
   'http://localhost:3000', // npm run dev
+  'app://c64-pad', // the desktop app (electron/main.ts)
   ...process.argv.slice(2),
 ]
 

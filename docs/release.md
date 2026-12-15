@@ -143,8 +143,10 @@ The desktop app is the web build in Electron (`electron/main.ts`), built by
   time (or run `xattr -cr C64-Pad.app` if macOS says it is damaged).
 - On Ubuntu 24.04 and later an unpacked Electron app can't start its sandbox;
   the app sees that and runs without it (see `linuxSandboxBlocked`).
-- Not yet on desktop: cloud sign-in (Google and Dropbox need a registered web
-  address, which `app://` isn't).
+- Cloud sign-in goes through the system browser and back to
+  `127.0.0.1:53064`; Google Drive needs `VITE_GOOGLE_DESKTOP_CLIENT_ID` and
+  `VITE_GOOGLE_DESKTOP_CLIENT_SECRET` set when building (see
+  [cloud.md](cloud.md#the-desktop-app-google-drive-dropbox)).
 - The icon is `electron/icon.png` (1024 px).
 
 ### Android release key

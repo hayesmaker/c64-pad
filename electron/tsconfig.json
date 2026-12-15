@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "outDir": "../build/desktop/app"
   },
-  "files": ["main.ts"]
+  "files": ["main.ts", "auth.ts", "preload.cts"]
 }
