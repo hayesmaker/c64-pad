@@ -49,6 +49,7 @@ cat >"$app/package.json" <<EOF
   "version": "$version",
   "description": "C64 sprite, character and screen editor ($name)",
   "author": "hayesmaker64",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "main.js"
 }

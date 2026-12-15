@@ -101,3 +101,13 @@ Everything saves automatically on your device. To back up a project, use
 - [Using charset and map exports in KickAssembler](docs/kickass-chars.md)
 - [Setting up a DigitalOcean Space for the cloud](docs/cloud.md)
 - [Developing C64-Pad](docs/development.md): tests, linting, Android builds
+
+## License
+
+C64-Pad is free software: you can redistribute it and/or modify it under
+the terms of the [GNU General Public License](LICENSE), version 3 or (at
+your option) any later version. Copyright © hayesmaker64.
+
+Ready-made builds for Android, Windows, macOS, Linux and the Amiga are on
+[itch.io](https://hayesmaker64.itch.io/c64-pad); buying Pro there supports
+development.

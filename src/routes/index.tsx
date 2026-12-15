@@ -364,7 +364,10 @@ function Projects() {
       )}
 
       <p className="mt-10 text-center text-xs text-muted-foreground">
-        {APP_TITLE}
+        {APP_TITLE} ·{' '}
+        <Link to="/licenses" className="underline underline-offset-2">
+          Licences
+        </Link>
       </p>
 
       <PromptDialog

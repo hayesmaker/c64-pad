@@ -90,3 +90,12 @@ Settings files
 - ENVARC:C64-Pad.traces  the tracing pictures and how each one is placed
 
 Deleting them puts everything back as it was when first installed.
+
+
+Licence
+-------
+
+C64-Pad is free software, under the GNU General Public License, version 3
+or (at your option) any later version.
+The source code, and the licence's full text, are at
+https://github.com/hayesmaker/c64-pad
