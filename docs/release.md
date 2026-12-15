@@ -139,8 +139,8 @@ The desktop app is the web build in Electron (`electron/main.ts`), built by
   projects.
 - Everything builds on Linux. Windows needs `wine` (for the .exe's icon and
   details). macOS can't be universal off a Mac, so there are two zips,
-  Intel and Apple Silicon, both unsigned: users right-click > Open the first
-  time (or run `xattr -cr C64-Pad.app` if macOS says it is damaged).
+  Intel and Apple Silicon, both unsigned (no paid Apple account): how users
+  open them, and how to test them, is in [macos-build.md](macos-build.md).
 - On Ubuntu 24.04 and later an unpacked Electron app can't start its sandbox;
   the app sees that and runs without it (see `linuxSandboxBlocked`).
 - Cloud sign-in goes through the system browser and back to
