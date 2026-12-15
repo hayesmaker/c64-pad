@@ -782,7 +782,7 @@ static JNode *validate_project(Ctx *c, JNode *raw) {
       !j_set(p, "notes", optional_text(j_get(raw, "notes"))) ||
       !j_set(p, "palette",
              known_palette ? j_clone(palette)
-                           : j_string(c64_palettes[c64_default_palette].id)) ||
+                           : j_string(c64_palettes[c64_legacy_palette].id)) ||
       !j_set(p, "dateDesigned", optional_text(j_get(raw, "dateDesigned"))) ||
       !j_set(p, "createdAt", js_string_node(j_get(raw, "createdAt"))) ||
       !j_set(p, "updatedAt", js_string_node(j_get(raw, "updatedAt")))) {

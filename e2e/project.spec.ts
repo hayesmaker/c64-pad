@@ -19,7 +19,7 @@ test('switching the palette recolours the project, and is saved', async ({
     page.evaluate(() =>
       document.documentElement.style.getPropertyValue('--c64-screen'),
     )
-  expect(await screenColour()).toBe('#2e2c9b') // Colodore blue
+  expect(await screenColour()).toBe('#1a0c92') // C64HQ blue, the default
 
   await page.getByLabel('Colour palette').click()
   await page.getByRole('option', { name: /VICE/ }).click()

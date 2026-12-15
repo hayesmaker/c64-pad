@@ -5,9 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const { PALETTES, PALETTE_IDS, COLOR_NAMES, DEFAULT_PALETTE_ID } = await import(
-  join(here, '../../src/c64/palette.ts')
-)
+const {
+  PALETTES,
+  PALETTE_IDS,
+  COLOR_NAMES,
+  DEFAULT_PALETTE_ID,
+  LEGACY_PALETTE_ID,
+} = await import(join(here, '../../src/c64/palette.ts'))
 
 const cstr = (s) => JSON.stringify(s).replace(/[\u0080-￿]/g, '?')
 
@@ -30,6 +34,7 @@ for (const id of PALETTE_IDS) {
 out += `};
 
 const int c64_default_palette = ${PALETTE_IDS.indexOf(DEFAULT_PALETTE_ID)};
+const int c64_legacy_palette = ${PALETTE_IDS.indexOf(LEGACY_PALETTE_ID)};
 `
 
 if (PALETTE_IDS.length !== 7) {

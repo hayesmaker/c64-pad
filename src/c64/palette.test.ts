@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   COLOR_NAMES,
   DEFAULT_PALETTE_ID,
+  LEGACY_PALETTE_ID,
   PALETTES,
   PALETTE_IDS,
   colorHex,
@@ -26,9 +27,10 @@ describe('palette', () => {
     for (const hex of palette.hex) expect(hex).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  it('keeps Colodore as the default, unchanged', () => {
-    expect(DEFAULT_PALETTE_ID).toBe('colodore')
-    expect(colorHex(6)).toBe('#2e2c9b')
+  it('makes C64HQ the default for new projects, Colodore for old files', () => {
+    expect(DEFAULT_PALETTE_ID).toBe('c64hq')
+    expect(LEGACY_PALETTE_ID).toBe('colodore')
+    expect(colorHex(6, 'colodore')).toBe('#2e2c9b')
     expect(colorHex(6, 'pepto')).toBe('#40318d')
     expect(() => colorHex(16)).toThrow(RangeError)
   })

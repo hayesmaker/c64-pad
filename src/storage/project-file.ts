@@ -3,7 +3,7 @@ import { createCharset } from '@/c64/charset'
 import { PROJECT_VERSION, checkIntegrity, checkMapCodes } from '@/c64/project'
 import { createSprite } from '@/c64/sprite'
 import { createSpriteSet } from '@/c64/sprite-set'
-import { DEFAULT_PALETTE_ID, isPaletteId } from '@/c64/palette'
+import { LEGACY_PALETTE_ID, isPaletteId } from '@/c64/palette'
 import { base64ToBytes, bytesToBase64 } from './bytes'
 import type { Project } from '@/c64/project'
 
@@ -125,7 +125,7 @@ function validateProject(
       program: String(p.program ?? ''),
       notes: String(p.notes ?? ''),
       // Missing (v1) or unknown (hand-edited): fall back rather than fail.
-      palette: isPaletteId(p.palette) ? p.palette : DEFAULT_PALETTE_ID,
+      palette: isPaletteId(p.palette) ? p.palette : LEGACY_PALETTE_ID,
       dateDesigned: String(p.dateDesigned ?? ''),
       createdAt: String(p.createdAt),
       updatedAt: String(p.updatedAt),

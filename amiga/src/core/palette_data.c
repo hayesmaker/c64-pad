@@ -44,4 +44,5 @@ const C64Palette c64_palettes[C64_PALETTE_COUNT] = {
       0xb6591c, 0x683808, 0xea746c, 0x4d4d4d, 0x848484, 0xa6fa9e, 0x707ce6, 0xb6b6b5 } },
 };
 
-const int c64_default_palette = 0;
+const int c64_default_palette = 5;
+const int c64_legacy_palette = 0;

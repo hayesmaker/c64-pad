@@ -98,8 +98,15 @@ export const PALETTES: Readonly<Record<PaletteId, Palette>> = {
 
 export const PALETTE_IDS = Object.keys(PALETTES) as ReadonlyArray<PaletteId>
 
-/** New projects (and projects saved before palettes existed) use this. */
-export const DEFAULT_PALETTE_ID: PaletteId = 'colodore'
+/** New projects use this. */
+export const DEFAULT_PALETTE_ID: PaletteId = 'c64hq'
+
+/**
+ * Projects saved before palettes existed (format v1) always showed Colodore,
+ * and keep it: a file without a palette, or with one this app doesn't know,
+ * opens with this one.
+ */
+export const LEGACY_PALETTE_ID: PaletteId = 'colodore'
 
 export function isPaletteId(value: unknown): value is PaletteId {
   return typeof value === 'string' && Object.hasOwn(PALETTES, value)
