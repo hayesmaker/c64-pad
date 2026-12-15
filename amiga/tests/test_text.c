@@ -76,8 +76,15 @@ static void prefs_tests(void) {
 
   prefs_defaults(&p);
   CHECK(p.icons); /* on: projects open from Workbench */
-  CHECK(!p.thumbnails);
-  CHECK(!p.autosave); /* off unless chosen: saving a big project is slow on a 68020/030 */
+  CHECK(p.thumbnails == PREFS_AUTO); /* by screen size */
+  CHECK(!p.autosave);
+  prefs_format(&p, buf, sizeof buf);
+  CHECK(strstr(buf, "thumbnails=auto\n") != NULL);
+  p.thumbnails = 0;
+  prefs_parse(&p, buf, strlen(buf));
+  CHECK(p.thumbnails == PREFS_AUTO);
+  prefs_parse(&p, "thumbnails=0\n", 13);
+  CHECK(p.thumbnails == 0); /* off unless chosen: saving a big project is slow on a 68020/030 */
   prefs_parse(&p, "screen_mode=zz\n", 15);
   CHECK(!p.has_screen_mode);
 }

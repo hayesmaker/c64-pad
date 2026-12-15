@@ -528,7 +528,7 @@ static void draw_asset_column(WORD x0, WORD x1, WORD y, WORD y1, const char *tit
   size_t i, n = items ? items->u.arr.n : 0;
   char head[48], name[80], detail[48];
   int col = column_of(hit_base), *first = &app.asset_first[col];
-  int cards = app.prefs.thumbnails && picture_h(hit_base) > 0;
+  int cards = thumbnails_on() && picture_h(hit_base) > 0;
   int shown, row = 0;
 
   col_room[col] = (WORD)(y1 - y - lh - 4);

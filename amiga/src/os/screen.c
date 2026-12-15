@@ -305,7 +305,7 @@ int screen_open(void) {
     struct NewMenu *nm;
     for (nm = new_menus; nm->nm_Type != NM_END; nm++) {
       int on;
-      if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = app.prefs.thumbnails;
+      if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = thumbnails_on();
       else if ((ULONG)nm->nm_UserData == M_AUTOSAVE) on = app.prefs.autosave;
       else if ((ULONG)nm->nm_UserData == M_ICONS) on = app.prefs.icons;
       else continue;
@@ -447,13 +447,20 @@ void toggle_icons(void) {
                              : "Projects are saved without icons.");
 }
 
+/* Thumbnails unless chosen otherwise: on any screen bigger than PAL lores
+   (320x256), where the project page has room for more than one picture. */
+int thumbnails_on(void) {
+  if (app.prefs.thumbnails != PREFS_AUTO) return app.prefs.thumbnails;
+  return app.scr && (long)app.scr->Width * app.scr->Height > 320L * 256;
+}
+
 void toggle_thumbnails(int from_menu) {
   struct MenuItem *it = app.menus ? ItemAddress(app.menus, FULLMENUNUM(MENU_SETTINGS, ITEM_THUMBNAILS, NOSUB)) : NULL;
   if (from_menu && it) {
     /* Intuition has ticked or unticked it already */
     app.prefs.thumbnails = (it->Flags & CHECKED) != 0;
   } else {
-    app.prefs.thumbnails = !app.prefs.thumbnails;
+    app.prefs.thumbnails = !thumbnails_on();
     if (it) {
       ClearMenuStrip(app.win);
       if (app.prefs.thumbnails) it->Flags |= CHECKED;

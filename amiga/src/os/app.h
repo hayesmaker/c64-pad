@@ -27,6 +27,10 @@
 /* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
 int pro_gate(const char *feature);
 
+/* Settings > Show thumbnails, the automatic choice worked out for this
+   screen (screen.c). */
+int thumbnails_on(void);
+
 /* Worksheet colours from docs/DESIGN.md (light theme), pens 0-10. */
 enum {
   PEN_DESK,
