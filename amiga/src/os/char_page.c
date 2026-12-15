@@ -501,6 +501,10 @@ static void draw_selected_entries(int frames) {
   }
 }
 
+static int reveal_on_draw;
+
+void char_page_reveal_selection(void) { reveal_on_draw = 1; }
+
 static void sheet_scroll_to_selection(void) {
   int row = CV.sel / L.cols, max_top = sheet_rows() - L.vis_rows;
   if (cur_mode() == CS_ECM) row = 0;
@@ -826,6 +830,10 @@ void char_page_draw(void) {
   ws_tip_hide();
   if (!cur_cs()) return;
   layout();
+  if (reveal_on_draw) {
+    reveal_on_draw = 0;
+    sheet_scroll_to_selection();
+  }
   if (L.narrow) {
     /* one view at a time: nothing of the other may stay */
     remove_hits(HIT_SHEET, HIT_SHEET + 499);

@@ -332,6 +332,8 @@ int sprite_page_escape(void); /* 1: Esc was used (animation editing ended) */
 
 /* char_page.c */
 void char_page_show(void);
+/* The next draw scrolls the char sheet to the selected char. */
+void char_page_reveal_selection(void);
 void char_page_draw(void);
 void char_page_leave(void);
 void char_page_button(UWORD code, WORD x, WORD y);

@@ -808,15 +808,21 @@ void open_sprite_set(int index) {
   page_show(PAGE_SPRITES);
 }
 
-void open_charset(int index) {
-  if (!app.project || index < 0 || (size_t)index >= c64_count(app.project, "charsets")) return;
+/* Makes `index` the Character Worksheet's charset (as it was, if it is
+   already); 0 if there is no such charset. */
+static int open_charset_prepare(int index) {
+  if (!app.project || index < 0 || (size_t)index >= c64_count(app.project, "charsets")) return 0;
   if (index != app.cv.cs) {
     app.cv.cs = index;
     app.cv.sel = 0;
     app.cv.sheet_top = 0;
     app.cv.ecm_target = -1;
   }
-  page_show(PAGE_CHARS);
+  return 1;
+}
+
+void open_charset(int index) {
+  if (open_charset_prepare(index)) page_show(PAGE_CHARS);
 }
 
 void open_map(int index) {
@@ -830,6 +836,22 @@ void open_map(int index) {
     app.mv.sheet_top = 0;
   }
   page_show(PAGE_MAP);
+}
+
+static int tab_charset(void);
+
+/* CHARS from a screen: its charset, on the char the screen paints with
+   (ECM: the char, whichever background it is painted on). */
+static void open_charset_on_brush(void) {
+  int index = tab_charset(), code = app.mv.brush;
+  const JNode *list = j_get(app.project, "charsets"), *cs;
+  if (!open_charset_prepare(index)) return;
+  cs = list->u.arr.items[index];
+  if (code >= 0 && (size_t)(c64_charset_mode(cs) == CS_ECM ? code & 63 : code) < c64_char_count(cs)) {
+    app.cv.sel = c64_charset_mode(cs) == CS_ECM ? code & 63 : code;
+    char_page_reveal_selection();
+  }
+  page_show(PAGE_CHARS);
 }
 
 /* The side tabs follow what is being edited, as in the app: CHARS from a
@@ -888,6 +910,10 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
       open_sprite_set(app.sv.set);
       return;
     case HIT_TAB_CHARS:
+      if (app.page == PAGE_MAP) {
+        open_charset_on_brush();
+        return;
+      }
       open_charset(tab_charset());
       return;
     case HIT_TAB_SCREEN:
