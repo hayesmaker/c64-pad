@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { IS_PRO, PRO_URL, RUN_ON_C64 } from '@/edition'
+import { FREE_LIMIT, IS_PRO, PRO_URL, RUN_ON_C64 } from '@/edition'
 
 /**
  * Pro features in the Free edition: they stay in view with a PRO label, and
@@ -35,9 +35,20 @@ export function proText(label: string): string {
 
 let show: ((feature: string) => void) | null = null
 
-/** Opens the "comes with Pro" dialog for a feature, e.g. "KickAss export". */
+/** Opens the "comes with Pro" dialog for a feature, e.g. "SpritePad export". */
 export function showProDialog(feature: string) {
   show?.(feature)
+}
+
+/**
+ * Whether Free's limit stops adding one more to `count` things (projects, or a
+ * project's sprite sets, charsets or screens); if so, says so in the dialog.
+ * `what` is plural: "projects", "sprite sets".
+ */
+export function overFreeLimit(count: number, what: string): boolean {
+  if (IS_PRO || count < FREE_LIMIT) return false
+  showProDialog(`More than ${FREE_LIMIT} ${what}`)
+  return true
 }
 
 /** `action` in Pro; in Free, the dialog naming `feature` instead. */
@@ -67,18 +78,20 @@ export function ProDialogHost() {
     <Dialog open={feature !== null} onOpenChange={() => setFeature(null)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{feature} comes with C64-Pad Pro</DialogTitle>
+          <DialogTitle>{feature} with C64-Pad Pro</DialogTitle>
           <DialogDescription>
-            This is C64-Pad Free. Pro adds the KickAss, SpritePad, CharPad,
-            Koala and PNG exports, the imports, tracing paper,
-            {RUN_ON_C64 ? ' Run on C64,' : ''} big bitmap charsets and merging
-            charsets.
+            This is C64-Pad Free. Pro adds the SpritePad, CharPad, Koala and PNG
+            exports, the imports, tracing paper,
+            {RUN_ON_C64 ? ' Run on C64,' : ''} big bitmap charsets, merging
+            charsets, saving to the cloud, and no limit on projects, sprite
+            sets, charsets and screens.
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Free keeps everything you need to draw, save and open projects, and
-          exports raw .bin files. Projects are the same files in both, so
-          everything you make carries over to Pro.
+          Free draws, saves and opens projects (up to {FREE_LIMIT}, with up to{' '}
+          {FREE_LIMIT} each of sprite sets, charsets and screens), and exports
+          KickAss programs and raw .bin files. Projects are the same files in
+          both, so everything you make carries over to Pro.
         </p>
         <DialogFooter>
           <Button variant="outline" onClick={() => setFeature(null)}>

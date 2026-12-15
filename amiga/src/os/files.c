@@ -258,6 +258,22 @@ static int is_project_file(const char *name) {
   return 0;
 }
 
+int projects_count(void) {
+  BPTR lock;
+  struct FileInfoBlock *fib;
+  int n = 0;
+  lock = Lock((STRPTR)app.prefs.projects_dir, ACCESS_READ);
+  fib = AllocDosObject(DOS_FIB, NULL);
+  if (lock && fib && Examine(lock, fib)) {
+    while (ExNext(lock, fib)) {
+      if (fib->fib_DirEntryType < 0 && is_project_file((const char *)fib->fib_FileName)) n++;
+    }
+  }
+  if (fib) FreeDosObject(DOS_FIB, fib);
+  if (lock) UnLock(lock);
+  return n;
+}
+
 void projects_scan(void (*progress)(int i, int n, const char *path, ULONG permille)) {
   BPTR lock;
   struct FileInfoBlock *fib;

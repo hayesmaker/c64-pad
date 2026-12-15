@@ -26,6 +26,14 @@
 #endif
 /* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
 int pro_gate(const char *feature);
+/* Free holds FREE_LIMIT projects (in the projects drawer), and FREE_LIMIT
+   sprite sets, charsets and screens in each; opening and editing never stop
+   at it, only adding more. 1 if one more fits beside `count` (always in
+   Pro); else says so and returns 0. `what` is plural: "sprite sets". */
+#define FREE_LIMIT 5
+int free_limit_ok(int count, const char *what);
+/* .c64pad files in the projects drawer (files.c). */
+int projects_count(void);
 
 /* Settings > Show thumbnails, the automatic choice worked out for this
    screen (screen.c). */

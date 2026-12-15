@@ -5,6 +5,7 @@ import {
   requiredCharsets,
 } from '@/c64/import-assets'
 import { useCloud } from '@/cloud/use-cloud'
+import { IS_PRO } from '@/edition'
 import { createCloudClient } from '@/cloud/client'
 import { showToast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
@@ -150,7 +151,7 @@ function ImportFromProject({
           items={local}
           onPick={(p) => setSource({ from: 'device', ...p })}
         />
-        {cloud.settings && (
+        {IS_PRO && cloud.settings && (
           <SourceList
             title="In the cloud"
             items={cloudOnly}

@@ -34,6 +34,13 @@ export const RUN_ON_C64: boolean = env.VITE_RUN_ON_C64 !== '0'
 export const IS_PRO: boolean = EDITION === 'pro'
 
 /**
+ * Free holds this many projects, and this many sprite sets, charsets and
+ * screens in each. Opening and editing never stop at it (a project made in
+ * Pro opens as it is); only adding more does.
+ */
+export const FREE_LIMIT = 5
+
+/**
  * Where to get Pro (the itch.io page), from VITE_PRO_URL. Until it is set,
  * the "comes with Pro" dialog names the edition without a link.
  */

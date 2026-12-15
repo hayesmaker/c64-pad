@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { proGate, proText } from '@/components/pro'
+import { overFreeLimit, proGate, proText } from '@/components/pro'
 import { createFileRoute } from '@tanstack/react-router'
 import { Download, FileUp, FolderInput, Redo2, Undo2 } from 'lucide-react'
 import {
@@ -63,6 +63,13 @@ const MODE_LABEL: Record<CharsetMode, string> = {
 }
 
 type AssetRef = { kind: AssetKind; id: string; name: string }
+
+/** What Free's limit counts, with the names its dialog uses. */
+const LIMITED: ReadonlyArray<[AssetKind, string]> = [
+  ['spriteSets', 'sprite sets'],
+  ['charsets', 'charsets'],
+  ['maps', 'screens'],
+]
 type DialogState =
   | { kind: 'rename'; asset: AssetRef }
   | { kind: 'delete'; asset: AssetRef }
@@ -78,8 +85,28 @@ function ProjectPage() {
   const [dialog, setDialog] = useState<DialogState>(null)
   const history = useProjectHistory(session, project)
   useUndoShortcuts(history)
-  /** Every change here is one undo step. */
-  const update = (fn: (p: Project) => Project) => history.change(fn)
+  /**
+   * Every change here is one undo step. In Free, a change that would take
+   * the sprite sets, charsets or screens past the limit is refused (adding,
+   * duplicating, bringing them in from another project).
+   */
+  const update = (fn: (p: Project) => Project) => {
+    const next = fn(project)
+    for (const [kind, what] of LIMITED) {
+      if (
+        next[kind].length > project[kind].length &&
+        overFreeLimit(next[kind].length - 1, what)
+      )
+        return
+    }
+    history.change(fn)
+  }
+  /** Free's limit, before a dialog for a new one opens. */
+  const roomFor = (kind: AssetKind) =>
+    !overFreeLimit(
+      project[kind].length,
+      LIMITED.find(([k]) => k === kind)?.[1] ?? '',
+    )
   const projectId = project.id
   const close = (open: boolean) => !open && setDialog(null)
   const aseprite = useAsepriteImport({ project, onImport: update })
@@ -214,7 +241,7 @@ function ProjectPage() {
         <AssetSection
           title="Character sets"
           addLabel="New charset"
-          onAdd={() => setDialog({ kind: 'newCharset' })}
+          onAdd={() => roomFor('charsets') && setDialog({ kind: 'newCharset' })}
         >
           {project.charsets.map((cs) => (
             <AssetCard
@@ -252,7 +279,7 @@ function ProjectPage() {
           addDisabledReason={
             project.charsets.length === 0 ? 'Create a charset first' : undefined
           }
-          onAdd={() => setDialog({ kind: 'newMap' })}
+          onAdd={() => roomFor('maps') && setDialog({ kind: 'newMap' })}
         >
           {project.maps.map((map) => {
             const charset = project.charsets.find((c) => c.id === map.charsetId)

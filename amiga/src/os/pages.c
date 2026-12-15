@@ -1164,6 +1164,7 @@ static void project_adopt(JNode *p, const char *path) {
 void project_new(void) {
   char iso[25];
   JNode *p;
+  if (!free_limit_ok(projects_count(), "projects")) return;
   if (!project_flush()) return;
   page_leave();
   j_free(app.project);
@@ -1314,6 +1315,11 @@ void project_save_as(void) {
       ask("A file with that name exists.\nReplace it?", "Replace|Cancel") != 1) {
     return;
   }
+  /* a new file in the projects drawer is one more project */
+  if (!file_exists(path) && same_drawer(path, app.prefs.projects_dir) &&
+      !free_limit_ok(projects_count(), "projects")) {
+    return;
+  }
   sync_fields();
   iso_now(iso);
   c64_project_touch(app.project, iso);
@@ -1356,21 +1362,46 @@ void choose_projects_dir(void) {
 
 void show_projects(void) { show_list(); }
 
+#if !EDITION_PRO
+static void pro_message(const char *headline) {
+  char t[600];
+  snprintf(t, sizeof t,
+           "%s\n\n"
+           "Pro adds the SpritePad, CharPad and Koala exports,\n"
+           "the CharPad and Koala imports, tracing paper, bitmap\n"
+           "charsets past 256 tiles, and no limit on projects,\n"
+           "sprite sets, charsets and screens.\n\n"
+           "Free draws, saves and opens up to %d projects, with\n"
+           "up to %d each of sprite sets, charsets and screens,\n"
+           "and exports KickAss programs and raw .bin files.\n"
+           "Projects are the same files in both.",
+           headline, FREE_LIMIT, FREE_LIMIT);
+  message(t);
+}
+#endif
+
 int pro_gate(const char *feature) {
 #if EDITION_PRO
   (void)feature;
   return 1;
 #else
-  char t[480];
-  snprintf(t, sizeof t,
-           "%s comes with C64-Pad Pro.\n\n"
-           "Pro adds the KickAss, SpritePad, CharPad and Koala\n"
-           "exports, the CharPad and Koala imports, tracing\n"
-           "paper and bitmap charsets past 256 tiles.\n\n"
-           "Free draws, saves and opens projects and exports\n"
-           "raw .bin files. Projects are the same files in both.",
-           feature);
-  message(t);
+  char t[120];
+  snprintf(t, sizeof t, "%s comes with C64-Pad Pro.", feature);
+  pro_message(t);
+  return 0;
+#endif
+}
+
+int free_limit_ok(int count, const char *what) {
+#if EDITION_PRO
+  (void)count;
+  (void)what;
+  return 1;
+#else
+  char t[120];
+  if (count < FREE_LIMIT) return 1;
+  snprintf(t, sizeof t, "C64-Pad Free holds %d %s.\nMore come with C64-Pad Pro.", FREE_LIMIT, what);
+  pro_message(t);
   return 0;
 #endif
 }

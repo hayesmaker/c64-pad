@@ -64,11 +64,9 @@ interface Output {
 
 /** The Pro formats (named in the Free edition's dialog). */
 const CHARSET_PRO: Partial<Record<string, string>> = {
-  asm: 'KickAss export',
   png: 'PNG export',
 }
 const MAP_PRO: Partial<Record<string, string>> = {
-  asm: 'KickAss export',
   koala: 'Koala export',
   ctm: 'CharPad export',
   png: 'PNG export',
@@ -180,7 +178,7 @@ export function CharsetExportPanel({
   onClose: () => void
 }) {
   type Format = 'chars' | 'colours' | 'screen' | 'attributes' | 'asm' | 'png'
-  const [format, setFormat] = useState<Format>(IS_PRO ? 'asm' : 'chars')
+  const [format, setFormat] = useState<Format>('asm')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const bitmap = charset.mode === 'bitmap'
   const [scale, setScale] = useState(4)
@@ -257,7 +255,7 @@ export function CharsetExportPanel({
         label="Format"
         value={format}
         options={[
-          { value: 'asm', label: 'KickAss', pro: true },
+          { value: 'asm', label: 'KickAss' },
           { value: 'chars', label: 'Chars .bin' },
           { value: 'colours', label: 'Colours' },
           ...(bitmap ? [{ value: 'screen' as const, label: 'Screen' }] : []),
@@ -375,7 +373,7 @@ export function MapExportPanel({
     | 'asm'
     | 'ctm'
     | 'png'
-  const [format, setFormat] = useState<Format>(IS_PRO ? 'asm' : 'map')
+  const [format, setFormat] = useState<Format>('asm')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const bitmap = charset.mode === 'bitmap'
   const wide = wideTiles(charset)
@@ -522,7 +520,7 @@ export function MapExportPanel({
         label="Format"
         value={format}
         options={[
-          { value: 'asm', label: 'KickAss', pro: true },
+          { value: 'asm', label: 'KickAss' },
           {
             value: 'map',
             label: wide ? 'Map lo' : bitmap ? 'Map' : 'Map .bin',

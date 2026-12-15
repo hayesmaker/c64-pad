@@ -288,9 +288,6 @@ static int wrap(const char *text, char lines[][96], int max_lines, WORD w) {
 /* The Pro formats, and their names for pro_gate. */
 static const char *pro_format(int f) {
   switch (f) {
-    case F_SP_ASM:
-    case F_CH_ASM:
-    case F_MAP_ASM: return "KickAss export";
     case F_SP_SPD: return "SpritePad export";
     case F_MAP_KOALA: return "Koala export";
     case F_MAP_CTM: return "CharPad export";
@@ -326,7 +323,7 @@ static int setup(void) {
     E.range_labels[1] = (STRPTR)E.cur_label;
     E.range_labels[2] = (STRPTR) "From... to";
     E.range_labels[3] = NULL;
-    add_format(F_SP_ASM, PRO_LABEL("KickAss"));
+    add_format(F_SP_ASM, "KickAss");
     add_format(F_SP_BIN, ".bin");
     add_format(F_SP_SPD, PRO_LABEL("SpritePad"));
   } else if (app.page == PAGE_CHARS) {
@@ -334,7 +331,7 @@ static int setup(void) {
     if (!list || list->type != J_ARRAY || app.cv.cs < 0 || (size_t)app.cv.cs >= list->u.arr.n) return 0;
     E.kind = K_CHARSET;
     E.asset = E.cs = list->u.arr.items[app.cv.cs];
-    add_format(F_CH_ASM, PRO_LABEL("KickAss"));
+    add_format(F_CH_ASM, "KickAss");
     add_format(F_CH_CHARS, "Chars .bin");
     add_format(F_CH_COLOURS, "Colours");
     if (bitmap_cs()) add_format(F_CH_SCREEN, "Screen");
@@ -351,7 +348,7 @@ static int setup(void) {
     map_view_start(&E.kx, &E.ky);
     E.colours = E.charset = 1;
     E.attributes = c64_charset_has_attributes(E.cs);
-    add_format(F_MAP_ASM, PRO_LABEL("KickAss"));
+    add_format(F_MAP_ASM, "KickAss");
     if (c64_charset_wide_tiles(E.cs)) {
       add_format(F_MAP, "Screen lo");
       add_format(F_MAP_HI, "Screen hi");

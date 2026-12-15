@@ -1686,6 +1686,7 @@ void map_new_map(void) {
   int cs = 0, n, k;
   char *utf8;
   if (!app.project) return;
+  if (!free_limit_ok((int)c64_count(app.project, "maps"), "screens")) return;
   charsets = j_get(app.project, "charsets");
   n = charsets && charsets->type == J_ARRAY ? (int)charsets->u.arr.n : 0;
   if (n == 0) {
@@ -1736,6 +1737,7 @@ void map_new_map(void) {
 }
 
 static void duplicate_map(void) {
+  if (!free_limit_ok((int)c64_count(app.project, "maps"), "screens")) return;
   if (c64_duplicate_asset(app.project, "maps", (size_t)MV.map) <= 0) {
     set_status("Not enough memory to copy this screen.");
     return;

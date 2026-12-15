@@ -1405,6 +1405,7 @@ static void paste_pixels(void) {
 }
 
 static void new_set(void) {
+  if (!free_limit_ok((int)c64_count(app.project, "spriteSets"), "sprite sets")) return;
   if (c64_add_sprite_set(app.project) <= 0) {
     set_status("Not enough memory for another sprite set.");
     return;
@@ -1414,6 +1415,7 @@ static void new_set(void) {
 }
 
 static void duplicate_set(void) {
+  if (!free_limit_ok((int)c64_count(app.project, "spriteSets"), "sprite sets")) return;
   if (c64_duplicate_asset(app.project, "spriteSets", (size_t)SV.set) <= 0) {
     set_status("Not enough memory to copy this set.");
     return;

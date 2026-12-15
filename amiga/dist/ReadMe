@@ -11,11 +11,13 @@ the same .c64pad project files, so a project can move between them.
 Free and Pro
 ------------
 
-The Free edition draws, saves and opens projects and exports raw .bin
-files. Pro adds the KickAss, SpritePad, CharPad and Koala exports, the
-CharPad and Koala imports, tracing paper and bitmap charsets past 256
-tiles. In Free they are marked "Pro" in the menus and lists. Projects are
-the same files in both.
+The Free edition draws, saves and opens up to 5 projects, with up to 5
+each of sprite sets, charsets and screens in a project, and exports
+KickAss programs and raw .bin files. Pro adds the SpritePad, CharPad and
+Koala exports, the CharPad and Koala imports, tracing paper, bitmap
+charsets past 256 tiles, and no limits. In Free the Pro features are
+marked "Pro" in the menus and lists. Projects are the same files in both,
+and a bigger project made in Pro still opens and edits in Free.
 
 
 Requirements

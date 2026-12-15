@@ -9,7 +9,7 @@ import {
 import { Cloud, EllipsisVertical, FileUp, Plus } from 'lucide-react'
 import { createProject, renameProject } from '@/c64/project'
 import { newId } from '@/c64/ids'
-import { APP_TITLE } from '@/edition'
+import { APP_TITLE, IS_PRO } from '@/edition'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
 import { Breadcrumbs } from '@/components/worksheet/breadcrumbs'
 import { ConfirmDialog, PromptDialog } from '@/components/dialogs'
@@ -38,6 +38,7 @@ import { TransferButton } from '@/components/transfer-button'
 import type { CloudConflict, PullMode } from '@/cloud/use-cloud'
 import type { ProjectSummary } from '@/storage/repository'
 import type { Project } from '@/c64/project'
+import { overFreeLimit, proGate, proText } from '@/components/pro'
 
 export const Route = createFileRoute('/')({
   loader: () => projectRepository.list(),
@@ -88,6 +89,9 @@ function Projects() {
       await refresh()
     })
 
+  /** Free's limit, before anything adds a project to this device. */
+  const roomForOneMore = () => !overFreeLimit(projects.length, 'projects')
+
   const create = (name: string) =>
     run(async () => {
       const project = createProject({ name })
@@ -99,6 +103,7 @@ function Projects() {
     })
 
   const duplicate = (summary: ProjectSummary) =>
+    roomForOneMore() &&
     run(async () => {
       const original = (await openSession(summary.id)).getSnapshot().project
       const now = new Date().toISOString()
@@ -136,6 +141,7 @@ function Projects() {
     })
 
   const openFromCloud = (id: string, mode?: PullMode) =>
+    (projects.some((p) => p.id === id) || roomForOneMore()) &&
     run(async () => {
       const result = await cloud.pull(id, mode)
       if ('action' in result) {
@@ -174,6 +180,7 @@ function Projects() {
     })
 
   const importFile = (file: File) =>
+    roomForOneMore() &&
     run(async () => {
       let project = importProjectFile(await file.text())
       // Never overwrite a project already on this device.
@@ -205,8 +212,9 @@ function Projects() {
                 label: 'Cloud',
                 description: cloud.settings
                   ? `Open or download projects from ${cloudLabel(cloud.settings)}`
-                  : 'Keep projects in Google Drive or a DigitalOcean Space',
+                  : 'Keep projects in Google Drive, Dropbox or a DigitalOcean Space',
                 onSelect: () => setCloudOpen(true),
+                pro: true,
               },
               {
                 icon: FileUp,
@@ -216,7 +224,9 @@ function Projects() {
               },
             ]}
           />
-          <Button onClick={() => setDialog({ kind: 'new' })}>
+          <Button
+            onClick={() => roomForOneMore() && setDialog({ kind: 'new' })}
+          >
             <Plus aria-hidden="true" />
             New project
           </Button>
@@ -258,7 +268,10 @@ function Projects() {
           <p className="text-muted-foreground">
             A project holds your sprite sets, character sets and screen maps.
           </p>
-          <Button size="lg" onClick={() => setDialog({ kind: 'new' })}>
+          <Button
+            size="lg"
+            onClick={() => roomForOneMore() && setDialog({ kind: 'new' })}
+          >
             <Plus aria-hidden="true" />
             New project
           </Button>
@@ -287,7 +300,9 @@ function Projects() {
               <span className="text-xs text-muted-foreground">
                 Edited {dateFormat.format(new Date(p.updatedAt))}
               </span>
-              <CloudStatus status={cloud.statusOf(p.id, p.updatedAt)} />
+              {IS_PRO && (
+                <CloudStatus status={cloud.statusOf(p.id, p.updatedAt)} />
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -311,24 +326,29 @@ function Projects() {
                   <DropdownMenuItem onSelect={() => void exportFile(p)}>
                     Export
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void saveToCloud(p.id)}>
-                    Save to cloud
+                  <DropdownMenuItem
+                    onSelect={proGate('Saving to the cloud', () => {
+                      void saveToCloud(p.id)
+                    })}
+                  >
+                    {proText('Save to cloud')}
                   </DropdownMenuItem>
-                  {cloudKind(p) === 'cloud-newer' && (
+                  {IS_PRO && cloudKind(p) === 'cloud-newer' && (
                     <DropdownMenuItem onSelect={() => void openFromCloud(p.id)}>
                       Update from cloud
                     </DropdownMenuItem>
                   )}
-                  {(cloudKind(p) === 'device-newer' ||
-                    cloudKind(p) === 'conflict') && (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        setDialog({ kind: 'discard', project: p })
-                      }
-                    >
-                      Discard changes…
-                    </DropdownMenuItem>
-                  )}
+                  {IS_PRO &&
+                    (cloudKind(p) === 'device-newer' ||
+                      cloudKind(p) === 'conflict') && (
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          setDialog({ kind: 'discard', project: p })
+                        }
+                      >
+                        Discard changes…
+                      </DropdownMenuItem>
+                    )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"

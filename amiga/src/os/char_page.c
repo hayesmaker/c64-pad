@@ -1255,6 +1255,7 @@ void char_new_charset(void) {
   static const PetsciiSet sets[] = {PETSCII_NONE, PETSCII_UPPER, PETSCII_LOWER};
   int k;
   if (!app.project) return;
+  if (!free_limit_ok((int)c64_count(app.project, "charsets"), "charsets")) return;
   k = choose_item("New charset", "Start with", starts, 3, 0, "Create");
   if (k < 0) return;
   if (c64_add_charset(app.project, NULL, sets[k]) <= 0) {
@@ -1266,6 +1267,7 @@ void char_new_charset(void) {
 }
 
 static void duplicate_charset(void) {
+  if (!free_limit_ok((int)c64_count(app.project, "charsets"), "charsets")) return;
   if (c64_duplicate_asset(app.project, "charsets", (size_t)CV.cs) <= 0) {
     set_status("Not enough memory to copy this charset.");
     return;

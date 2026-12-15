@@ -20,20 +20,29 @@ Bump the version, commit, tag (`git tag v1.0.0-rc.1`), then build.
 
 ## Free and Pro
 
-Free has everything needed to draw, save and open projects, and exports raw
-`.bin` files; projects are the same files in both, so no one is locked out
-of their work. Pro features stay in view in Free, labelled PRO; using one
-explains that it comes with Pro (`src/components/pro.tsx`; on the Amiga
-`pro_gate` and `PRO_LABEL`).
+Free has everything needed to draw, save and open projects, and exports
+KickAss programs and raw `.bin` files; projects are the same files in both,
+so no one is locked out of their work. Pro features stay in view in Free,
+labelled PRO; using one explains that it comes with Pro
+(`src/components/pro.tsx`; on the Amiga `pro_gate` and `PRO_LABEL`).
 
-| Pro feature                                     | App | Amiga              |
-| ----------------------------------------------- | --- | ------------------ |
-| KickAss, SpritePad, CharPad, Koala, PNG exports | ✓   | ✓ (no PNG)         |
-| Aseprite, CharPad, Koala imports                | ✓   | ✓ (CharPad, Koala) |
-| Tracing paper                                   | ✓   | ✓                  |
-| Run on C64                                      | ✓   |                    |
-| Bitmap charsets past 256 tiles (Add 256)        | ✓   | ✓                  |
-| Merging charsets                                | ✓   |                    |
+Free also holds at most 5 projects (`FREE_LIMIT`), and 5 each of sprite
+sets, charsets and screens per project. Only adding stops there (new,
+duplicate, import, a 6th project from a file or the cloud); a bigger
+project made in Pro still opens and edits. On the Amiga the projects are
+the `.c64pad` files in the projects drawer: files opened from elsewhere
+don't count.
+
+| Pro feature                                              | App | Amiga              |
+| -------------------------------------------------------- | --- | ------------------ |
+| SpritePad, CharPad, Koala, PNG exports                   | ✓   | ✓ (no PNG)         |
+| Aseprite, CharPad, Koala imports                         | ✓   | ✓ (CharPad, Koala) |
+| Tracing paper                                            | ✓   | ✓                  |
+| Run on C64                                               | ✓   |                    |
+| Bitmap charsets past 256 tiles (Add 256)                 | ✓   | ✓                  |
+| Merging charsets                                         | ✓   |                    |
+| Cloud saving (Google Drive, Dropbox, DigitalOcean Space) | ✓   |                    |
+| More than 5 projects, sprite sets, charsets or screens   | ✓   | ✓                  |
 
 `VITE_PRO_URL` (the itch.io page) gives the Free edition's dialog a "Get Pro"
 button; set it once the page is public.

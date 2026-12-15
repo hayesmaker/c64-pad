@@ -54,7 +54,6 @@ const FORMATS: ReadonlyArray<{
   {
     value: 'asm',
     label: 'KickAss',
-    pro: 'KickAss export',
     about:
       'A KickAssembler program that shows the sprites (8 at a time): labelled .byte rows with a picture of each row.',
   },
@@ -105,7 +104,7 @@ export function RunExportSpritesDialog({
     setTabState(t)
   }
   const last = set.sprites.length - 1
-  const [format, setFormat] = useState<Format>(IS_PRO ? 'asm' : 'bin')
+  const [format, setFormat] = useState<Format>('asm')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const [rangeChoice, setRangeChoice] = useState<RangeChoice>('all')
   const [from, setFrom] = useState('0')
