@@ -12,6 +12,7 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { PetsciiSet } from '@/c64/charset'
 
 let idCounter = 0
 const nextId = () =>
@@ -196,6 +197,11 @@ function err(name: string, input: string, kind: 'err' | 'old' = 'err') {
 
 type Raw = Record<string, any>
 const raw = (text: string): Raw => JSON.parse(text)
+/** list[i], or a RangeError naming what is missing (as a script error). */
+function pick<T>(list: ReadonlyArray<T>, i: number, what: string): T {
+  if (!(i in list)) throw new RangeError(`no ${what}`)
+  return list[i]
+}
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)
 const fullText = exportProjectFile(full)
 
@@ -664,7 +670,7 @@ anim-add 1
           onSprite(n[1], (x) => sp.setSpriteMode(x, a[2] as 'hires'))
           break
         case 'color':
-          onSprite(n[1], (x) => sp.setSpriteColor(x, n[2] as never))
+          onSprite(n[1], (x) => sp.setSpriteColor(x, n[2]))
           break
         case 'mc':
           onSet((x) =>
@@ -1034,7 +1040,7 @@ names
           on((x) => cs.setCharMulticolor(x, n[1], n[2] === 1))
           break
         case 'slot':
-          on((x) => setSlotColor(x, n[1], slots[a[2]] as never, n[3] as never))
+          on((x) => setSlotColor(x, n[1], slots[a[2]] as never, n[3]))
           break
         case 'attr':
           on((x) => cs.setCharAttribute(x, n[1], n[2]))
@@ -1099,10 +1105,10 @@ names
           break
         }
         case 'cs-add': {
-          const start = a[0] as 'blank'
-          const raw = a.slice(1).join(' ')
+          const start = a[0] as 'blank' | PetsciiSet
+          const text = a.slice(1).join(' ')
           const name =
-            raw === '-' ? nextName('Charset', p.charsets) : raw.trim()
+            text === '-' ? nextName('Charset', p.charsets) : text.trim()
           if (!name) throw new ModelError('no name')
           p = pr.addAsset(
             p,
@@ -1123,8 +1129,7 @@ names
         case 'cs-remove': {
           const id = c().id
           if (a.length > 1) {
-            const to = p.charsets[n[1]]
-            if (!to) throw new RangeError('no charset')
+            const to = pick(p.charsets, n[1], 'charset')
             p = pr.removeCharset(cm.switchMapsToCharset(p, id, to.id), id)
           } else {
             p = pr.removeCharset(p, id)
@@ -1280,9 +1285,7 @@ cell 1 0 0 0
     const [cmd, ...a] = line.split(' ')
     const n = a.map(Number)
     const m = () => {
-      const map = p.maps[n[0]]
-      if (!map) throw new RangeError('no map')
-      return map
+      return pick(p.maps, n[0], 'map')
     }
     const on = (f: (x: Charmap) => Charmap) =>
       (p = pr.updateAsset(p, 'maps', m().id, f))
@@ -1361,15 +1364,14 @@ cell 1 0 0 0
           // map-add <name or ->|<width> <height> <charset index>
           const rest = line.slice('map-add '.length)
           const bar = rest.lastIndexOf('|')
-          const raw = rest.slice(0, bar)
+          const text = rest.slice(0, bar)
           const [w, h, c] = rest
             .slice(bar + 1)
             .split(' ')
             .map(Number)
-          const name = raw === '-' ? nextName('Map', p.maps) : raw.trim()
+          const name = text === '-' ? nextName('Map', p.maps) : text.trim()
           if (!name) throw new ModelError('no name')
-          const cs = p.charsets[c]
-          if (!cs) throw new RangeError('no charset')
+          const cs = pick(p.charsets, c, 'charset')
           p = pr.addAsset(
             p,
             'maps',
