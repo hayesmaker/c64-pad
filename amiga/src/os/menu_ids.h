@@ -52,6 +52,7 @@ enum {
   M_THUMBNAILS,
   M_AUTOSAVE,
   M_ICONS,
+  M_DARK,
   /* Map */
   M_MAP_NEW,
   M_MAP_DUP,
@@ -179,7 +180,8 @@ enum {
   ITEM_CS_DELETE = 15
 };
 
-enum { ITEM_THUMBNAILS = 3, ITEM_AUTOSAVE = 4, ITEM_ICONS = 5 };
+enum { ITEM_THUMBNAILS = 3, ITEM_AUTOSAVE = 4, ITEM_ICONS = 5, ITEM_DARK = 6 };
+void toggle_dark(void);
 
 void choose_screen_mode(void);
 /* Settings > Show thumbnails, from the menu (from_menu) or the T key. */

@@ -82,6 +82,7 @@ static void menu_pick(UWORD code) {
     case M_THUMBNAILS: toggle_thumbnails(1); break;
     case M_AUTOSAVE: toggle_autosave(); break;
     case M_ICONS: toggle_icons(); break;
+    case M_DARK: toggle_dark(); break;
     case M_PROJ_NAME: project_edit_name(); break;
     case M_PROJ_NOTES: project_edit_notes(); break;
     default:

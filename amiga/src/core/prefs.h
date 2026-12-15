@@ -16,6 +16,7 @@ typedef struct Prefs {
                                   PREFS_AUTO (on bigger than PAL lores) */
   int autosave;                /* save a moment after editing stops (off: Project > Save) */
   int icons;                   /* projects are saved with a Workbench icon (on by default) */
+  int dark;                    /* the dark theme (the app's dark colours) */
 } Prefs;
 
 void prefs_defaults(Prefs *p);

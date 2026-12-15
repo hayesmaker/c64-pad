@@ -43,6 +43,8 @@ void prefs_parse(Prefs *p, const char *text, size_t len) {
       p->autosave = strcmp(value, "1") == 0;
     } else if (strcmp(line, "icons") == 0) {
       p->icons = strcmp(value, "1") == 0;
+    } else if (strcmp(line, "dark") == 0) {
+      p->dark = strcmp(value, "1") == 0;
     }
   }
 }
@@ -52,8 +54,9 @@ size_t prefs_format(const Prefs *p, char *out, size_t outsize) {
   const char *thumbs = p->thumbnails == PREFS_AUTO ? "auto" : p->thumbnails ? "1" : "0";
   int n;
   if (p->has_screen_mode) snprintf(mode, sizeof mode, "screen_mode=%08lx\n", p->screen_mode);
-  n = snprintf(out, outsize, "# C64-Pad settings\n%sprojects_dir=%s\nthumbnails=%s\nautosave=%d\nicons=%d\n",
-               mode, p->projects_dir, thumbs, p->autosave ? 1 : 0, p->icons ? 1 : 0);
+  n = snprintf(out, outsize, "# C64-Pad settings\n%sprojects_dir=%s\nthumbnails=%s\nautosave=%d\nicons=%d\ndark=%d\n",
+               mode, p->projects_dir, thumbs, p->autosave ? 1 : 0, p->icons ? 1 : 0,
+               p->dark ? 1 : 0);
   if (n < 0) n = 0;
   if ((size_t)n >= outsize) n = (int)outsize - 1;
   return (size_t)n;

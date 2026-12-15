@@ -31,6 +31,22 @@ static const uint32_t ui_rgb[UI_PEN_COUNT] = {
     0xeeedf8, /* accent (selected row) */
 };
 
+/* Settings > Dark mode: the app's dark theme (src/styles.css), the
+   worksheet on a desk at night, with C64 light blue as the accent. */
+static const uint32_t ui_rgb_dark[UI_PEN_COUNT] = {
+    0x121210, /* desk */
+    0xe8e6df, /* text */
+    0x1f1e1b, /* paper */
+    0x8b88f2, /* primary */
+    0xa8a69e, /* muted */
+    0x7b7972, /* rule */
+    0x3b3a36, /* rule-soft */
+    0x34332f, /* grid-minor */
+    0xd3d1c9, /* tab */
+    0x34332f, /* tab-inactive */
+    0x2b2a52, /* accent (selected row) */
+};
+
 /* DrawInfo pens for Intuition and GadTools. */
 static UWORD screen_pens[] = {
     PEN_TEXT,    /* DETAILPEN */
@@ -186,6 +202,7 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Show thumbnails", (STRPTR) "T", CHECKIT | MENUTOGGLE, 0, (APTR)M_THUMBNAILS},
     {NM_ITEM, (STRPTR) "Autosave", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_AUTOSAVE},
     {NM_ITEM, (STRPTR) "Save icons", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_ICONS},
+    {NM_ITEM, (STRPTR) "Dark mode", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_DARK},
     {NM_END, NULL, NULL, 0, 0, NULL},
 };
 
@@ -283,9 +300,13 @@ static void measure_aspect(void) {
 
 int screen_open(void) {
   int i;
+  /* bevels: lit edges lighter than the paper, shaded ones darker */
+  screen_pens[SHINEPEN] = (UWORD)(app.prefs.dark ? PEN_RULE_SOFT : PEN_PAPER);
+  screen_pens[SHADOWPEN] = (UWORD)(app.prefs.dark ? PEN_DESK : PEN_RULE);
   app.scr = open_best_screen();
   if (!app.scr) return 0;
-  for (i = 0; i < UI_PEN_COUNT; i++) set_rgb(&app.scr->ViewPort, i, ui_rgb[i]);
+  for (i = 0; i < UI_PEN_COUNT; i++)
+    set_rgb(&app.scr->ViewPort, i, app.prefs.dark ? ui_rgb_dark[i] : ui_rgb[i]);
   /* tracing paper: greys, dark to light */
   for (i = 0; i < TRACE_LEVELS; i++) set_rgb(&app.scr->ViewPort, PEN_TRACE(i), 0x1c1c1c + 0x2a2a2a * (uint32_t)i);
   screen_set_palette(app.pal ? app.pal : c64_palette_find(NULL));
@@ -326,6 +347,7 @@ int screen_open(void) {
       } else if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = thumbnails_on();
       else if ((ULONG)nm->nm_UserData == M_AUTOSAVE) on = app.prefs.autosave;
       else if ((ULONG)nm->nm_UserData == M_ICONS) on = app.prefs.icons;
+      else if ((ULONG)nm->nm_UserData == M_DARK) on = app.prefs.dark;
       else continue;
       if (on) nm->nm_Flags |= CHECKED;
       else nm->nm_Flags &= ~CHECKED;
@@ -471,6 +493,16 @@ void toggle_autosave(void) {
   app.idle_ticks = 0;
   set_status(app.prefs.autosave ? "Autosave on: changes are saved a moment after you stop."
                                 : "Autosave off: Project > Save (Amiga+S) saves.");
+}
+
+/* The theme's colours are the screen's own pens, but the bevels' light and
+   shade (DrawInfo) are fixed when it opens: the screen opens again. */
+void toggle_dark(void) {
+  struct MenuItem *it = app.menus ? ItemAddress(app.menus, FULLMENUNUM(MENU_SETTINGS, ITEM_DARK, NOSUB)) : NULL;
+  if (it) app.prefs.dark = (it->Flags & CHECKED) != 0;
+  else app.prefs.dark = !app.prefs.dark;
+  prefs_save();
+  if (!screen_reopen()) app.quit = 1;
 }
 
 void toggle_icons(void) {

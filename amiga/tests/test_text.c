@@ -85,6 +85,13 @@ static void prefs_tests(void) {
   CHECK(p.thumbnails == PREFS_AUTO);
   prefs_parse(&p, "thumbnails=0\n", 13);
   CHECK(p.thumbnails == 0); /* off unless chosen: saving a big project is slow on a 68020/030 */
+  CHECK(!p.dark);
+  p.dark = 1;
+  prefs_format(&p, buf, sizeof buf);
+  CHECK(strstr(buf, "dark=1\n") != NULL);
+  prefs_defaults(&p);
+  prefs_parse(&p, buf, strlen(buf));
+  CHECK(p.dark);
   prefs_parse(&p, "screen_mode=zz\n", 15);
   CHECK(!p.has_screen_mode);
 }
