@@ -841,13 +841,14 @@ void open_map(int index) {
 static int tab_charset(void);
 
 /* CHARS from a screen: its charset, on the char the screen paints with
-   (ECM: the char, whichever background it is painted on). */
+   (ECM: the char, whichever background it is painted on). A block brush
+   leaves the last char selected, as in the app. */
 static void open_charset_on_brush(void) {
   int index = tab_charset(), code = app.mv.brush;
   const JNode *list = j_get(app.project, "charsets"), *cs;
   if (!open_charset_prepare(index)) return;
   cs = list->u.arr.items[index];
-  if (code >= 0 && (size_t)(c64_charset_mode(cs) == CS_ECM ? code & 63 : code) < c64_char_count(cs)) {
+  if (!app.mv.blk && code >= 0 && (size_t)(c64_charset_mode(cs) == CS_ECM ? code & 63 : code) < c64_char_count(cs)) {
     app.cv.sel = c64_charset_mode(cs) == CS_ECM ? code & 63 : code;
     char_page_reveal_selection();
   }
