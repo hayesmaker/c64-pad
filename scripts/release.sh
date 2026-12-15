@@ -7,9 +7,10 @@
 #   release/<version>/C64-Pad-<Edition>-<version>-win.zip       Windows
 #   release/<version>/C64-Pad-<Edition>-<version>-mac-*.zip     macOS (x64, arm64)
 #   release/<version>/C64-Pad-<Edition>-<version>-linux.tar.gz  Linux
+#   release/<version>/C64-Pad-<version>-User-Guide.pdf          both editions
 #
-# Usage: scripts/release.sh [android] [amiga] [desktop] [web]
-#   (default: android, amiga and desktop; the web zip isn't on itch.io: a
+# Usage: scripts/release.sh [android] [amiga] [desktop] [guide] [web]
+#   (default: android, amiga, desktop and guide; the web zip isn't on itch.io: a
 #   paid page can't keep browser play to buyers)
 #
 #   VITE_RUN_ON_C64=0   leave Run on C64 (and the emulator's C64 ROMs) out
@@ -26,7 +27,7 @@ cd "$(dirname "$0")/.."
 version=$(node -p "require('./package.json').version")
 out="release/$version"
 targets=("$@")
-[[ ${#targets[@]} -eq 0 ]] && targets=(android amiga desktop)
+[[ ${#targets[@]} -eq 0 ]] && targets=(android amiga desktop guide)
 mkdir -p "$out"
 
 edition_name() { [[ $1 == free ]] && echo Free || echo Pro; }
@@ -84,13 +85,23 @@ build_desktop() {
   done
 }
 
+build_guide() {
+  echo "== User guide"
+  node scripts/guide-pdf.mjs >/dev/null
+  cp "build/guide/C64-Pad-$version-User-Guide.pdf" "$out/"
+  echo "   $out/C64-Pad-$version-User-Guide.pdf"
+}
+
 for target in "${targets[@]}"; do
   case $target in
+    guide)
+      build_guide
+      ;;
     web | android | amiga | desktop)
       for edition in free pro; do "build_$target" "$edition"; done
       ;;
     *)
-      echo "Unknown target: $target (android, amiga, desktop or web)" >&2
+      echo "Unknown target: $target (android, amiga, desktop, guide or web)" >&2
       exit 1
       ;;
   esac
