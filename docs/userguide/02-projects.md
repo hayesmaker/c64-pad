@@ -92,7 +92,7 @@ merges and imports. One import or merge is one undo step.
 
 ## Merging charsets
 
-**Merge chars into new charset…** (on a charset's ⋮ menu) combines two
+_Pro._ **Merge chars into new charset…** (on a charset's ⋮ menu) combines two
 charsets without touching either of them. It's handy after an Aseprite import,
 or when two screens should share one charset.
 
@@ -117,6 +117,8 @@ delete the old charsets if you no longer need them.
 ## Importing into a project
 
 The Project Worksheet's **Transfer** button brings designs in from outside.
+Bringing assets in from another project works in Free; the Aseprite, CharPad
+and Koala imports are [Pro](00-installing.md#free-and-pro).
 Imports only ever **add** to the project; nothing already there is changed
 (apart from the palette, if you choose to switch it).
 

@@ -11,6 +11,8 @@ things:
 
 ## Run on C64
 
+Run on C64 is part of [Pro](00-installing.md#free-and-pro).
+
 C64-Pad has a C64 emulator built in (**c64-ready**). Choose **Run on C64** and
 tap **Run**: C64-Pad builds a small C64 program around your graphics and runs
 it in a window over the worksheet. It works offline.
@@ -35,8 +37,10 @@ different from your project's [palette](02-projects.md#colour-palette).
 ## Export files
 
 Choose **Export files**, pick a format from the tabs, check the preview and
-the file name and size, then tap **Save**. In a browser the file downloads;
-on Android you choose where to save it.
+the file name and size, then tap **Save**, and choose where to save it.
+
+KickAssembler and `.bin` files come with Free; the other formats
+(SpritePad, CharPad, Koala and PNG) are [Pro](00-installing.md#free-and-pro).
 
 Files are named after the project and the asset, e.g.
 `My Game-Ships.bin`.

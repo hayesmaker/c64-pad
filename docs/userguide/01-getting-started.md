@@ -101,15 +101,15 @@ Worksheet so you can add one.
 ## Saving
 
 C64-Pad saves every change automatically, a moment after you make it, to your
-device's storage. You can close the app or browser tab at any time.
+device's storage. You can close the app at any time.
 
 - If a save ever fails, a **Not saved** warning appears in the header with
   the reason. It tries again on your next change.
-- Projects are kept **on this device only** (in the browser's storage on the
-  desktop, in the app's storage on Android). Clearing the browser's site data
-  or uninstalling the app removes them. To keep a copy somewhere else, export
-  a project file or save to the cloud: see
-  [Moving projects between devices](09-moving-projects.md).
+- Projects are kept **on this device only**, in the app's storage
+  ([where, on the desktop](00-installing.md#updating)). Uninstalling the
+  Android app, or deleting the desktop app's data folder, removes them. To
+  keep a copy somewhere else, export a project file or save to the cloud:
+  see [Moving projects between devices](09-moving-projects.md).
 
 ## Light and dark
 
@@ -121,10 +121,11 @@ previews never change.
 
 - **Tablets** (landscape) are the main target: big touch targets, stylus
   and finger both work, and the palm is ignored while you use a stylus.
-- **Desktop browsers** work with a mouse and keyboard, with wheel zoom and
-  keyboard shortcuts.
-- **Small screens** such as handhelds and phones get a compact layout, with
-  side panels tucked into drawers. See
+- **The desktop app** (Windows, macOS and Linux) works with a mouse and
+  keyboard, with wheel zoom and keyboard shortcuts.
+- **Small screens** such as handhelds and large phones get a compact layout,
+  with side panels tucked into drawers. Small phones are too cramped for now.
+  See
   [Drawing on the grids](03-drawing-on-the-grids.md#small-screens).
 - **Gamepads** can drive the sprite and character grids. See
   [Gamepad](03-drawing-on-the-grids.md#gamepad).
