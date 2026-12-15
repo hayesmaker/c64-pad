@@ -4,6 +4,52 @@ Every platform is released together, in two editions (Free and Pro), on one
 itch.io page. Free uploads are marked as demo files there, so anyone can
 download them; buying Pro gives every Pro upload.
 
+## Checklist
+
+Each step is explained further down.
+
+1. Make the Android release key, once (see [Android release key](#android-release-key)):
+
+   ```sh
+   keytool -genkeypair -v -keystore android/release.keystore -alias c64pad \
+     -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   then write `android/keystore.properties`, and back both files up.
+
+2. Create the itch.io page as a draft, to get its address
+   (`https://<user>.itch.io/<game>`), and log butler in, once:
+
+   ```sh
+   butler login
+   ```
+
+3. Commit, tag and push the release:
+
+   ```sh
+   git tag v1.0.0-rc.1
+   git push origin HEAD v1.0.0-rc.1
+   ```
+
+4. Build everything, with the page's address for Free's "Get Pro" button:
+
+   ```sh
+   VITE_PRO_URL=https://<user>.itch.io/<game> scripts/release.sh
+   ```
+
+5. Upload, trying it first:
+
+   ```sh
+   ITCH_TARGET=<user>/<game> scripts/itch-push.sh --dry-run
+   ITCH_TARGET=<user>/<game> scripts/itch-push.sh
+   ```
+
+6. On the itch page: the upload settings and the price (see
+   [Uploading to itch.io](#uploading-to-itchio)), then publish.
+
+For the next release candidate, bump `"version"` in `package.json` (e.g.
+`1.0.0-rc.2`), commit, and repeat from step 3.
+
 ## Version
 
 One version for everything, in `package.json` (`"version": "1.0.0-rc.1"`):
