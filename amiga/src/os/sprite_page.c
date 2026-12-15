@@ -441,7 +441,12 @@ static void draw_preview(void) {
 static const char *pen_label(int value, char *buf, size_t size) {
   JNode *set = cur_set(), *s = cur_sprite();
   int mc = cur_mc();
-  if (value == 0) return "Transparent";
+  if (value == 0) {
+    /* what shows through: chosen like the Character Worksheet's background */
+    if (SV.bg < 0) return "Background \267 paper";
+    snprintf(buf, size, "Background \267 %s", c64_color_names[SV.bg & 15]);
+    return buf;
+  }
   if (!mc || value == 2) {
     snprintf(buf, size, "Sprite colour \267 %s", c64_color_names[c64_int(s, "color", 0) & 15]);
   } else {
@@ -453,7 +458,7 @@ static const char *pen_label(int value, char *buf, size_t size) {
 
 static int pen_color(int value) {
   JNode *set = cur_set(), *s = cur_sprite();
-  if (value == 0) return -1;
+  if (value == 0) return SV.bg;
   if (!cur_mc() || value == 2) return (int)c64_int(s, "color", 0) & 15;
   return (int)c64_int(set, value == 1 ? "multicolor1" : "multicolor2", 0) & 15;
 }
@@ -489,8 +494,8 @@ static void draw_pens(void) {
   WsPen pens[4];
   int mc = cur_mc(), n = mc ? 4 : 2, v;
   for (v = 0; v < n; v++) {
-    pen_label(v, pens[v].label, sizeof pens[v].label);
-    if (v == 0) strcpy(pens[v].label, "Transparent");
+    const char *l = pen_label(v, pens[v].label, sizeof pens[v].label);
+    if (l != pens[v].label) snprintf(pens[v].label, sizeof pens[v].label, "%s", l);
     pens[v].color = pen_color(v);
   }
   ws_pens_draw(L.lx, (WORD)(L.lx + L.left_w), L.pens_y, L.pen_h, pens, n, *cur_pen(), H_PEN, 4);
@@ -521,16 +526,9 @@ static void draw_left(void) {
   draw_pens();
   draw_palette();
   /* preview chips */
-  cw = (WORD)((L.left_w - 8) / 3);
+  cw = (WORD)((L.left_w - 4) / 2);
   draw_toggle(x0, L.chips_y, (WORD)(x0 + cw), "X\3272", s && c64_flag(s, "expandX"), H_X2);
-  draw_toggle((WORD)(x0 + cw + 4), L.chips_y, (WORD)(x0 + 2 * cw + 4), "Y\3272",
-              s && c64_flag(s, "expandY"), H_Y2);
-  draw_toggle((WORD)(x0 + 2 * cw + 8), L.chips_y, x1, "Bg", 0, H_BG);
-  {
-    WORD bx = (WORD)(x1 - 6 - wide(6)), by = (WORD)(L.chips_y + 4);
-    if (SV.bg >= 0) draw_fill(bx, by, (WORD)(bx + wide(6)), (WORD)(by + 5), (ULONG)PEN_C64(SV.bg));
-    draw_frame(bx, by, (WORD)(bx + wide(6)), (WORD)(by + 5), PEN_RULE);
-  }
+  draw_toggle((WORD)(x0 + cw + 4), L.chips_y, x1, "Y\3272", s && c64_flag(s, "expandY"), H_Y2);
   draw_preview();
   /* the fill above went over the name gadget, and the title shows the index */
   if (g_name) RefreshGList(g_name, app.win, NULL, 1);
@@ -1146,7 +1144,14 @@ static void choose_pen(int v) {
 static void pick_color(int c) {
   int pen = *cur_pen(), began;
   if (pen == 0) {
-    set_status("Transparent shows the background. Choose another pen to recolour it.");
+    /* The background behind transparent pixels (the grid and preview; not
+       saved in the sprite). The same colour again goes back to paper. */
+    char t[96];
+    SV.bg = c == SV.bg ? -1 : c;
+    after_sprite_change();
+    if (SV.bg < 0) snprintf(t, sizeof t, "Background: paper. Choose a colour to see the sprite on it.");
+    else snprintf(t, sizeof t, "Background: %s. Choose it again for paper.", c64_color_names[SV.bg]);
+    set_status(t);
     return;
   }
   if (!cur_mc() || pen == 2) {
@@ -1751,11 +1756,6 @@ void sprite_page_button(UWORD code, WORD x, WORD y) {
     case H_MODE_MC: set_mode(1); break;
     case H_X2: toggle_expand("expandX"); break;
     case H_Y2: toggle_expand("expandY"); break;
-    case H_BG:
-      /* paper, then each colour */
-      SV.bg = SV.bg >= 15 ? -1 : SV.bg + 1;
-      after_sprite_change();
-      break;
     case H_DATA:
       SV.hex = !SV.hex;
       draw_data();
