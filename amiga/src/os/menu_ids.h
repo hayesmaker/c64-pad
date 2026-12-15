@@ -95,7 +95,11 @@ enum {
   M_TR_NEXT,
   M_TR_PREV,
   M_TR_PIN,
-  M_TR_PIN_BRUSH
+  M_TR_PIN_BRUSH,
+  /* Project: the project page's fields, as menu items (low res hides them) */
+  M_PROJ_NAME,
+  M_PROJ_NOTES,
+  M_PALETTE_0 /* + palette index */
 };
 
 /* Menu and item numbers, for OnMenu / OffMenu (bars count as items). */
@@ -105,7 +109,10 @@ enum {
   ITEM_IMPORT_CTM = 5,
   ITEM_IMPORT_KOALA = 6,
   ITEM_EXPORT = 7,
-  ITEM_CLOSE = 9
+  ITEM_PROJ_NAME = 9,
+  ITEM_PROJ_NOTES = 10,
+  ITEM_PALETTE = 11,
+  ITEM_CLOSE = 13
 };
 enum { MENU_PROJECT, MENU_EDIT, MENU_SPRITE, MENU_CHARS, MENU_CHARSET, MENU_MAP, MENU_TRACE, MENU_SETTINGS };
 enum {

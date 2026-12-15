@@ -30,6 +30,13 @@ int pro_gate(const char *feature);
 /* Settings > Show thumbnails, the automatic choice worked out for this
    screen (screen.c). */
 int thumbnails_on(void);
+/* Project > Palette ticks the project's palette (screen.c). */
+void palette_menu_update(void);
+/* Project > Name..., Notes... and Palette (pages.c): on low res screens the
+   project page leaves these fields out. */
+void project_edit_name(void);
+void project_edit_notes(void);
+void project_choose_palette(int index);
 
 /* Worksheet colours from docs/DESIGN.md (light theme), pens 0-10. */
 enum {

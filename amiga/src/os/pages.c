@@ -20,6 +20,7 @@
 #include "os/icons.h"
 #include "os/app.h"
 #include "os/ws.h"
+#include "os/dialog.h"
 #include "core/charmap.h"
 #include "core/charset.h"
 #include "core/sprites.h"
@@ -47,7 +48,9 @@ typedef struct Layout {
   WORD x0, y0, x1, y1; /* sheet interior */
   WORD content_y;      /* below the title row */
   WORD label_w, field_h;
-  int narrow; /* fields stacked one per row (low resolution screens) */
+  int narrow; /* low resolution screens: Program and Designed stacked; the
+                 name, palette and notes are in the Project menu instead,
+                 leaving the room to the lists */
   /* the four fields: name, program, date designed, palette */
   WORD lx[4], fx[4], fy[4], fw[4];
   WORD swatch_x, swatch_y, swatch_h; /* the palette's 16 colours */
@@ -102,16 +105,14 @@ static void layout_page(int draw) {
     avail = (WORD)(lay.x1 - lay.x0 - lay.label_w);
     for (i = 0; i < 4; i++) {
       lay.lx[i] = lay.x0;
-      lay.fy[i] = (WORD)(lay.content_y + 2 + i * (lay.field_h + 3));
+      lay.fy[i] = (WORD)(lay.content_y + 2);
       lay.fw[i] = avail;
     }
+    lay.fy[F_DATE] = (WORD)(lay.fy[F_PROGRAM] + lay.field_h + 3);
     if (date_w < avail) lay.fw[F_DATE] = date_w;
-    if (pal_w < avail) lay.fw[F_PALETTE] = pal_w;
-    /* the colours go under the palette */
-    lay.swatch_x = (WORD)(lay.x0 + lay.label_w);
-    lay.swatch_y = (WORD)(lay.fy[F_PALETTE] + lay.field_h + 2);
-    lay.swatch_h = 5;
-    lay.below_fields = (WORD)(lay.swatch_y + lay.swatch_h + 6);
+    (void)pal_w;
+    lay.swatch_h = 0;
+    lay.below_fields = (WORD)(lay.fy[F_DATE] + lay.field_h + 6);
   }
   for (i = 0; i < 4; i++) lay.fx[i] = (WORD)(lay.lx[i] + lay.label_w);
 }
@@ -363,12 +364,15 @@ static void create_gadgets(void) {
   ng.ng_VisualInfo = app.vi;
   ng.ng_Height = lay.field_h;
 
-  ng.ng_LeftEdge = lay.fx[F_NAME];
-  ng.ng_TopEdge = lay.fy[F_NAME];
-  ng.ng_Width = lay.fw[F_NAME];
-  ng.ng_GadgetID = GID_NAME;
-  app.g_name = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
-                                (ULONG)field_seen[0], GTST_MaxChars, 200, TAG_END);
+  app.g_name = app.g_palette = NULL;
+  if (!lay.narrow) {
+    ng.ng_LeftEdge = lay.fx[F_NAME];
+    ng.ng_TopEdge = lay.fy[F_NAME];
+    ng.ng_Width = lay.fw[F_NAME];
+    ng.ng_GadgetID = GID_NAME;
+    app.g_name = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
+                                  (ULONG)field_seen[0], GTST_MaxChars, 200, TAG_END);
+  }
 
   ng.ng_LeftEdge = lay.fx[F_PROGRAM];
   ng.ng_TopEdge = lay.fy[F_PROGRAM];
@@ -384,12 +388,14 @@ static void create_gadgets(void) {
   app.g_date = g = CreateGadget(STRING_KIND, g, &ng, GTST_String,
                                 (ULONG)field_seen[2], GTST_MaxChars, 10, TAG_END);
 
-  ng.ng_LeftEdge = lay.fx[F_PALETTE];
-  ng.ng_TopEdge = lay.fy[F_PALETTE];
-  ng.ng_Width = lay.fw[F_PALETTE];
-  ng.ng_GadgetID = GID_PALETTE;
-  app.g_palette = g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels,
-                                   (ULONG)palette_labels, GTCY_Active, active, TAG_END);
+  if (!lay.narrow) {
+    ng.ng_LeftEdge = lay.fx[F_PALETTE];
+    ng.ng_TopEdge = lay.fy[F_PALETTE];
+    ng.ng_Width = lay.fw[F_PALETTE];
+    ng.ng_GadgetID = GID_PALETTE;
+    app.g_palette = g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels,
+                                     (ULONG)palette_labels, GTCY_Active, active, TAG_END);
+  }
 
   if (!g) {
     FreeGadgets(app.glist);
@@ -407,12 +413,14 @@ static void sync_fields(void) {
   struct Gadget *gs[3];
   int i;
   /* only the project page has these fields (other pages have gadgets too) */
-  if (!app.project || !app.glist || !app.g_name || !app.g_program || !app.g_date) return;
+  if (!app.project || !app.glist || !app.g_program || !app.g_date) return;
   gs[0] = app.g_name;
   gs[1] = app.g_program;
   gs[2] = app.g_date;
   for (i = 0; i < 3; i++) {
-    const char *now = string_of(gs[i]);
+    const char *now;
+    if (!gs[i]) continue; /* the name, on low res screens: Project > Name... */
+    now = string_of(gs[i]);
     char *utf8;
     int changed;
     if (strcmp(now, field_seen[i]) == 0) continue;
@@ -600,11 +608,12 @@ static void draw_project(void) {
   draw_button(x1, (WORD)(lay.y0 - 3), "Save as...", 0, HIT_SAVE_AS);
 
   for (i = 0; i < 4; i++) {
+    if (lay.narrow && (i == F_NAME || i == F_PALETTE)) continue;
     draw_text(lay.lx[i], (WORD)(lay.fy[i] + 3), PEN_MUTED, field_labels[lay.narrow][i]);
   }
 
   /* the palette's 16 colours */
-  {
+  if (!lay.narrow) {
     WORD sw = (WORD)((x1 - lay.swatch_x) / 16);
     if (sw > 10) sw = 10;
     if (sw >= 3) {
@@ -617,15 +626,17 @@ static void draw_project(void) {
   }
 
   y = lay.below_fields;
-  draw_text(x0, y, PEN_MUTED, "Notes");
-  s = c64_text(app.project, "notes", &len);
-  c64_to_latin1(s, len, notes, sizeof notes, 0);
-  if (notes[0]) {
-    wrap_text((WORD)(x0 + lay.label_w), x1, y, 2, PEN_TEXT, notes);
-  } else {
-    draw_text((WORD)(x0 + lay.label_w), y, PEN_RULE, "(none)");
+  if (!lay.narrow) {
+    draw_text(x0, y, PEN_MUTED, "Notes");
+    s = c64_text(app.project, "notes", &len);
+    c64_to_latin1(s, len, notes, sizeof notes, 0);
+    if (notes[0]) {
+      wrap_text((WORD)(x0 + lay.label_w), x1, y, 2, PEN_TEXT, notes);
+    } else {
+      draw_text((WORD)(x0 + lay.label_w), y, PEN_RULE, "(none)");
+    }
+    y = (WORD)(y + lh * 2 + 6);
   }
-  y = (WORD)(y + lh * 2 + 6);
 
   colw = (WORD)((x1 - x0 - 24) / 3);
   draw_asset_column(x0, (WORD)(x0 + colw), y, lay.status_y,
@@ -947,14 +958,7 @@ void page_gadget(struct Gadget *g, UWORD code) {
     return;
   }
   if (g->GadgetID == GID_PALETTE) {
-    if (code < C64_PALETTE_COUNT &&
-        c64_project_set_palette(app.project, c64_palettes[code].id) > 0) {
-      screen_set_palette(&c64_palettes[code]);
-      app.dirty = 1;
-      app.idle_ticks = 0;
-      app.status[0] = 0;
-      draw_status();
-    }
+    project_choose_palette(code);
     return;
   }
   sync_fields();
@@ -966,6 +970,68 @@ void page_gadget(struct Gadget *g, UWORD code) {
     }
   }
   draw_status();
+}
+
+/* ---- Project > Name..., Notes... and Palette */
+
+static void project_changed(void) {
+  app.dirty = 1;
+  app.idle_ticks = 0;
+  app.status[0] = 0;
+}
+
+void project_choose_palette(int index) {
+  if (!app.project || index < 0 || index >= C64_PALETTE_COUNT) return;
+  if (c64_project_set_palette(app.project, c64_palettes[index].id) > 0) {
+    screen_set_palette(&c64_palettes[index]);
+    project_changed();
+    if (app.g_palette) GT_SetGadgetAttrs(app.g_palette, app.win, NULL, GTCY_Active, index, TAG_END);
+    /* the pages draw in the palette's pens: they change colour by themselves */
+    draw_status();
+  }
+}
+
+void project_edit_name(void) {
+  char buf[256];
+  char *utf8;
+  if (!app.project) return;
+  sync_fields();
+  field_latin1("name", buf, sizeof buf);
+  if (prompt_text("Project name", "Name", buf, 201, 0) != 1) return;
+  utf8 = c64_from_latin1(buf);
+  if (!utf8) return;
+  if (c64_project_set_text(app.project, "name", utf8) > 0) {
+    project_changed();
+    strcpy(field_seen[0], buf);
+    if (app.g_name) GT_SetGadgetAttrs(app.g_name, app.win, NULL, GTST_String, (ULONG)buf, TAG_END);
+    set_status("Project renamed.");
+  }
+  free(utf8);
+}
+
+/* The notes may hold line breaks; the prompt is one line, so they only
+   become spaces when the notes are changed. */
+void project_edit_notes(void) {
+  char was[1024], buf[1024];
+  char *utf8;
+  size_t len;
+  const char *s;
+  if (!app.project) return;
+  s = c64_text(app.project, "notes", &len);
+  if (c64_to_latin1(s, len, was, sizeof was, 1) >= sizeof was - 1) {
+    message("These notes are too long to edit here: edit them in the tablet or desktop app.");
+    return;
+  }
+  strcpy(buf, was);
+  if (prompt_text("Project notes", "Notes", buf, sizeof buf, 1) != 1 || strcmp(buf, was) == 0) return;
+  utf8 = c64_from_latin1(buf);
+  if (!utf8) return;
+  if (c64_project_set_text(app.project, "notes", utf8) > 0) {
+    project_changed();
+    if (app.page == PAGE_PROJECT) page_draw();
+    set_status(buf[0] ? "Notes saved." : "Notes cleared.");
+  }
+  free(utf8);
 }
 
 void page_tick(void) {

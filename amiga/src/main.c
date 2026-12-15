@@ -82,7 +82,14 @@ static void menu_pick(UWORD code) {
     case M_THUMBNAILS: toggle_thumbnails(1); break;
     case M_AUTOSAVE: toggle_autosave(); break;
     case M_ICONS: toggle_icons(); break;
+    case M_PROJ_NAME: project_edit_name(); break;
+    case M_PROJ_NOTES: project_edit_notes(); break;
     default:
+      if ((ULONG)GTMENUITEM_USERDATA(item) >= M_PALETTE_0 &&
+          (ULONG)GTMENUITEM_USERDATA(item) < M_PALETTE_0 + C64_PALETTE_COUNT) {
+        project_choose_palette((int)((ULONG)GTMENUITEM_USERDATA(item) - M_PALETTE_0));
+        break;
+      }
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_MAP) map_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));

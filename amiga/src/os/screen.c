@@ -59,6 +59,17 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) PRO_LABEL("Import Koala picture..."), NULL, 0, 0, (APTR)M_IMPORT_KOALA},
     {NM_ITEM, (STRPTR) "Export...", (STRPTR) "E", 0, 0, (APTR)M_EXPORT},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "Name...", NULL, 0, 0, (APTR)M_PROJ_NAME},
+    {NM_ITEM, (STRPTR) "Notes...", NULL, 0, 0, (APTR)M_PROJ_NOTES},
+    {NM_ITEM, (STRPTR) "Palette", NULL, 0, 0, NULL},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~1L, (APTR)(M_PALETTE_0 + 0)},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~2L, (APTR)(M_PALETTE_0 + 1)},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~4L, (APTR)(M_PALETTE_0 + 2)},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~8L, (APTR)(M_PALETTE_0 + 3)},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~16L, (APTR)(M_PALETTE_0 + 4)},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~32L, (APTR)(M_PALETTE_0 + 5)},
+    {NM_SUB, (STRPTR) "", NULL, CHECKIT, ~64L, (APTR)(M_PALETTE_0 + 6)},
+    {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Close project", (STRPTR) "W", 0, 0, (APTR)M_CLOSE},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "About...", NULL, 0, 0, (APTR)M_ABOUT},
@@ -188,6 +199,7 @@ void screen_set_palette(const C64Palette *pal) {
   app.pal = pal;
   if (!app.scr) return;
   for (i = 0; i < 16; i++) set_rgb(&app.scr->ViewPort, PEN_C64(i), pal->rgb[i]);
+  palette_menu_update();
 }
 
 /* Menu titles, long and short (for low resolution screens). */
@@ -305,7 +317,13 @@ int screen_open(void) {
     struct NewMenu *nm;
     for (nm = new_menus; nm->nm_Type != NM_END; nm++) {
       int on;
-      if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = thumbnails_on();
+      if (nm->nm_Type == NM_SUB && (ULONG)nm->nm_UserData >= M_PALETTE_0 &&
+          (ULONG)nm->nm_UserData < M_PALETTE_0 + C64_PALETTE_COUNT) {
+        /* Project > Palette: the names, and the project's ticked */
+        const C64Palette *pal = &c64_palettes[(ULONG)nm->nm_UserData - M_PALETTE_0];
+        nm->nm_Label = (STRPTR)pal->name;
+        on = app.pal == pal;
+      } else if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = thumbnails_on();
       else if ((ULONG)nm->nm_UserData == M_AUTOSAVE) on = app.prefs.autosave;
       else if ((ULONG)nm->nm_UserData == M_ICONS) on = app.prefs.icons;
       else continue;
@@ -354,6 +372,20 @@ int screen_reopen(void) {
   return 1;
 }
 
+/* Project > Palette ticks the project's palette. */
+void palette_menu_update(void) {
+  int i;
+  if (!app.win || !app.menus) return;
+  ClearMenuStrip(app.win);
+  for (i = 0; i < C64_PALETTE_COUNT; i++) {
+    struct MenuItem *it = ItemAddress(app.menus, FULLMENUNUM(MENU_PROJECT, ITEM_PALETTE, i));
+    if (!it) continue;
+    if (app.pal == &c64_palettes[i]) it->Flags |= CHECKED;
+    else it->Flags &= ~CHECKED;
+  }
+  ResetMenuStrip(app.win, app.menus);
+}
+
 void menus_update(void) {
   if (!app.win || !app.menus) return;
   trace_menu_target(NULL, NULL, 0);
@@ -362,9 +394,11 @@ void menus_update(void) {
   map_menus_update();
   trace_menus_update();
   {
-    static const int need_project[] = {ITEM_SAVE, ITEM_SAVE_AS, ITEM_IMPORT_CTM, ITEM_IMPORT_KOALA, ITEM_CLOSE};
+    static const int need_project[] = {ITEM_SAVE,      ITEM_SAVE_AS,    ITEM_IMPORT_CTM, ITEM_IMPORT_KOALA,
+                                       ITEM_PROJ_NAME, ITEM_PROJ_NOTES, ITEM_PALETTE,    ITEM_CLOSE};
     int i, sheet = app.page == PAGE_SPRITES || app.page == PAGE_CHARS || app.page == PAGE_MAP;
-    for (i = 0; i < 5; i++) {
+    palette_menu_update();
+    for (i = 0; i < 8; i++) {
       if (app.project) OnMenu(app.win, FULLMENUNUM(MENU_PROJECT, need_project[i], NOSUB));
       else OffMenu(app.win, FULLMENUNUM(MENU_PROJECT, need_project[i], NOSUB));
     }
