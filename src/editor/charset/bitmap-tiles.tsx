@@ -1,3 +1,4 @@
+import { ProBadge, proGate } from '@/components/pro'
 import {
   CHARSET_SIZE,
   CHAR_BYTES,
@@ -55,16 +56,17 @@ export function BitmapTiles({
           variant="outline"
           size="sm"
           disabled={size >= MAX_BITMAP_TILES}
-          onClick={() =>
+          onClick={proGate('Bitmap charsets past 256 tiles', () =>
             onChange((cs) =>
               resizeCharset(
                 cs,
                 Math.min(MAX_BITMAP_TILES, charsetSize(cs) + STEP),
               ),
-            )
-          }
+            ),
+          )}
         >
           Add {STEP}
+          <ProBadge />
         </Button>
         <Button
           variant="outline"

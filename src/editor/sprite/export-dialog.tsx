@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { IS_PRO, RUN_ON_C64 } from '@/edition'
+import { proGate, showProDialog } from '@/components/pro'
 import { Download, Play } from 'lucide-react'
 import { COLOR_NAMES } from '@/c64/palette'
 import {
@@ -40,34 +42,42 @@ type RangeChoice = 'all' | 'current' | 'custom'
 type Tab = 'run' | 'export'
 
 /** The tab used last, kept while the app runs. */
-let lastTab: Tab = 'run'
+let lastTab: Tab = RUN_ON_C64 && IS_PRO ? 'run' : 'export'
 
-const FORMATS: ReadonlyArray<{ value: Format; label: string; about: string }> =
-  [
-    {
-      value: 'asm',
-      label: 'KickAss',
-      about:
-        'A KickAssembler program that shows the sprites (8 at a time): labelled .byte rows with a picture of each row.',
-    },
-    {
-      value: 'bin',
-      label: '.bin',
-      about:
-        'Raw bytes, 64 per sprite, ready for KickAssembler’s .import binary.',
-    },
-    {
-      value: 'spd',
-      label: 'SpritePad',
-      about:
-        'SpritePad .spd (version 1, readable by every SpritePad). Whole set.',
-    },
-    {
-      value: 'png',
-      label: 'PNG',
-      about: 'An image of the sprites for sharing.',
-    },
-  ]
+const FORMATS: ReadonlyArray<{
+  value: Format
+  label: string
+  about: string
+  /** Pro: named in the Free edition's dialog */
+  pro?: string
+}> = [
+  {
+    value: 'asm',
+    label: 'KickAss',
+    pro: 'KickAss export',
+    about:
+      'A KickAssembler program that shows the sprites (8 at a time): labelled .byte rows with a picture of each row.',
+  },
+  {
+    value: 'bin',
+    label: '.bin',
+    about:
+      'Raw bytes, 64 per sprite, ready for KickAssembler’s .import binary.',
+  },
+  {
+    value: 'spd',
+    label: 'SpritePad',
+    pro: 'SpritePad export',
+    about:
+      'SpritePad .spd (version 1, readable by every SpritePad). Whole set.',
+  },
+  {
+    value: 'png',
+    label: 'PNG',
+    pro: 'PNG export',
+    about: 'An image of the sprites for sharing.',
+  },
+]
 
 /** Run the sprites on the C64, or export them as files. */
 export function RunExportSpritesDialog({
@@ -89,13 +99,13 @@ export function RunExportSpritesDialog({
   onRun: () => void
   onClose: () => void
 }) {
-  const [tab, setTabState] = useState<Tab>(lastTab)
+  const [tab, setTabState] = useState<Tab>(RUN_ON_C64 ? lastTab : 'export')
   const setTab = (t: Tab) => {
     lastTab = t
     setTabState(t)
   }
   const last = set.sprites.length - 1
-  const [format, setFormat] = useState<Format>('asm')
+  const [format, setFormat] = useState<Format>(IS_PRO ? 'asm' : 'bin')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const [rangeChoice, setRangeChoice] = useState<RangeChoice>('all')
   const [from, setFrom] = useState('0')
@@ -153,6 +163,13 @@ export function RunExportSpritesDialog({
   const count = range ? range.to - range.from + 1 : 0
 
   const save = async () => {
+    const pro = IS_PRO
+      ? undefined
+      : FORMATS.find((f) => f.value === format)?.pro
+    if (pro) {
+      showProDialog(pro)
+      return
+    }
     setError(null)
     setSaving(true)
     try {
@@ -210,21 +227,25 @@ export function RunExportSpritesDialog({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Run & export · {set.name}</DialogTitle>
+          <DialogTitle>
+            {RUN_ON_C64 ? 'Run & export' : 'Export'} · {set.name}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             Run the sprites on the built-in C64, or export them as files.
           </DialogDescription>
         </DialogHeader>
 
-        <Segmented
-          label="Run or export"
-          value={tab}
-          options={[
-            { value: 'run', label: 'Run on C64' },
-            { value: 'export', label: 'Export files' },
-          ]}
-          onChange={setTab}
-        />
+        {RUN_ON_C64 && (
+          <Segmented
+            label="Run or export"
+            value={tab}
+            options={[
+              { value: 'run', label: 'Run on C64', pro: true },
+              { value: 'export', label: 'Export files' },
+            ]}
+            onChange={setTab}
+          />
+        )}
 
         {tab === 'run' && (
           <>
@@ -240,10 +261,10 @@ export function RunExportSpritesDialog({
                 Cancel
               </Button>
               <Button
-                onClick={() => {
+                onClick={proGate('Run on C64', () => {
                   onClose()
                   onRun()
-                }}
+                })}
               >
                 <Play aria-hidden="true" /> Run
               </Button>
@@ -257,7 +278,11 @@ export function RunExportSpritesDialog({
             <Segmented
               label="Format"
               value={format}
-              options={FORMATS.map(({ value, label }) => ({ value, label }))}
+              options={FORMATS.map(({ value, label, pro }) => ({
+                value,
+                label,
+                pro: !!pro,
+              }))}
               onChange={setFormat}
             />
 

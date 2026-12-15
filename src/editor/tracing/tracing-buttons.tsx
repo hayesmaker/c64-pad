@@ -1,4 +1,5 @@
 import { Eye, EyeOff, Images } from 'lucide-react'
+import { proGate, proText } from '@/components/pro'
 import { ToolButton } from '../grid-parts'
 import type { LoadedTracing } from './use-tracing'
 
@@ -18,9 +19,9 @@ export function TracingButtons({
   return (
     <>
       <ToolButton
-        label="Tracing paper"
+        label={proText('Tracing paper')}
         pressed={open}
-        onClick={() => onOpen(!open)}
+        onClick={proGate('Tracing paper', () => onOpen(!open))}
       >
         <Images />
       </ToolButton>

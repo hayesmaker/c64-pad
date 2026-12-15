@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { proGate, proText } from '@/components/pro'
 import { createFileRoute } from '@tanstack/react-router'
 import { Download, FileUp, FolderInput, Redo2, Undo2 } from 'lucide-react'
 import {
@@ -124,12 +125,14 @@ function ProjectPage() {
                 description:
                   'Sprites, chars or a screen from an .aseprite file',
                 onSelect: aseprite.pick,
+                pro: true,
               },
               {
                 icon: FileUp,
                 label: 'Import CharPad',
                 description: 'A charset and screen from a CharPad .ctm file',
                 onSelect: charpad.pick,
+                pro: true,
               },
               {
                 icon: FileUp,
@@ -137,6 +140,7 @@ function ProjectPage() {
                 description:
                   'A bitmap charset and screen from a Koala .kla picture',
                 onSelect: koala.pick,
+                pro: true,
               },
               {
                 icon: FolderInput,
@@ -230,10 +234,11 @@ function ProjectPage() {
                   : undefined,
                 [
                   {
-                    label: 'Merge chars into new charset…',
+                    label: proText('Merge chars into new charset…'),
                     disabled: project.charsets.length < 2,
-                    onSelect: () =>
+                    onSelect: proGate('Merging charsets', () =>
                       setDialog({ kind: 'mergeChars', charset: cs }),
+                    ),
                   },
                 ],
               )}

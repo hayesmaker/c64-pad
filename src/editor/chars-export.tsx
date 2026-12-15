@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { IS_PRO } from '@/edition'
+import { showProDialog } from '@/components/pro'
 import { Download } from 'lucide-react'
 import { renderCharsetSheet } from '@/c64/render'
 import {
@@ -60,13 +62,28 @@ interface Output {
   size: string
 }
 
+/** The Pro formats (named in the Free edition's dialog). */
+const CHARSET_PRO: Partial<Record<string, string>> = {
+  asm: 'KickAss export',
+  png: 'PNG export',
+}
+const MAP_PRO: Partial<Record<string, string>> = {
+  asm: 'KickAss export',
+  koala: 'Koala export',
+  ctm: 'CharPad export',
+  png: 'PNG export',
+}
+
 function SaveFooter({
   fileName,
   output,
+  pro,
   onClose,
 }: {
   fileName: string
   output: Output | null
+  /** A Pro format (Free edition): its name, and Save explains instead */
+  pro?: string
   onClose: () => void
 }) {
   const [saving, setSaving] = useState(false)
@@ -85,6 +102,10 @@ function SaveFooter({
           disabled={saving || !output}
           onClick={() => {
             if (!output) return
+            if (pro) {
+              showProDialog(pro)
+              return
+            }
             setSaving(true)
             setError(null)
             void (async () => {
@@ -159,7 +180,7 @@ export function CharsetExportPanel({
   onClose: () => void
 }) {
   type Format = 'chars' | 'colours' | 'screen' | 'attributes' | 'asm' | 'png'
-  const [format, setFormat] = useState<Format>('asm')
+  const [format, setFormat] = useState<Format>(IS_PRO ? 'asm' : 'chars')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const bitmap = charset.mode === 'bitmap'
   const [scale, setScale] = useState(4)
@@ -236,12 +257,12 @@ export function CharsetExportPanel({
         label="Format"
         value={format}
         options={[
-          { value: 'asm', label: 'KickAss' },
+          { value: 'asm', label: 'KickAss', pro: true },
           { value: 'chars', label: 'Chars .bin' },
           { value: 'colours', label: 'Colours' },
           ...(bitmap ? [{ value: 'screen' as const, label: 'Screen' }] : []),
           { value: 'attributes', label: 'Attributes' },
-          { value: 'png', label: 'PNG' },
+          { value: 'png', label: 'PNG', pro: true },
         ]}
         onChange={setFormat}
       />
@@ -275,6 +296,7 @@ export function CharsetExportPanel({
       <SaveFooter
         fileName={fileName}
         output={outputs[format]}
+        pro={IS_PRO ? undefined : CHARSET_PRO[format]}
         onClose={onClose}
       />
     </>
@@ -353,7 +375,7 @@ export function MapExportPanel({
     | 'asm'
     | 'ctm'
     | 'png'
-  const [format, setFormat] = useState<Format>('asm')
+  const [format, setFormat] = useState<Format>(IS_PRO ? 'asm' : 'map')
   const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const bitmap = charset.mode === 'bitmap'
   const wide = wideTiles(charset)
@@ -500,7 +522,7 @@ export function MapExportPanel({
         label="Format"
         value={format}
         options={[
-          { value: 'asm', label: 'KickAss' },
+          { value: 'asm', label: 'KickAss', pro: true },
           {
             value: 'map',
             label: wide ? 'Map lo' : bitmap ? 'Map' : 'Map .bin',
@@ -510,12 +532,12 @@ export function MapExportPanel({
           ...(bitmap
             ? [
                 { value: 'screen' as const, label: 'Screen' },
-                { value: 'koala' as const, label: 'Koala' },
+                { value: 'koala' as const, label: 'Koala', pro: true },
               ]
             : []),
           { value: 'attributes', label: 'Attributes' },
-          { value: 'ctm', label: 'CharPad' },
-          { value: 'png', label: 'PNG' },
+          { value: 'ctm', label: 'CharPad', pro: true },
+          { value: 'png', label: 'PNG', pro: true },
         ]}
         onChange={setFormat}
       />
@@ -585,6 +607,7 @@ export function MapExportPanel({
       <SaveFooter
         fileName={fileName}
         output={outputs[format]}
+        pro={IS_PRO ? undefined : MAP_PRO[format]}
         onClose={onClose}
       />
     </>

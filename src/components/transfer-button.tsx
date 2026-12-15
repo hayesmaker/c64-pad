@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProBadge, proGate } from '@/components/pro'
 import { ArrowLeftRight } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,8 @@ export interface TransferOption {
   description: string
   /** Runs in the tap, after the modal closes (file pickers need the tap). */
   onSelect: () => void
+  /** A Pro feature: labelled PRO, and explained instead of run, in Free. */
+  pro?: boolean
 }
 
 /**
@@ -44,19 +47,23 @@ export function TransferButton({
           </DialogHeader>
           <div className="flex flex-col gap-2">
             {options.map(
-              ({ icon: Icon, label, description: about, onSelect }) => (
+              ({ icon: Icon, label, description: about, onSelect, pro }) => (
                 <button
                   key={label}
                   type="button"
                   onClick={() => {
                     setOpen(false)
-                    onSelect()
+                    if (pro) proGate(label, onSelect)()
+                    else onSelect()
                   }}
                   className="flex items-center gap-3 rounded-lg border border-rule px-3 py-2.5 text-left hover:border-primary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   <Icon aria-hidden="true" className="size-5 shrink-0" />
                   <span className="flex min-w-0 flex-col">
-                    <span className="font-medium">{label}</span>
+                    <span className="font-medium">
+                      {label}
+                      {pro && <ProBadge />}
+                    </span>
                     <span className="text-xs text-muted-foreground">
                       {about}
                     </span>

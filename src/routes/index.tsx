@@ -9,6 +9,7 @@ import {
 import { Cloud, EllipsisVertical, FileUp, Plus } from 'lucide-react'
 import { createProject, renameProject } from '@/c64/project'
 import { newId } from '@/c64/ids'
+import { APP_TITLE } from '@/edition'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
 import { Breadcrumbs } from '@/components/worksheet/breadcrumbs'
 import { ConfirmDialog, PromptDialog } from '@/components/dialogs'
@@ -341,6 +342,10 @@ function Projects() {
           ))}
         </ul>
       )}
+
+      <p className="mt-10 text-center text-xs text-muted-foreground">
+        {APP_TITLE}
+      </p>
 
       <PromptDialog
         open={dialog?.kind === 'new'}

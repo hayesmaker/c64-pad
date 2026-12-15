@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { RUN_ON_C64 } from '@/edition'
 import {
   Binary,
   Maximize2,
@@ -249,7 +250,10 @@ export function SpriteDesigner({
           >
             <Maximize2 />
           </ToolButton>
-          <ToolButton label="Run & export" onClick={() => setExporting(true)}>
+          <ToolButton
+            label={RUN_ON_C64 ? 'Run & export' : 'Export'}
+            onClick={() => setExporting(true)}
+          >
             <MonitorPlay />
           </ToolButton>
           <ToolButton

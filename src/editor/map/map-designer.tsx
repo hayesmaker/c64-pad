@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { RUN_ON_C64 } from '@/edition'
 import { Maximize2, MonitorPlay, PanelLeft, Redo2, Undo2 } from 'lucide-react'
 import { copyRegion, fillRect, setMapBlank } from '@/c64/charmap'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
@@ -360,7 +361,10 @@ export function MapDesigner({
           >
             <Maximize2 />
           </ToolButton>
-          <ToolButton label="Run & export" onClick={() => setRunExport(true)}>
+          <ToolButton
+            label={RUN_ON_C64 ? 'Run & export' : 'Export'}
+            onClick={() => setRunExport(true)}
+          >
             <MonitorPlay />
           </ToolButton>
           <ToolButton

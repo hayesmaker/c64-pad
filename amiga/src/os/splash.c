@@ -104,7 +104,7 @@ void splash_begin(void) {
   }
   y = (WORD)(y + band + 10);
   centred(y, PEN_TEXT, TAGLINE);
-  snprintf(t, sizeof t, "version %s", APP_VERSION);
+  snprintf(t, sizeof t, "%s \267 version %s", APP_EDITION, APP_VERSION);
   centred((WORD)(y + lh), PEN_MUTED, t);
 
   /* the progress bar and what is being read */

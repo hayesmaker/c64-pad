@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Upload the files scripts/release.sh built to itch.io with butler, one
+# channel per platform and edition. Mark the Free channels as demo files on
+# the itch page (Edit game > Uploads) so they download without paying.
+#
+# Usage: ITCH_TARGET=<user>/<game> scripts/itch-push.sh [--dry-run]
+#
+# Run `butler login` once first. Nothing is uploaded with --dry-run.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+: "${ITCH_TARGET:?Set ITCH_TARGET=<itch user>/<game page>}"
+version=$(node -p "require('./package.json').version")
+dir="release/$version"
+dry=()
+[[ ${1:-} == --dry-run ]] && dry=(--dry-run)
+
+push() {
+  local file=$1 channel=$2
+  if [[ ! -f $dir/$file ]]; then
+    echo "Missing $dir/$file: run scripts/release.sh first" >&2
+    exit 1
+  fi
+  butler push "${dry[@]}" "$dir/$file" "$ITCH_TARGET:$channel" --userversion "$version"
+}
+
+for edition in Free Pro; do
+  lower=$(echo "$edition" | tr '[:upper:]' '[:lower:]')
+  push "C64-Pad-$edition-$version-web.zip" "web-$lower"
+  push "C64-Pad-$edition-$version.apk" "android-$lower"
+  push "C64-Pad-$edition-$version.lha" "amiga-$lower"
+done

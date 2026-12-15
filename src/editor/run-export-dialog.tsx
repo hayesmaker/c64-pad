@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { IS_PRO, RUN_ON_C64 } from '@/edition'
+import { proGate } from '@/components/pro'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,7 +17,7 @@ import type { ReactNode } from 'react'
 type Tab = 'run' | 'export'
 
 /** The tab used last, kept while the app runs (shared by every worksheet). */
-let lastTab: Tab = 'run'
+let lastTab: Tab = RUN_ON_C64 && IS_PRO ? 'run' : 'export'
 
 /**
  * "Run & export": run the asset on the built-in C64, or export it as files.
@@ -35,7 +37,7 @@ export function RunExportDialog({
   exportPanel: ReactNode
   onClose: () => void
 }) {
-  const [tab, setTabState] = useState<Tab>(lastTab)
+  const [tab, setTabState] = useState<Tab>(RUN_ON_C64 ? lastTab : 'export')
   const setTab = (t: Tab) => {
     lastTab = t
     setTabState(t)
@@ -47,20 +49,24 @@ export function RunExportDialog({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Run & export · {title}</DialogTitle>
+          <DialogTitle>
+            {RUN_ON_C64 ? 'Run & export' : 'Export'} · {title}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             Run on the built-in C64, or export as files.
           </DialogDescription>
         </DialogHeader>
-        <Segmented
-          label="Run or export"
-          value={tab}
-          options={[
-            { value: 'run', label: 'Run on C64' },
-            { value: 'export', label: 'Export files' },
-          ]}
-          onChange={setTab}
-        />
+        {RUN_ON_C64 && (
+          <Segmented
+            label="Run or export"
+            value={tab}
+            options={[
+              { value: 'run', label: 'Run on C64', pro: true },
+              { value: 'export', label: 'Export files' },
+            ]}
+            onChange={setTab}
+          />
+        )}
         {tab === 'run' ? (
           <>
             <div className="flex flex-col gap-2 text-sm">
@@ -75,10 +81,10 @@ export function RunExportDialog({
                 Cancel
               </Button>
               <Button
-                onClick={() => {
+                onClick={proGate('Run on C64', () => {
                   onClose()
                   onRun()
-                }}
+                })}
               >
                 <Play aria-hidden="true" /> Run
               </Button>

@@ -1,11 +1,21 @@
 C64-Pad for Amiga
 =================
 
-Version 0.1.0, by @hayesmaker64
+@EDITION@ edition, version @VERSION@, by @hayesmaker64
 
 C64-Pad edits Commodore 64 graphics: sprites, charsets and screens. This is
 the AGA Amiga version of the tablet and desktop app, and it reads and writes
 the same .c64pad project files, so a project can move between them.
+
+
+Free and Pro
+------------
+
+The Free edition draws, saves and opens projects and exports raw .bin
+files. Pro adds the KickAss, SpritePad, CharPad and Koala exports, the
+CharPad and Koala imports, tracing paper and bitmap charsets past 256
+tiles. In Free they are marked "Pro" in the menus and lists. Projects are
+the same files in both.
 
 
 Requirements

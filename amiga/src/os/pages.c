@@ -1283,3 +1283,22 @@ void choose_projects_dir(void) {
 }
 
 void show_projects(void) { show_list(); }
+
+int pro_gate(const char *feature) {
+#if EDITION_PRO
+  (void)feature;
+  return 1;
+#else
+  char t[480];
+  snprintf(t, sizeof t,
+           "%s comes with C64-Pad Pro.\n\n"
+           "Pro adds the KickAss, SpritePad, CharPad and Koala\n"
+           "exports, the CharPad and Koala imports, tracing\n"
+           "paper and bitmap charsets past 256 tiles.\n\n"
+           "Free draws, saves and opens projects and exports\n"
+           "raw .bin files. Projects are the same files in both.",
+           feature);
+  message(t);
+  return 0;
+#endif
+}

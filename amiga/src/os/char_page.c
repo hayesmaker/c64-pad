@@ -1576,7 +1576,9 @@ void char_page_menu(int id) {
     case M_CS_MULTICOLOR:
     case M_CS_ECM:
     case M_CS_BITMAP: set_mode((CharsetMode)(id - M_CS_HIRES)); break;
-    case M_CS_ADD_TILES: resize_tiles(0); break;
+    case M_CS_ADD_TILES:
+      if (pro_gate("Bitmap charsets past 256 tiles")) resize_tiles(0);
+      break;
     case M_CS_TRIM_TILES: resize_tiles(1); break;
     case M_CS_NEW: char_new_charset(); break;
     case M_CS_DUP: duplicate_charset(); break;

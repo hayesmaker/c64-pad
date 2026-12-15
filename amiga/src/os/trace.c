@@ -479,6 +479,10 @@ int trace_menu(int id, const TraceTarget *t) {
   long v[4];
   if (id == M_TR_LOAD) {
     TracePic *pic;
+    if (!pro_gate("Tracing paper")) {
+      if (has) c64_trace_entry_free(&e);
+      return 0;
+    }
     if (!choose_picture(path)) {
       if (has) c64_trace_entry_free(&e);
       return 0;

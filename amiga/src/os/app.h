@@ -12,8 +12,20 @@
 #include "core/undo.h"
 
 #define APP_NAME "C64-Pad"
-#define APP_VERSION "0.1.0"
-#define APP_DATE "12.12.2026"
+/* APP_VERSION ("1.0.0-rc.1", from package.json), APP_VER ("1.0", for the
+   $VER string), APP_DATE and APP_EDITION ("Free" or "Pro"): written by the
+   Makefile into build/amiga/gen/version.h. */
+#include "version.h"
+
+/* Pro features. In the Free edition they stay in the menus and lists,
+   marked "· Pro", and using one says it comes with Pro (pro_gate). */
+#if EDITION_PRO
+#define PRO_LABEL(s) s
+#else
+#define PRO_LABEL(s) s " \267 Pro"
+#endif
+/* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
+int pro_gate(const char *feature);
 
 /* Worksheet colours from docs/DESIGN.md (light theme), pens 0-10. */
 enum {

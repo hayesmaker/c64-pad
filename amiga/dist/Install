@@ -1,4 +1,4 @@
-; $VER: Install-C64-Pad 0.1.0 (15.12.2026)
+; $VER: Install-C64-Pad @VER@ (@DATE@)
 ;
 ; Installs C64-Pad from the unpacked archive with Commodore's Installer
 ; (Workbench 3.0 and later). Run it from its icon in the C64-Pad drawer.

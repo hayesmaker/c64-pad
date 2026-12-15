@@ -22,7 +22,7 @@
 #include "os/pad.h"
 
 static const char version_tag[] __attribute__((used)) =
-    "$VER: " APP_NAME " " APP_VERSION " (" APP_DATE ")";
+    "$VER: " APP_NAME " " APP_VER " (" APP_DATE ") " APP_EDITION " " APP_VERSION;
 
 struct IntuitionBase *IntuitionBase;
 struct GfxBase *GfxBase;
@@ -69,7 +69,7 @@ static void menu_pick(UWORD code) {
     case M_IMPORT_KOALA: import_file(1); break;
     case M_CLOSE: project_close(); break;
     case M_ABOUT:
-      message(APP_NAME " " APP_VERSION "\n"
+      message(APP_NAME " " APP_EDITION " " APP_VERSION "\n"
               "by @hayesmaker64\n\n"
               "Cross platform C64 assets IDE.\n"
               "Edit sprites, charsets and screens\n\n"

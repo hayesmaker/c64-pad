@@ -285,6 +285,19 @@ static int wrap(const char *text, char lines[][96], int max_lines, WORD w) {
 
 /* ---- the dialog */
 
+/* The Pro formats, and their names for pro_gate. */
+static const char *pro_format(int f) {
+  switch (f) {
+    case F_SP_ASM:
+    case F_CH_ASM:
+    case F_MAP_ASM: return "KickAss export";
+    case F_SP_SPD: return "SpritePad export";
+    case F_MAP_KOALA: return "Koala export";
+    case F_MAP_CTM: return "CharPad export";
+  }
+  return NULL;
+}
+
 static void add_format(int f, const char *label) {
   E.fmts[E.n_fmts] = f;
   E.labels[E.n_fmts++] = (STRPTR)label;
@@ -313,15 +326,15 @@ static int setup(void) {
     E.range_labels[1] = (STRPTR)E.cur_label;
     E.range_labels[2] = (STRPTR) "From... to";
     E.range_labels[3] = NULL;
-    add_format(F_SP_ASM, "KickAss");
+    add_format(F_SP_ASM, PRO_LABEL("KickAss"));
     add_format(F_SP_BIN, ".bin");
-    add_format(F_SP_SPD, "SpritePad");
+    add_format(F_SP_SPD, PRO_LABEL("SpritePad"));
   } else if (app.page == PAGE_CHARS) {
     JNode *list = j_get(app.project, "charsets");
     if (!list || list->type != J_ARRAY || app.cv.cs < 0 || (size_t)app.cv.cs >= list->u.arr.n) return 0;
     E.kind = K_CHARSET;
     E.asset = E.cs = list->u.arr.items[app.cv.cs];
-    add_format(F_CH_ASM, "KickAss");
+    add_format(F_CH_ASM, PRO_LABEL("KickAss"));
     add_format(F_CH_CHARS, "Chars .bin");
     add_format(F_CH_COLOURS, "Colours");
     if (bitmap_cs()) add_format(F_CH_SCREEN, "Screen");
@@ -338,7 +351,7 @@ static int setup(void) {
     map_view_start(&E.kx, &E.ky);
     E.colours = E.charset = 1;
     E.attributes = c64_charset_has_attributes(E.cs);
-    add_format(F_MAP_ASM, "KickAss");
+    add_format(F_MAP_ASM, PRO_LABEL("KickAss"));
     if (c64_charset_wide_tiles(E.cs)) {
       add_format(F_MAP, "Screen lo");
       add_format(F_MAP_HI, "Screen hi");
@@ -348,15 +361,19 @@ static int setup(void) {
     add_format(F_MAP_COLOURS, "Colours");
     if (bitmap_cs()) {
       add_format(F_MAP_SCREEN, "Screen");
-      add_format(F_MAP_KOALA, "Koala");
+      add_format(F_MAP_KOALA, PRO_LABEL("Koala"));
     }
     add_format(F_MAP_ATTRS, "Attributes");
-    add_format(F_MAP_CTM, "CharPad");
+    add_format(F_MAP_CTM, PRO_LABEL("CharPad"));
   } else {
     return 0;
   }
   base_name(E.asset, E.base);
   if (E.cs) base_name(E.cs, E.cs_base);
+#if !EDITION_PRO
+  /* Free: the first format it can save */
+  while (E.fi + 1 < E.n_fmts && pro_format(E.fmts[E.fi])) E.fi++;
+#endif
   /* the default: a KickAss program and the .bins it imports */
   E.style = 1;
   E.also_bins = 1;
@@ -510,6 +527,7 @@ static int do_export(void) {
   const char *ext = extension(f);
   long from = 0, to = 0;
   memset(bins, 0, sizeof bins);
+  if (pro_format(f) && !pro_gate(pro_format(f))) return 0;
   read_ints();
   if (E.kind == K_SPRITES && f != F_SP_SPD) {
     from = E.range == 0 ? 0 : E.range == 1 ? E.current : E.from;
@@ -915,6 +933,7 @@ static int confirm_import(const char *title, const char *file, const ImportPlan 
 
 void import_file(int koala) {
   const char *title = koala ? "Import Koala picture" : "Import CharPad project";
+  if (!pro_gate(koala ? "Importing Koala pictures" : "Importing CharPad projects")) return;
   char path[PATH_MAX_LEN], file[108], text[320], base[80], cs_name[96], map_name[96];
   char *bytes, *utf8;
   size_t len;
