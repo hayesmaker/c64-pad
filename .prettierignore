@@ -5,3 +5,4 @@ dist
 android
 src/routeTree.gen.ts
 public/c64
+amiga/build

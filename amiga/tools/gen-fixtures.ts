@@ -2095,11 +2095,29 @@ cell 1 0 0 0
           { width: tw, height: th },
           settings,
         )
-        const input = [iw, ih, tw, th, crop.top, crop.bottom, crop.left, crop.right, size, settings.customPercent, settings.anchor, settings.nudge.x, settings.nudge.y]
+        const input = [
+          iw,
+          ih,
+          tw,
+          th,
+          crop.top,
+          crop.bottom,
+          crop.left,
+          crop.right,
+          size,
+          settings.customPercent,
+          settings.anchor,
+          settings.nudge.x,
+          settings.nudge.y,
+        ]
         lines.push(
           `place ${input.join(' ')} => ${[p.source.x, p.source.y, p.source.width, p.source.height, p.target.x, p.target.y, p.target.width, p.target.height, p.scaleX, p.scaleY].join(' ')}`,
         )
-        const sc = pl.sizeCheck({ width: iw, height: ih }, { width: tw, height: th }, crop)
+        const sc = pl.sizeCheck(
+          { width: iw, height: ih },
+          { width: tw, height: th },
+          crop,
+        )
         lines.push(
           `size ${[iw, ih, tw, th, crop.top, crop.bottom, crop.left, crop.right].join(' ')} => ${[sc.width, sc.height, sc.wider, sc.taller].join(' ')}`,
         )
@@ -2123,15 +2141,21 @@ cell 1 0 0 0
   let b = createCharmap({ charsetId: tcs.id, name: 'B', width: 3, height: 3 })
   let c = createCharmap({ charsetId: tcs.id, name: 'C', width: 40, height: 30 })
   const codes = noise(24, 90, 6)
-  codes.forEach((v, i) => (a = setCell(a, i % 6, Math.floor(i / 6), v + 64 * (i % 3))))
+  codes.forEach(
+    (v, i) => (a = setCell(a, i % 6, Math.floor(i / 6), v + 64 * (i % 3))),
+  )
   b = { ...b, blank: 2 }
-  noise(9, 91, 4).forEach((v, i) => (b = setCell(b, i % 3, Math.floor(i / 3), v)))
+  noise(9, 91, 4).forEach(
+    (v, i) => (b = setCell(b, i % 3, Math.floor(i / 3), v)),
+  )
   for (let i = 0; i < 1200; i++) c = setCell(c, i % 40, Math.floor(i / 40), 1)
   const maps = [a, b, c]
   const tp = createProject({ name: 'Tracing', charsets: [tcs], maps }, NOW)
   writeFileSync(join(outDir, 'tracing.c64pad'), exportProjectFile(tp))
   const mapIndex = (id: string) => maps.findIndex((m) => m.id === id)
-  const pinsText = (prefs: { pins: Record<number, { mapId: string; x: number; y: number }> }) =>
+  const pinsText = (prefs: {
+    pins: Record<number, { mapId: string; x: number; y: number }>
+  }) =>
     Object.entries(prefs.pins)
       .map(([ch, s]) => `${ch}:${mapIndex(s.mapId)}:${s.x}:${s.y}`)
       .join(',') || '-'
@@ -2161,8 +2185,12 @@ cell 1 0 0 0
           lines.push(
             `sources ${list} ${ch} ${ecm ? 1 : 0} ${pin} => ${src.length} ${src
               .slice(0, 6)
-              .map((s) => `${mapIndex(s.mapId)}:${s.x}:${s.y}:${s.pinned ? 1 : 0}`)
-              .join(',')} ${src.length ? `${mapIndex(src[src.length - 1].mapId)}:${src[src.length - 1].x}:${src[src.length - 1].y}` : '-'}`,
+              .map(
+                (s) => `${mapIndex(s.mapId)}:${s.x}:${s.y}:${s.pinned ? 1 : 0}`,
+              )
+              .join(
+                ',',
+              )} ${src.length ? `${mapIndex(src[src.length - 1].mapId)}:${src[src.length - 1].x}:${src[src.length - 1].y}` : '-'}`,
           )
         }
   const pinSets = ['-', '1:0:2:3,5:1:0:0,7:0:5:0,9:2:39:29', '3:0:0:3,4:0:1:1']
@@ -2190,9 +2218,15 @@ cell 1 0 0 0
       [0, 4, 2, 1],
       [1, 1, 1, 0],
     ]) {
-      const brush = { width: 3, height: 2, cells: Uint16Array.of(2, 65, 1, 2, 7, 129) }
+      const brush = {
+        width: 3,
+        height: 2,
+        cells: Uint16Array.of(2, 65, 1, 2, 7, 129),
+      }
       const r = ct.pinBrush(pinsOf(pins), maps[m], brush, x, y, ecm === 1)
-      lines.push(`brush ${pins} ${m} ${x} ${y} ${ecm} => ${pinsText(r.prefs)} ${r.pinned.join(',') || '-'}`)
+      lines.push(
+        `brush ${pins} ${m} ${x} ${y} ${ecm} => ${pinsText(r.prefs)} ${r.pinned.join(',') || '-'}`,
+      )
     }
   }
   writeFileSync(join(outDir, 'tracing.txt'), lines.join('\n') + '\n')
