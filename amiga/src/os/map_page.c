@@ -257,13 +257,15 @@ static void layout(void) {
     L.sh_y = (WORD)(L.br_y + L.lh + 8);
     while (L.vis_rows > 1 && L.sh_y + L.vis_rows * L.spitch_y > L.status_y - 6) L.vis_rows--;
   } else {
-    /* fewer sheet rows (paged with ^ and v) if the map would get too short */
+    /* fewer sheet rows (paged with ^ and v) if the map would get too short:
+       a row at a time, keeping 3 while the map still shows 8 char rows */
     for (;;) {
       L.sh_y = (WORD)(L.status_y - 6 - L.vis_rows * L.spitch_y);
       L.br_y = (WORD)(L.sh_y - 6 - L.lh - 4);
       view_h = (WORD)(L.br_y - 6 - L.sb - 2 - L.content_y);
-      if (L.vis_rows <= 2 || view_h >= 12 * 8 * L.unit) break;
-      L.vis_rows /= 2;
+      if (L.vis_rows <= 1 || view_h >= 12 * 8 * L.unit) break;
+      if (L.vis_rows <= 3 && view_h >= 8 * 8 * L.unit) break;
+      L.vis_rows--;
     }
   }
   L.sh_x = (WORD)(L.x0 + L.label_w);
@@ -1996,6 +1998,7 @@ void map_page_button(UWORD code, WORD x, WORD y) {
     case H_PAGE_UP:
     case H_PAGE_DOWN:
       MV.sheet_top += hit == H_PAGE_UP ? -L.vis_rows : L.vis_rows;
+      if (MV.sheet_top > sheet_rows() - L.vis_rows) MV.sheet_top = sheet_rows() - L.vis_rows;
       if (MV.sheet_top < 0) MV.sheet_top = 0;
       draw_chars();
       break;
