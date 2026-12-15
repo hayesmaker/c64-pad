@@ -14,6 +14,7 @@ import {
 } from '@/c64/charset'
 import {
   charsetBinsImport,
+  charsetBinsProgram,
   exportCharAttributes,
   exportCharColors,
   exportCharpadCtm,
@@ -25,6 +26,7 @@ import {
   exportMapHigh,
   exportMapKickAss,
   mapBinsImport,
+  mapBinsProgram,
   renderMapImage,
   wideTiles,
 } from './chars'
@@ -85,8 +87,60 @@ describe('KickAssembler source', () => {
     const { cs } = sample()
     const asm = exportCharsetKickAss(cs, { projectName: 'RI' })
     expect(asm).toContain('.label level_tiles_d022 = 9')
-    expect(asm).toContain('.align $800')
     expect(asm).toContain('.byte $01,$02,$03,$04,$05,$06,$07,$08  // char $01')
+  })
+
+  it('is a program: BasicUpstart, code that shows it, then the data', () => {
+    const { cs, map } = sample()
+    const charset = exportCharsetKickAss(cs, { projectName: 'RI' })
+    expect(charset).toContain('BasicUpstart2(start)')
+    expect(charset).toContain('        lda #$1e  // screen $0400, chars $3800')
+    expect(charset).toContain('* = $3800 "Charset"\nlevel_tiles_chars:')
+    expect(charset).toContain('* = chars_skipped "Data"')
+    expect(charset).toContain(
+      '        lda level_tiles_colours,x  // its colour',
+    )
+    expect(charset).not.toContain('.align $800')
+    const asm = exportMapKickAss(map, cs, { projectName: 'RI' })
+    expect(asm).toContain('BasicUpstart2(start)')
+    expect(asm).toContain('        lda #<level_1_data')
+    expect(asm).toContain('        lda (csrc),y  // its colour RAM')
+    expect(asm.indexOf('* = $4000 "Data"')).toBeLessThan(
+      asm.indexOf('level_1_data:'),
+    )
+    // No charset: the ROM chars.
+    const bare = exportMapKickAss(map, cs, {
+      projectName: 'RI',
+      charset: false,
+    })
+    expect(bare).toContain('lda #$15  // screen $0400, the ROM chars')
+  })
+
+  it('makes programs of the .bin imports too, without the commented examples', () => {
+    const { cs } = sample()
+    const screen = createCharmap({ charsetId: cs.id, width: 40, height: 25 })
+    const asm = mapBinsProgram(
+      screen,
+      cs,
+      { map: 'm.bin', colours: 'c.bin', charsetChars: 'cs-chars.bin' },
+      { projectName: 'P' },
+    )
+    expect(asm).toContain('BasicUpstart2(start)')
+    expect(asm).toContain('map_data:\n    .import binary "m.bin"')
+    expect(asm).toContain(
+      '* = $3800 "Charset"\nlevel_tiles_chars:\n    .import binary "cs-chars.bin"',
+    )
+    expect(asm).not.toContain('//     lda map_data + 750,x')
+    expect(asm).not.toContain('//     sta $d018')
+    const charset = charsetBinsProgram(
+      cs,
+      { chars: 'c.bin', colours: 'k.bin' },
+      { projectName: 'P' },
+    )
+    expect(charset).toContain('BasicUpstart2(start)')
+    expect(charset).toContain(
+      '        lda level_tiles_colours,x  // its colour',
+    )
   })
 
   it('writes the map with size labels, colours and the charset', () => {

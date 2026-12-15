@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { IS_PRO, RUN_ON_C64 } from '@/edition'
+import { proGate, showProDialog } from '@/components/pro'
 import { Download, Play } from 'lucide-react'
 import { COLOR_NAMES } from '@/c64/palette'
 import {
@@ -6,6 +8,7 @@ import {
   exportSpritesKickAss,
   exportSpritesSpd,
   renderSpriteSheet,
+  spritesBinsProgram,
   spritesImport,
 } from '@/export/sprites'
 import { IndexedCanvas } from '@/components/c64/indexed-canvas'
@@ -23,9 +26,12 @@ import {
 import { indexedImageToPng } from '@/platform/png'
 import { usePalette } from '@/components/c64/palette-context'
 import { safeFileName, saveFile } from '@/platform/save-file'
+import { zipFiles } from '@/platform/zip'
 import { AsmCode } from '../asm-code'
+import { AsmStyleToggle } from '../chars-export'
 import { ImportCode } from '../import-code'
 import { Segmented } from '../segmented'
+import type { AsmStyle } from '../chars-export'
 import type { PadByte, SpriteRange } from '@/export/sprites'
 import type { C64Color } from '@/c64/palette'
 import type { Project } from '@/c64/project'
@@ -36,34 +42,41 @@ type RangeChoice = 'all' | 'current' | 'custom'
 type Tab = 'run' | 'export'
 
 /** The tab used last, kept while the app runs. */
-let lastTab: Tab = 'run'
+let lastTab: Tab = RUN_ON_C64 && IS_PRO ? 'run' : 'export'
 
-const FORMATS: ReadonlyArray<{ value: Format; label: string; about: string }> =
-  [
-    {
-      value: 'bin',
-      label: '.bin',
-      about:
-        'Raw bytes, 64 per sprite, ready for KickAssembler’s .import binary.',
-    },
-    {
-      value: 'asm',
-      label: 'KickAss',
-      about:
-        'KickAssembler source: labelled .byte rows with a picture of each row.',
-    },
-    {
-      value: 'spd',
-      label: 'SpritePad',
-      about:
-        'SpritePad .spd (version 1, readable by every SpritePad). Whole set.',
-    },
-    {
-      value: 'png',
-      label: 'PNG',
-      about: 'An image of the sprites for sharing.',
-    },
-  ]
+const FORMATS: ReadonlyArray<{
+  value: Format
+  label: string
+  about: string
+  /** Pro: named in the Free edition's dialog */
+  pro?: string
+}> = [
+  {
+    value: 'asm',
+    label: 'KickAss',
+    about:
+      'A KickAssembler program that shows the sprites (8 at a time): labelled .byte rows with a picture of each row.',
+  },
+  {
+    value: 'bin',
+    label: '.bin',
+    about:
+      'Raw bytes, 64 per sprite, ready for KickAssembler’s .import binary.',
+  },
+  {
+    value: 'spd',
+    label: 'SpritePad',
+    pro: 'SpritePad export',
+    about:
+      'SpritePad .spd (version 1, readable by every SpritePad). Whole set.',
+  },
+  {
+    value: 'png',
+    label: 'PNG',
+    pro: 'PNG export',
+    about: 'An image of the sprites for sharing.',
+  },
+]
 
 /** Run the sprites on the C64, or export them as files. */
 export function RunExportSpritesDialog({
@@ -85,13 +98,14 @@ export function RunExportSpritesDialog({
   onRun: () => void
   onClose: () => void
 }) {
-  const [tab, setTabState] = useState<Tab>(lastTab)
+  const [tab, setTabState] = useState<Tab>(RUN_ON_C64 ? lastTab : 'export')
   const setTab = (t: Tab) => {
     lastTab = t
     setTabState(t)
   }
   const last = set.sprites.length - 1
-  const [format, setFormat] = useState<Format>('bin')
+  const [format, setFormat] = useState<Format>('asm')
+  const [asmStyle, setAsmStyle] = useState<AsmStyle>('bins')
   const [rangeChoice, setRangeChoice] = useState<RangeChoice>('all')
   const [from, setFrom] = useState('0')
   const [to, setTo] = useState(String(last))
@@ -125,13 +139,18 @@ export function RunExportSpritesDialog({
     () => (format === 'spd' ? exportSpritesSpd(set, screenColor) : null),
     [format, set, screenColor],
   )
-  const asm = useMemo(
-    () =>
-      format === 'asm' && range
-        ? exportSpritesKickAss(set, { range, pad, projectName: project.name })
-        : null,
-    [format, set, range, pad, project.name],
-  )
+  const baseName = `${safeFileName(project.name)}-${safeFileName(set.name)}`
+  const asm = useMemo(() => {
+    if (format !== 'asm' || !range) return null
+    const options = {
+      range,
+      projectName: project.name,
+      background: screenColor,
+    }
+    return asmStyle === 'bins'
+      ? spritesBinsProgram(set, `${baseName}.bin`, options)
+      : exportSpritesKickAss(set, { ...options, pad })
+  }, [format, asmStyle, set, range, pad, project.name, screenColor, baseName])
   const sheet = useMemo(
     () =>
       format === 'png' && range
@@ -140,10 +159,16 @@ export function RunExportSpritesDialog({
     [format, set, range, columns],
   )
 
-  const baseName = `${safeFileName(project.name)}-${safeFileName(set.name)}`
   const count = range ? range.to - range.from + 1 : 0
 
   const save = async () => {
+    const pro = IS_PRO
+      ? undefined
+      : FORMATS.find((f) => f.value === format)?.pro
+    if (pro) {
+      showProDialog(pro)
+      return
+    }
     setError(null)
     setSaving(true)
     try {
@@ -157,7 +182,20 @@ export function RunExportSpritesDialog({
             exportSpritesBin(set, range, pad),
           )
         if (format === 'asm' && asm)
-          saved = await saveFile(`${baseName}.asm`, asm, 'text/plain')
+          saved =
+            asmStyle === 'bins'
+              ? await saveFile(
+                  `${baseName}.zip`,
+                  zipFiles([
+                    { name: `${baseName}.asm`, data: asm },
+                    {
+                      name: `${baseName}.bin`,
+                      data: exportSpritesBin(set, range, pad),
+                    },
+                  ]),
+                  'application/zip',
+                )
+              : await saveFile(`${baseName}.asm`, asm, 'text/plain')
         if (format === 'png' && sheet) {
           const png = await indexedImageToPng(sheet, {
             scale,
@@ -176,7 +214,10 @@ export function RunExportSpritesDialog({
     }
   }
 
-  const about = FORMATS.find((f) => f.value === format)?.about
+  const about =
+    format === 'asm' && asmStyle === 'bins'
+      ? 'A KickAssembler program that imports the sprites .bin and shows the sprites (8 at a time). Saved as a .zip with the .bin, ready to assemble.'
+      : FORMATS.find((f) => f.value === format)?.about
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -185,21 +226,25 @@ export function RunExportSpritesDialog({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Run & export · {set.name}</DialogTitle>
+          <DialogTitle>
+            {RUN_ON_C64 ? 'Run & export' : 'Export'} · {set.name}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             Run the sprites on the built-in C64, or export them as files.
           </DialogDescription>
         </DialogHeader>
 
-        <Segmented
-          label="Run or export"
-          value={tab}
-          options={[
-            { value: 'run', label: 'Run on C64' },
-            { value: 'export', label: 'Export files' },
-          ]}
-          onChange={setTab}
-        />
+        {RUN_ON_C64 && (
+          <Segmented
+            label="Run or export"
+            value={tab}
+            options={[
+              { value: 'run', label: 'Run on C64', pro: true },
+              { value: 'export', label: 'Export files' },
+            ]}
+            onChange={setTab}
+          />
+        )}
 
         {tab === 'run' && (
           <>
@@ -215,10 +260,10 @@ export function RunExportSpritesDialog({
                 Cancel
               </Button>
               <Button
-                onClick={() => {
+                onClick={proGate('Run on C64', () => {
                   onClose()
                   onRun()
-                }}
+                })}
               >
                 <Play aria-hidden="true" /> Run
               </Button>
@@ -232,7 +277,11 @@ export function RunExportSpritesDialog({
             <Segmented
               label="Format"
               value={format}
-              options={FORMATS.map(({ value, label }) => ({ value, label }))}
+              options={FORMATS.map(({ value, label, pro }) => ({
+                value,
+                label,
+                pro: !!pro,
+              }))}
               onChange={setFormat}
             />
 
@@ -308,6 +357,10 @@ export function RunExportSpritesDialog({
               <ImportCode
                 code={() => spritesImport(set, `${baseName}.bin`, { range })}
               />
+            )}
+
+            {format === 'asm' && (
+              <AsmStyleToggle value={asmStyle} onChange={setAsmStyle} />
             )}
 
             {format === 'asm' && asm && <AsmCode text={asm} maxLines={40} />}
@@ -390,7 +443,9 @@ export function RunExportSpritesDialog({
               <span className="mr-auto self-center font-mono text-xs text-muted-foreground">
                 {format === 'spd'
                   ? `${baseName}.spd · ${spd?.bytes.length ?? 0} bytes`
-                  : `${baseName}.${format} · ${count} sprite(s)${format === 'bin' ? ` · ${count * 64} bytes` : ''}`}
+                  : format === 'asm' && asmStyle === 'bins'
+                    ? `${baseName}.zip · .asm + .bin · ${count} sprite(s)`
+                    : `${baseName}.${format} · ${count} sprite(s)${format === 'bin' ? ` · ${count * 64} bytes` : ''}`}
               </span>
               <Button variant="outline" onClick={onClose}>
                 Cancel

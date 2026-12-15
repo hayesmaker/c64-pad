@@ -24,7 +24,7 @@ describe('project', () => {
   it('starts with a sprite set, a charset and a map using it', () => {
     const p = createProject({ name: 'Star Patrol' }, now)
     expect(p.version).toBe(5)
-    expect(p.palette).toBe('colodore')
+    expect(p.palette).toBe('c64hq')
     expect(p.dateDesigned).toBe('2026-11-06')
     expect([p.spriteSets.length, p.charsets.length, p.maps.length]).toEqual([
       1, 1, 1,
@@ -35,7 +35,7 @@ describe('project', () => {
   it('switches the display palette', () => {
     const p = createProject()
     expect(setProjectPalette(p, 'pepto').palette).toBe('pepto')
-    expect(setProjectPalette(p, 'colodore')).toBe(p)
+    expect(setProjectPalette(p, 'c64hq')).toBe(p)
     expect(() => setProjectPalette(p, 'nope' as 'pepto')).toThrow(ModelError)
   })
 

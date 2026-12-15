@@ -42,3 +42,27 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  amiga:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: amiga
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      - name: Generated files match the TypeScript app
+        run: make gen && git diff --exit-code
+      - name: Core tests against fixtures written by the app's own code
+        run: make test
+      - run: make
+      - uses: actions/upload-artifact@v7
+        with:
+          name: C64-Pad-amiga
+          path: amiga/build/amiga/C64-Pad
+          retention-days: 14

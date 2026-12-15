@@ -87,3 +87,145 @@ my open source web based emulator: "c64-ready".
 ### Open questions
 
 - None currently.
+
+### Amiga Port:
+
+- An Amiga port should aim to be as feature full as possible to the native linux build. However some features should be left to last,
+  and almost certainly discarded for the port. Such as: Png tracing (amiga will likely struggle to load png images), cloud saving (my amiga is not network enabled currently and doubtful what cloud apis support amiga). Build and run: C64-ready won't run on Amiga, so no build for emulator is required.
+- Platform requirements: I have a real A1200 with 2MB chip and 128MB fast ram and an 030 processor clocked at 25Mhz. I also have a TheA1200 system with a Workbench (OS3.1 install) and a configurable amount of cpu/ram (25Mhz / 8MB Chip / 40MB Fast ram). Min spec should probably be something like a stock A1200 with some extra ram if possible, but if we go above it might be ok.
+- Output: Would like a Whdload / Workbench installable application.
+- Primary control method: Mouse
+- Future plans. Tight integration with a kickass compatible assembler which I'd also like to write for Amiga would be amazing. So I could start
+  writing and drawing C64 games in assembler on Amiga.
+
+#### Amiga decisions (agreed 2026-12-12)
+
+| Area          | Decision                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name          | **C64-Pad** (same as every other platform); archive `C64-Pad.lha`                                                                                                                                                                                                                                                                                                                                                |
+| Language      | **C**, cross-compiled on Linux (bebbo `m68k-amigaos-gcc` + OS 3.x NDK); 68k asm only for hotspots that profiling shows                                                                                                                                                                                                                                                                                           |
+| Toolchain     | **Docker image** wrapped by `make` in `amiga/`; same image in CI. Nothing installed system-wide                                                                                                                                                                                                                                                                                                                  |
+| Code location | **`amiga/`** folder in this repo, own Makefile                                                                                                                                                                                                                                                                                                                                                                   |
+| Min spec      | **AGA A1200, 68020, Kickstart/OS 3.1, 4 MB fast RAM**. Dev machines: real A1200 030/25 + 128 MB fast; TheA1200 (25 MHz, 8 MB chip, 40 MB fast)                                                                                                                                                                                                                                                                   |
+| Screen        | **Own AGA screen**, chosen by the user with the ASL screen-mode requester (stored in prefs); layout adapts to 256 or 512+ lines and corrects for non-square pixels                                                                                                                                                                                                                                               |
+| Look          | **Worksheet look**, custom-drawn (paper sheet, double-rule titles, right-edge tabs), GadTools menu bar, ASL file requesters. Light theme only                                                                                                                                                                                                                                                                    |
+| Input         | Mouse first. **RMB erases over grids** (DPaint-like), opens menus everywhere else. Keyboard shortcuts (Amiga+S/Z, pens, cursor, zoom), mouse-wheel zoom (NewMouse), CD32/joystick pad via lowlevel.library                                                                                                                                                                                                       |
+| Projects      | **Full two-way `.c64pad` v5 JSON**: same files as tablet/desktop, moved by card or `Shared:`. Must follow future format bumps                                                                                                                                                                                                                                                                                    |
+| Saving        | **Projects drawer, autosave as a setting (off by default)**: each project is a `.c64pad` file in a projects drawer (default `C64-Pad/Projects`, set in prefs). Project > Save (Amiga+S); closing, opening or quitting asks to save. Settings > Autosave saves a moment after editing stops (too slow on a 030 with big projects to be the default, decided 2026-12-13). Open/Save As via ASL for files elsewhere |
+| File fidelity | **Byte-identical** to the app's `exportProjectFile` (key order, 2-space indent, base64). **v5 only**: older files are refused with a "resave in the app first" message                                                                                                                                                                                                                                           |
+| Projects page | **List first** (name, program, date, asset counts); thumbnails arrive with each worksheet's renderer in phases 2-4                                                                                                                                                                                                                                                                                               |
+| Limits        | **Full parity on loading** (bitmap charsets to 1024 tiles, maps to 1024×1024). New map and Resize stop at **256×256** on the Amiga (decided 2026-12-13 after the A1200 test: 1024×1024 is slow and far beyond a C64). Bigger maps from the app open, edit and can shrink. Memory-checked: clear "not enough memory" message, undo history trimmed first when low                                                 |
+| Exports       | raw `.bin`, KickAss source, SpritePad `.spd`, CharPad `.ctm`, Koala `.kla`; must be **byte-identical** to the TS app's output (shared fixtures)                                                                                                                                                                                                                                                                  |
+| Imports       | CharPad `.ctm`, Koala `.kla`. Aseprite not ported                                                                                                                                                                                                                                                                                                                                                                |
+| Tracing       | Late phase, **via datatypes** (ILBM on 3.1, plus PNG/GIF/JPEG where those datatypes are installed), remapped to grey UI pens                                                                                                                                                                                                                                                                                     |
+| Dropped       | Cloud sync, Run on C64 / `.prg` build (c64-ready can't run on Amiga), PNG export, Aseprite import                                                                                                                                                                                                                                                                                                                |
+| Install       | Workbench install: LHA + Installer script + icons, **plus an entry in the AmigaVision launcher**                                                                                                                                                                                                                                                                                                                 |
+| Dev loop      | Build on Linux, `make deploy` copies into `~/Amiberry/HardDrives/Shared` (= `Shared:` / `DH2:` in Amiberry). Never write into `AmigaVision.hdf` from the host                                                                                                                                                                                                                                                    |
+| Real hardware | Amiberry day to day; real A1200 checks at **milestones**, when the machine is set up (not every phase)                                                                                                                                                                                                                                                                                                           |
+
+#### Amiga architecture
+
+- **`amiga/src/core/`**: portable C with no OS calls. Ported from `src/c64`, `src/export`, `src/import/{charpad,koala}` and `src/storage/project-file.ts`: model, v5 JSON read/write, encoders, undo history. Also compiled with host `gcc` for unit tests against the TS app's fixtures.
+- **`amiga/src/os/`**: Intuition/graphics/GadTools/ASL/datatypes layer: screen and palette (16 C64 colours + UI pens), worksheet drawing, input, prefs (`ENVARC:C64-Pad.prefs`).
+- One draw path for grids (pen fills per zoomed cell, dirty-rect redraws) so speed is measurable on the 030/25 early.
+
+#### Amiga phases (each usable on its own)
+
+0. **Toolchain + loop**: `amiga/` skeleton, Docker build, `make deploy` to `Shared:`, host-side core tests, CI build job. Ends with a window that opens on the Amiga.
+1. **Shell**: screen-mode requester + prefs, palette, worksheet frame and tabs, menus, project list, open/save `.c64pad` v5, memory checks.
+2. **Sprite Worksheet**: hires/MC, shared MC1/MC2, overlays, animation preview, X/Y expand, undo. _Real-hardware milestone (speed on 030/25)._
+   - Done (2026-12-12): sprite core and undo, tested against the app; the worksheet (grid, pens, palette, tools with tooltips, data bytes, preview, strip, menus, choosing and playing an existing animation). Tested in Amiberry.
+   - Outstanding, deferred to start phase 3 (do before phase 7):
+     - Animation editor: create, name, speed, loop/ping-pong, add/remove/reorder frames (core functions exist in `sprites.c`; no UI yet).
+     - "Overlay with sprite…": pair with an existing sprite (only "Add hi-res overlay" and "Separate" have UI).
+     - Rename a sprite set (only new/duplicate/delete in the Sprite menu).
+     - Sprite set thumbnails in the project page's asset column.
+     - Sprite page low-res (narrow) layout.
+     - Real-hardware milestone: speed on the 030/25, incl. drawing, project load and autosave time on a big project (Rainbow-Islands-CE, 370KB).
+3. **Character Worksheet**: hires, MC, ECM, MC bitmap (to 1024 tiles), PETSCII starters, char attributes.
+   - 3a. Character core, tested against the app (no screen work): `core/charset.c` from `c64/charset.ts` (mode changes with the app's colour clean-up, per-char colour and MC flag, bitmap screen colours, attributes and names, copy/swap/rotate, bitmap resize 256–1024), add/duplicate/delete charsets with the maps-using-it checks, undo for charsets. An edit script run by the app and the C code, compared byte for byte.
+   - 3b. The worksheet screen: first move the parts shared with the sprite page (pixel grid, tool rail, pens/palette, tooltips, data bytes, title row) out of `sprite_page.c`. Then an 8×8 grid (4×8 MC), the charset sheet (16 per row; 256 chars ≈ 256×128 px in PAL hires; bitmap tiles beyond 256 scroll), pens per mode (ECM backgrounds, bitmap screen colours), tools incl. rotate (hires only).
+   - 3c. Attributes (set per char, name values), mode switching with the maps warning, PETSCII starters, new/duplicate/delete/rename charsets, charset thumbnails on the project page; then the deferred sprite items and the real-A1200 speed check for phases 2 and 3.
+     - Done in 3c so far: a dialog module (a text prompt and a list chooser), Chars menu (swap, attribute, name attribute, show attributes), Charset menu (mode with the maps warning, add/trim bitmap tiles, PETSCII, clear all, new with a starter set, duplicate, rename, delete moving maps to another charset), an Attr button in the title row, Rename sprite set. The A1200 speed check for the char sheet passed (a 256-char background change is fine); redraws no longer repaint the whole window.
+     - Then: thumbnails on the project page (Settings > Show thumbnails, off by default) and the animation editor.
+       - Anim button: choose None, an animation or New animation.
+       - Edit opens a panel in place of the grid: speed, loop or ping-pong, frames to select, move and remove. Clicking a sprite in the strip adds a frame.
+       - Rename, Delete and Done sit in the title row. Edits are undoable.
+     - Then "Overlay with sprite..." (Sprite menu, a list of the sprites that can go on top).
+     - Then the low-res (narrow) layout, for screens too narrow for the left column:
+       - Menus: shorter titles (File, Set, Prefs) when the full ones run off the screen.
+       - Sprites: an extra rail tool (P) swaps the grid for the left column (name, mode, pens, palette, preview). Pen swatches sit beside the grid; clicking the chosen one opens its colours.
+       - Chars: Edit and Chars views (title button, Tab, or click the chosen char again). Edit has pen swatches beside the grid, with the mode row and palette below it.
+     - Then Sprite > Notes... (a one-line prompt; line breaks from the app become spaces only if the notes are changed). Phase 3 is done apart from the real-A1200 speed check for sprites.
+   - Decided in 3b: the sheet runs along the bottom at full width, 32 chars a row (16 if that doesn't fit), with room for 256 entries. Bitmap tiles past 256 page with < and >. In ECM it shows all 256 screen codes (the 64 chars on each background), where the app shows only the 64 chars. No see-through stipple: chars always have a real background colour. Exports/imports stay in phase 5; chars-with-maps checks wait for phase 4.
+   - 3b also brought: a Chars menu (Swap with..., Load PETSCII, Clear all), plus Edit > Copy/Paste for a char's pixels, colour and attribute.
+4. **Screen Worksheet**: maps to 1024×1024, brushes, Navigator, add/drop rows and columns, selection size readout.
+   - 4a. Map core, tested against the app (no screen work): `core/charmap.c` from `c64/charmap.ts` (cells, fill rectangle, flood fill, copy/paste regions, drop rows, resize with the 9 anchors, blank char, bitmap cell colours, ECM codes), new/duplicate/rename/delete maps. A map edit script run by the app and the C code, compared byte for byte. Undo keeps only the changed run of a map's cells, as it does for a charset's bytes.
+     - Done (2026-12-12). Not copied from the app: a cell colour slot outside 1-3 is refused (the app writes it into the next cell).
+   - 4b. The worksheet screen:
+     - Map view with zoom and scrolling (scroll bars, cursor keys, Hand tool).
+     - The char sheet along the bottom (shared with the char page) picks the brush; ECM background row.
+     - Tools: paint, erase, fill, pick, select. Grid on/off. Blank char.
+     - Map menu: new (name, size, charset), duplicate, rename, delete, switch charset (matching chars), next/previous map.
+     - One undo step per stroke: begin on mouse down, commit on mouse up, so a big map isn't copied for every cell.
+     - First cut done (2026-12-12), untested in Amiberry: cells are drawn from a cache of rendered codes (an off-screen bitmap of up to 96KB chip, blitted; pixel runs without it). Selecting shows the area and its size; what to do with it is 4c.
+   - 4c. Selection and brushes:
+     - Selection readout (size and position). Use as brush, clear area, drop rows.
+     - Edit > Copy/Paste of a region. Brushes tile on a grid from where the stroke started (as the app).
+     - Resize with an anchor (add and drop rows and columns). Navigator (a small whole-map view to move around).
+     - Bitmap cell colours (the Colour tool). Rulers.
+     - Speed check on the A1200: a big map (1024 wide) scrolls and paints.
+     - Done (2026-12-13), tested in Amiberry:
+       - Selection buttons in the brush row: Use as brush, Clear, Drop rows. Also in the Map menu, with B and Del.
+       - Edit > Copy turns the selection into the brush. Edit > Paste stamps the brush at the selection, else under the pointer.
+       - Block brushes tile from where the stroke started.
+       - Map > Resize map... asks for a size, then where the content stays (9 anchors).
+       - Colour tool (C, bitmap charsets only): its slot, palette and Char's own buttons replace the sheet. The right button gives a cell back the char's own colour.
+       - Rulers (R): column numbers above the map, row numbers beside it. On by default except in the narrow layout.
+       - Navigator (N): the whole map in place of the view, one pixel per cell in that char's commonest colour. Click or drag to place the view, and letting go returns to the map.
+       - The status line shows the screen RAM address for cells on the first screen (40x25).
+       - Not done: an outline under the pointer showing the brush's footprint (the app shows one).
+     - A1200 check (2026-12-13): existing projects' maps are fine. A 1024×1024 map was slow but semi-usable, which led to the 256×256 cap and autosave off by default.
+     - Also after the A1200 test: a zoom of 1/2 (8×4-pixel cells in PAL hires, so a whole 40×25 screen fits), and a startup splash. The splash shows the name in the C64 font, the 16 colours and a progress bar while the projects drawer is read. For now it waits for a click or key.
+5. **Exports and imports**: bin, KickAss, `.spd`, `.ctm`, `.kla` (incl. lo/hi map tables); `.ctm` and `.kla` imports. Byte-identical tests.
+   - 5a ✅ Export core (`core/export.c`): sprites (bin, KickAss, `.import` asm, `.spd`), charsets and maps (chars, colours, screen colours, attributes, lo/hi map tables, KickAss data or `.bin` imports), Koala and CharPad `.ctm` (v7, or v8 for wide tiles). The warnings match too. About 170 outputs from a second fixture project (`exports.c64pad`) are compared byte for byte with the app's.
+   - 5b ✅ Import core (`core/import.c`): CharPad `.ctm` v5-v9 (prototype v8 included) and Koala `.kla`/`.koa`. Each read gives a plan with the app's facts, notes and errors. Building it adds the charset and map exactly as the app does. Tests cover 30 files, including the app's own `.ctm` and Koala exports read back, damaged and refused files, and the saved project after each import.
+   - 5c Export and import UI, written and waiting for an Amiberry test.
+     - Project > Export... (Amiga+E) acts on the worksheet's sprite set, charset or map. It has the app's formats and options (no PNG): sprite range and 64th byte, KickAss as raw bytes or `.bin` imports, the map's colour RAM, attributes and charset, and the Koala screen start (from the view, as the app does). Then an ASL save requester.
+     - Amiga extras: KickAss with `.bin` imports can save the `.bin` files beside the `.asm`, named after it. Default file names are cut to 30 characters for FFS.
+     - Project > Import CharPad project... / Import Koala picture...: an ASL requester, then what the file holds and what changes on the way in, and whether to add the map too. The new charset or map opens.
+     - 5c tested in Amiberry. Saving KickAss with its .bin files hung the export window and crashed Amiberry on exit: a 4 KB stack overflowing under the ASL and DOS calls. Fixed with a 64 KB stack (libnix `__stack`).
+     - The KickAss exports of charsets and maps, in the app and on the Amiga, are now complete KickAssembler programs: BasicUpstart, code that shows the charset or the map's top left screen, then the data. Checked with KickAss and VICE against the app's renderer, pixel for pixel, and on real exports by the user.
+     - KickAss with `.bin` imports is now the default export for sprite sets, charsets and maps. The app saves one `.zip` holding the `.asm` and every `.bin` it imports (`platform/zip.ts`, stored, no dependency); the Amiga saves them in the chosen drawer. Sprites have a program too: the data at $2000 (VIC bank 0, 128 sprites at most), showing up to 8 of the range side by side with their colours, modes, expansion and overlays. Checked with KickAss and c64-ready, pixel for pixel, and byte for byte against the app through the fixtures.
+6. **Extras**: tracing via datatypes, CD32 pad, wheel zoom polish.
+   - 6a ✅ Tracing core (`core/tracing.c`), tested against the app (no screen work). 633 cases from the app's own code (`tracing.txt`), plus the sidecar round trip, the dither and the sampling tables:
+     - Placement from `editor/tracing/placement.ts`: crop, size (1:1, width, height, fit, stretch, custom %), the 9 anchors, nudge, follow a map resize.
+     - Char tracing from `char-tracing.ts`: the cells a char sits in, the pin first, shift to a cell, pins moved or dropped with a map's rows, pin a brush.
+     - Sampling tables: which image pixel each screen pixel of a grid shows, worked out once per redraw. There's no FPU on the 030, so no floating point per pixel.
+     - Settings saved in a sidecar file beside the project (`<project>.c64pad.traces`): per sprite and map, the image's path and its settings; per charset, the pins and how they show. The image stays where it is (not copied), as Amiga disks are small. The app keeps its tracings on the device too, never in projects.
+   - 6b. Loading images with datatypes: ILBM on 3.1, PNG/GIF/JPEG where those datatypes are installed. Read as RGB (picture.datatype 43+) or bitmap plus colour map (3.1). Kept as 8-bit grey, shrunk on load past 640×512 to save memory.
+   - 6c. Showing it: grey in the 5 free UI pens (11-15), opacity as an ordered dither, over the drawing or only on empty pixels. A Trace panel or menu per worksheet: load, remove, show/hide, size, anchor, nudge (cursor keys), crop, opacity, layer. Chars: step through the cells, pin.
+   - 6b and 6c ✅ (`os/trace.c`, `ws_trace_area` in `ws.c`); loading tested in Amiberry:
+     - A Trace menu on every worksheet in place of a panel: it works the same in the narrow layout. Load picture..., Remove, Show, Only under empty pixels, Opacity (25-100%), Size (actual, fit width/height, fit inside, stretch, custom %), Place (9 anchors, which reset the nudge as in the app), Nudge... (and Alt+cursor, Shift for 8), Crop..., Reset placement.
+     - Chars: the picture is the screen's. Next/Previous cell (Alt+right/left), Pin char to this cell, and the status line says which cell it's traced from. On the map, Pin chars in the selection pins each char to its cell (the app's Pin tool).
+     - Tracings live in one file, `ENVARC:C64-Pad.traces`, keyed by asset id: a sidecar beside each project would pass FFS's 30-character names.
+     - Drawing reads each screen row, puts grey in where the dither allows, and writes it back (ReadPixelLine8/WritePixelLine8). On the grids only inside cells, so the lines stay.
+     - Loading: the 3.1 way first (the picture's planes and colours, HAM/EHB too), picture.datatype 43's RGB only for true colour. Laying a picture out in V43 mode with no screen crashed 43.41 on AGA.
+     - The navigator shows the trace too. Undo and redo of a resize or dropped rows move the trace, the pins and the view with the content (the map page notes those steps by `undo_step_seq`, as the app's map-shift.ts does). Tested in Amiberry.
+     - Test pictures: `Shared:C64-Pad/Samples/Trace/` (a Round 8-1 screen, the whole map at 320x2048 to test shrinking, Zen-chan at 4x).
+   - 6d ✅ Wheel zoom polish on every worksheet (wheel scrolls, Ctrl+wheel zooms at the pointer), then the CD32 pad (lowlevel.library): d-pad moves a cursor over the grid, red paints, blue erases, shoulders change pen.
+     - Tested in Amiberry (the pad's d-pad and buttons). Wheel: the map scrolls (Shift: sideways), Ctrl+wheel zooms keeping the cell under the pointer; over the map's chars it scrolls them a row. The char page steps a char (a row over the sheet), the sprite page a sprite (a frame in an animation), stopping at the ends.
+     - CD32 pad (`os/pad.c`): polled at 50 Hz with ReadJoyPort on port 2, it moves the real pointer (IECLASS_NEWPOINTERPOS) and presses the real buttons (IECLASS_RAWMOUSE) through input.device, so strokes, tips and readouts need nothing new. D-pad a cell at a time on a grid (repeats when held), a few pixels off it; while drawing it stays on the grid, and on the map scrolls at the view's edge. Red: left button, blue: right (erase), shoulders: pen (map: brush char), green/yellow: Undo/Redo. A plain joystick works too: fire paints, a second button erases.
+7. **Packaging**: LHA, Installer script, icons, AmigaVision launcher entry. _Real-hardware milestone (A1200 + TheA1200)._
+   - Tested in Amiberry: installing, the icons, and project icons that open their project. `make lha` builds `build/C64-Pad.lha`; `make deploy-lha` unpacks it into `Shared:C64-Pad-Install` to try the installer.
+   - The archive unpacks to a `C64-Pad` drawer (with its icon) holding the program, `ReadMe` (MultiView), `Install`, an empty `Projects` drawer and `Icons/` (the drawer and project icons the installer and program copy). It runs from there without installing.
+   - Icons: classic OS 2/3.1 `.info` files in the Workbench's first 4 pens, drawn for hires pixels by `tools/make-icons.py` (a sheet with a sprite for the program, a page with a heart for projects, drawers, ReadMe, Install). They show on any 3.x Workbench, NewIcons and GlowIcons setups too.
+   - Projects get icons: saving gives a `.c64pad` file an icon if it has none, from `PROGDIR:Icons/Project` with the program as its default tool (Settings > Save icons, on by default). Save under a new name moves the icon. Project names are cut to 18 characters so `<name>.c64pad.info` fits FFS's 30.
+   - Starting with a project: a project icon double-clicked (or shift-clicked with C64-Pad's) or a file named in the Shell opens it.
+   - Installer script (`dist/Install`, Commodore Installer 43): asks for the drawer to install into, makes `C64-Pad` there with its icon, copies the program, ReadMe and icons; the Projects drawer is made once and never touched again, so updating keeps projects. Warns when lowlevel.library 40 is missing (no pad).
+   - AmigaVision: dropped from the installer. Tested in Amiberry: it wrote `C64-Pad.run`/`.txt` beside the main menu's own entries in `AGS:`, but the launcher (now AVS, with `.avs` menus and `AVS.conf.base`) didn't list it. The user will ask AmigaVision's maintainers whether they'd bundle C64-Pad themselves.
+
+#### Amiga open questions
+
+- How AmigaVision builds its launcher menu: a `.run` and `.txt` in `AGS:` didn't show up in its AVS launcher, so the installer doesn't try. Left to AmigaVision's maintainers.
+- ~~Default undo depth per asset on a 4 MB machine~~: decided in phase 2. 100 steps per asset (as the app), within a memory budget of 1/8 of free memory clamped to 64KB–1MB, oldest steps dropped first. A step keeps only the changed part (about 200 bytes for a pen stroke).

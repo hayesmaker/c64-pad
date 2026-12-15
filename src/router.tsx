@@ -1,4 +1,7 @@
-import { createRouter as createTanStackRouter } from '@tanstack/react-router'
+import {
+  createHashHistory,
+  createRouter as createTanStackRouter,
+} from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
 import { installFlushOnHide } from './storage/sessions'
 
@@ -9,6 +12,11 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
+    // itch.io serves the app from a folder it chooses: routes go in the hash
+    ...(import.meta.env.VITE_WEB_TARGET === 'itch' &&
+    typeof window !== 'undefined'
+      ? { history: createHashHistory() }
+      : {}),
   })
 
   return router

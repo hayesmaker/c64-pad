@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { ProBadge } from '@/components/pro'
 
 /** Two-or-more option toggle in the worksheet style. */
 export function Segmented<TValue extends string>({
@@ -11,7 +12,13 @@ export function Segmented<TValue extends string>({
 }: {
   label: string
   value: TValue
-  options: ReadonlyArray<{ value: TValue; label: string; disabled?: boolean }>
+  options: ReadonlyArray<{
+    value: TValue
+    label: string
+    disabled?: boolean
+    /** A Pro feature: labelled PRO in the Free edition. */
+    pro?: boolean
+  }>
   onChange: (value: TValue) => void
   size?: 'sm' | 'md'
   /** Lay the options out in rows of this many (default: one row). */
@@ -48,6 +55,7 @@ export function Segmented<TValue extends string>({
           )}
         >
           {o.label}
+          {o.pro && <ProBadge />}
         </button>
       ))}
     </div>

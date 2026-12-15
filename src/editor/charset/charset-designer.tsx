@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { RUN_ON_C64 } from '@/edition'
 import {
   Binary,
   Maximize2,
@@ -269,7 +270,10 @@ export function CharsetDesigner({
           >
             <Maximize2 />
           </ToolButton>
-          <ToolButton label="Run & export" onClick={() => setRunExport(true)}>
+          <ToolButton
+            label={RUN_ON_C64 ? 'Run & export' : 'Export'}
+            onClick={() => setRunExport(true)}
+          >
             <MonitorPlay />
           </ToolButton>
           <ToolButton

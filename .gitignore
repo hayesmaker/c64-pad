@@ -2,6 +2,7 @@
 node_modules
 .DS_Store
 dist
+!amiga/dist/
 dist-ssr
 *.local
 .env
@@ -20,3 +21,4 @@ public/c64/
 # Playwright
 test-results/
 playwright-report/
+/release/

@@ -69,6 +69,8 @@ test('a bitmap charset grows past 256 tiles, in pages, and maps paint them', asy
   await expect(dialog).toContainText('-map-lo.bin · 1000 bytes')
   await dialog.getByRole('button', { name: 'Map hi' }).click()
   await expect(dialog).toContainText('-map-hi.bin · 1000 bytes')
+  // KickAss imports both: lo, hi, colours, screen and the chars (the
+  // program's own text is checked in src/export/chars.test.ts)
   await dialog.getByRole('button', { name: 'KickAss' }).click()
-  await expect(dialog).toContainText('_hi:')
+  await expect(dialog).toContainText('.asm + 5 .bin files')
 })

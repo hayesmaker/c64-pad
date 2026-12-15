@@ -2,6 +2,7 @@ import { SPRITE_SHAPE, readPixels } from '@/c64/bitmap'
 import { COLOR_NAMES } from '@/c64/palette'
 import { SPRITE_BYTES, SPRITE_HEIGHT, SPRITE_STRIDE } from '@/c64/sprite'
 import { SPRITE_RENDER_WIDTH, renderSprite } from '@/c64/sprite-set'
+import { asm, fillCall, kickAssProgram, oneLine } from './kickass-program'
 import type { C64Color } from '@/c64/palette'
 import type { IndexedImage } from '@/c64/render'
 import type { Sprite } from '@/c64/sprite'
@@ -116,14 +117,164 @@ export function exportSpritesKickAss(
     range = fullRange(set),
     pad = 'zero',
     projectName = '',
-  }: { range?: SpriteRange; pad?: PadByte; projectName?: string } = {},
+    background = 6,
+  }: {
+    range?: SpriteRange
+    pad?: PadByte
+    projectName?: string
+    /** The screen behind the sprites. */
+    background?: C64Color
+  } = {},
 ): string {
+  return kickAssProgram(
+    projectName,
+    showSprites(set, range, background),
+    spritesSource(set, range, pad, projectName),
+    SPRITES_PLACE,
+  )
+}
+
+/**
+ * The KickAss tab's ".bin imports": a program that imports the sprites .bin
+ * (made by exportSpritesBin with the same range) and shows them.
+ */
+export function spritesBinsProgram(
+  set: SpriteSet,
+  fileName: string,
+  {
+    range = fullRange(set),
+    projectName = '',
+    background = 6,
+  }: { range?: SpriteRange; projectName?: string; background?: C64Color } = {},
+): string {
+  return kickAssProgram(
+    projectName,
+    showSprites(set, range, background),
+    spritesImport(set, fileName, { range, program: true })
+      .replace(/\n$/, '')
+      .split('\n'),
+    SPRITES_PLACE,
+  )
+}
+
+/** Sprites go where the VIC sees them: $2000-$3fff, 128 at most. */
+const SPRITES_PLACE = {
+  at: '$2000',
+  end: '$4000',
+  tooFar:
+    'The sprites run past $3FFF, where the VIC (bank 0) can not see them: export 128 at most',
+}
+
+/**
+ * Code that shows up to 8 sprites of the range side by side, with their
+ * colours, modes and expansion; an overlay sits on the sprite under it.
+ */
+function showSprites(
+  set: SpriteSet,
+  range: SpriteRange,
+  background: C64Color,
+): { about: string; lines: Array<string> } {
+  spritesIn(set, range)
+  const prefix = asmLabel(set.name, 'sprites')
+  // Sprites to show, an overlay with its base (on top: the lower slot).
+  const groups: Array<Array<number>> = []
+  let slotsUsed = 0
+  for (let i = range.from; i <= range.to; i++) {
+    const group = overlaysNext(set, i) && i + 1 <= range.to ? [i + 1, i] : [i]
+    if (slotsUsed + group.length > 8) break
+    groups.push(group)
+    slotsUsed += group.length
+    i += group.length - 1
+  }
+  const slots: Array<{ index: number; x: number; y: number }> = []
+  let x = 32
+  let y = 70
+  let rowHeight = 0
+  for (const group of groups) {
+    // An overlay may be expanded when its base is not: room for both.
+    const w = group.some((i) => set.sprites[i].expandX) ? 48 : 24
+    const h = group.some((i) => set.sprites[i].expandY) ? 42 : 21
+    if (x + w > 344) {
+      x = 32
+      y += rowHeight + 12
+      rowHeight = 0
+    }
+    for (const index of group) slots.push({ index, x, y })
+    x += w + 16
+    rowHeight = Math.max(rowHeight, h)
+  }
+  /** A bit per slot (slot 0 in bit 0) where `on` holds. */
+  const bits = (on: (slot: { index: number; x: number }) => boolean) =>
+    '%' +
+    Array.from({ length: 8 }, (_, k) => {
+      const slot = slots.at(7 - k)
+      return slot && on(slot) ? '1' : '0'
+    }).join('')
+  const sprite = (index: number) => set.sprites[index]
+  const shown = slots.map((s) => s.index).sort((a, b) => a - b)
+  const all = shown.length === range.to - range.from + 1
+  const lines = [
+    ...asm(
+      'sei',
+      `lda #${background}  // background`,
+      'sta $d020',
+      'sta $d021',
+      `lda #${set.multicolor1}  // multicolour 1`,
+      'sta $d025',
+      `lda #${set.multicolor2}  // multicolour 2`,
+      'sta $d026',
+    ),
+    ...fillCall('$0400', 1000, 32, 'clear the screen'),
+  ]
+  slots.forEach((slot, k) => {
+    lines.push(
+      ...asm(
+        `lda #(${prefix}_${slot.index} & $3fff) / 64  // sprite ${slot.index}`,
+        `sta $07f8 + ${k}`,
+        `lda #${sprite(slot.index).color}  // its colour`,
+        `sta $d027 + ${k}`,
+        `lda #${slot.x & 0xff}`,
+        `sta $d000 + ${k * 2}`,
+        `lda #${slot.y}`,
+        `sta $d001 + ${k * 2}`,
+      ),
+    )
+  })
+  lines.push(
+    ...asm(
+      `lda #${bits((slot) => slot.x > 255)}  // x 256 and up`,
+      'sta $d010',
+      `lda #${bits((slot) => sprite(slot.index).mode === 'multicolor')}  // multicolour`,
+      'sta $d01c',
+      `lda #${bits((slot) => sprite(slot.index).expandX)}  // expand X`,
+      'sta $d01d',
+      `lda #${bits((slot) => sprite(slot.index).expandY)}  // expand Y`,
+      'sta $d017',
+      `lda #${bits(() => true)}  // on`,
+      'sta $d015',
+    ),
+  )
+  return {
+    about: all
+      ? `sprite${shown.length === 1 ? '' : 's'} ${range.from}${range.to > range.from ? `-${range.to}` : ''}`
+      : `sprites ${shown[0]}-${shown[shown.length - 1]} (8 hardware sprites at a time)`,
+    lines,
+  }
+}
+
+/** The sprites as .byte rows with labels and colours (the data part). */
+function spritesSource(
+  set: SpriteSet,
+  range: SpriteRange,
+  pad: PadByte,
+  projectName: string,
+): Array<string> {
   const sprites = spritesIn(set, range)
   const prefix = asmLabel(set.name, 'sprites')
   const lines: Array<string> = []
   const colour = (c: C64Color) => `${c} // ${COLOR_NAMES[c]}`
   lines.push(
-    `// Sprite set "${set.name}"${projectName ? ` from project "${projectName}"` : ''}`,
+    `// Sprite set "${oneLine(set.name)}"${projectName ? ` from project "${oneLine(projectName)}"` : ''}`,
     `// ${sprites.length} sprite(s), sprites ${range.from}-${range.to}, 64 bytes each (63 data + 1 ${pad === 'zero' ? 'zero pad' : 'attribute byte'}).`,
     '// Generated by C64-Pad. Place on a 64-byte boundary so sprite pointers = address / 64.',
     '',
@@ -141,7 +292,7 @@ export function exportSpritesKickAss(
     const pixels = readPixels(sprite.data, SPRITE_SHAPE, sprite.mode)
     lines.push(
       '',
-      `// Sprite ${index} "${sprite.name}": ${sprite.mode === 'multicolor' ? 'multicolour' : 'hires'}${sprite.expandX ? ', expand X' : ''}${sprite.expandY ? ', expand Y' : ''}`,
+      `// Sprite ${index} "${oneLine(sprite.name)}": ${sprite.mode === 'multicolor' ? 'multicolour' : 'hires'}${sprite.expandX ? ', expand X' : ''}${sprite.expandY ? ', expand Y' : ''}`,
       `${prefix}_${index}:`,
     )
     for (let y = 0; y < SPRITE_HEIGHT; y++) {
@@ -156,8 +307,7 @@ export function exportSpritesKickAss(
       `  .byte ${hex(last)}  // ${pad === 'zero' ? 'pad' : 'attributes'}`,
     )
   })
-  lines.push('')
-  return lines.join('\n')
+  return lines
 }
 
 /**
@@ -167,13 +317,16 @@ export function exportSpritesKickAss(
 export function spritesImport(
   set: SpriteSet,
   fileName: string,
-  { range = fullRange(set) }: { range?: SpriteRange } = {},
+  {
+    range = fullRange(set),
+    program = false,
+  }: { range?: SpriteRange; program?: boolean } = {},
 ): string {
   const sprites = spritesIn(set, range)
   const prefix = asmLabel(set.name, 'sprites')
   const colour = (c: C64Color) => `${c} // ${COLOR_NAMES[c]}`
   return [
-    `// Sprite set "${set.name}": sprites ${range.from}-${range.to}, 64 bytes each`,
+    `// Sprite set "${oneLine(set.name)}": sprites ${range.from}-${range.to}, 64 bytes each`,
     `.label ${prefix}_count = ${sprites.length}`,
     `.label ${prefix}_mc1 = ${colour(set.multicolor1)} ($d025)`,
     `.label ${prefix}_mc2 = ${colour(set.multicolor2)} ($d026)`,
@@ -191,10 +344,14 @@ export function spritesImport(
         `.label ${prefix}_${range.from + i} = ${prefix} + ${i * SPRITE_STRIDE}  // ${sprite.name.replace(/[\r\n]/g, ' ')}`,
     ),
     '',
-    `// Show sprite ${range.from} as sprite 0 (screen at $0400, VIC bank 0):`,
-    `//     lda #(${prefix}_${range.from} & $3fff) / 64`,
-    '//     sta $07f8',
-    '',
+    ...(program
+      ? []
+      : [
+          `// Show sprite ${range.from} as sprite 0 (screen at $0400, VIC bank 0):`,
+          `//     lda #(${prefix}_${range.from} & $3fff) / 64`,
+          '//     sta $07f8',
+          '',
+        ]),
   ].join('\n')
 }
 
