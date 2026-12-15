@@ -118,8 +118,8 @@ scripts/release.sh web              # the web zip, not built by default
 
 Files go to `release/<version>/` (not committed):
 
-- `C64-Pad-<Edition>-<version>.apk`: Android, signed with the release key.
-- `C64-Pad-<Edition>-<version>.lha`: Amiga.
+- `C64-Pad-<Edition>-<version>-Android.apk`: Android, signed with the release key.
+- `C64-Pad-<Edition>-<version>-Amiga.lha`: Amiga.
 - `C64-Pad-<Edition>-<version>-win.zip`, `-mac-x64.zip`, `-mac-arm64.zip`,
   `-linux.tar.gz`: the desktop app (see Desktop below).
 - `C64-Pad-<Edition>-<version>-web.zip`: an HTML5 build (`VITE_WEB_TARGET=itch`:

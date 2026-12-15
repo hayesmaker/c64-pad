@@ -26,8 +26,8 @@ push() {
 
 for edition in Free Pro; do
   lower=$(echo "$edition" | tr '[:upper:]' '[:lower:]')
-  push "C64-Pad-$edition-$version.apk" "android-$lower"
-  push "C64-Pad-$edition-$version.lha" "amiga-$lower"
+  push "C64-Pad-$edition-$version-Android.apk" "android-$lower"
+  push "C64-Pad-$edition-$version-Amiga.lha" "amiga-$lower"
   push "C64-Pad-$edition-$version-win.zip" "windows-$lower"
   push "C64-Pad-$edition-$version-mac-x64.zip" "mac-intel-$lower"
   push "C64-Pad-$edition-$version-mac-arm64.zip" "mac-arm64-$lower"

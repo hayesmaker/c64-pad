@@ -2,8 +2,8 @@
 # Build every release file for the version in package.json, Free and Pro:
 #
 #   release/<version>/C64-Pad-<Edition>-<version>-web.zip       itch.io HTML5
-#   release/<version>/C64-Pad-<Edition>-<version>.apk           Android
-#   release/<version>/C64-Pad-<Edition>-<version>.lha           Amiga
+#   release/<version>/C64-Pad-<Edition>-<version>-Android.apk   Android
+#   release/<version>/C64-Pad-<Edition>-<version>-Amiga.lha     Amiga
 #   release/<version>/C64-Pad-<Edition>-<version>-win.zip       Windows
 #   release/<version>/C64-Pad-<Edition>-<version>-mac-*.zip     macOS (x64, arm64)
 #   release/<version>/C64-Pad-<Edition>-<version>-linux.tar.gz  Linux
@@ -46,7 +46,7 @@ build_web() {
 build_android() {
   local edition=$1 name apk
   name=$(edition_name "$edition")
-  apk="$out/C64-Pad-$name-$version.apk"
+  apk="$out/C64-Pad-$name-$version-Android.apk"
   if [[ ! -f android/keystore.properties ]]; then
     echo "android/keystore.properties is missing: see docs/release.md" >&2
     exit 1
@@ -64,8 +64,8 @@ build_amiga() {
   name=$(edition_name "$edition")
   echo "== Amiga $name"
   make -C amiga --no-print-directory EDITION="$edition" lha >/dev/null
-  cp "amiga/build/C64-Pad-$name-$version.lha" "$out/"
-  echo "   $out/C64-Pad-$name-$version.lha"
+  cp "amiga/build/C64-Pad-$name-$version.lha" "$out/C64-Pad-$name-$version-Amiga.lha"
+  echo "   $out/C64-Pad-$name-$version-Amiga.lha"
 }
 
 build_desktop() {
