@@ -8,7 +8,7 @@
 
 (welcome
   (cat "Welcome to the " #app " installer.\n\n"
-       #app " edits Commodore 64 charsets, charmaps and sprites on an AGA "
+       #app " edits Commodore 64 sprites, charsets and screens on an AGA "
        "Amiga. Its projects are the same .c64pad files as the tablet and "
        "desktop apps use.")
 )

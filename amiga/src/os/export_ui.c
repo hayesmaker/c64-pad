@@ -207,7 +207,7 @@ static void about_text(char *out, size_t size) {
       if (wide) {
         snprintf(out, size,
                  "The low byte of each cell's tile number, row by row (%ld per row). The charset has more than "
-                 "256 tiles: save Map hi too; tile = lo + hi \327 256.",
+                 "256 tiles: save Screen hi too; tile = lo + hi \327 256.",
                  w);
       } else {
         snprintf(out, size, "%s, one byte per cell, row by row (%ld per row).",
@@ -216,7 +216,7 @@ static void about_text(char *out, size_t size) {
       break;
     case F_MAP_HI:
       snprintf(out, size,
-               "The high byte of each cell's tile number (0-3), row by row like Map lo; tile = lo + hi \327 256.");
+               "The high byte of each cell's tile number (0-3), row by row like Screen lo; tile = lo + hi \327 256.");
       break;
     case F_MAP_COLOURS:
       snprintf(out, size, "%s",
@@ -234,25 +234,25 @@ static void about_text(char *out, size_t size) {
       break;
     case F_MAP_ATTRS:
       snprintf(out, size,
-               "Attribute (0-15, 0 = none) for every cell, from each char's attribute, row by row like the map.");
+               "Attribute (0-15, 0 = none) for every cell, from each char's attribute, row by row like the screen.");
       break;
     case F_MAP_ASM:
       if (E.style == 0) {
         snprintf(out, size,
-                 "A KickAssembler program that shows the map's top left screen: its size and rows as data, with "
+                 "A KickAssembler program that shows the screen's top left 40x25: its size and rows as data, with "
                  "its colour RAM, attributes and charset if you like.");
       } else {
         snprintf(out, size,
-                 "A KickAssembler program that imports the .bin files (the map's tables and the charset's chars) "
-                 "and shows the map's top left screen.");
+                 "A KickAssembler program that imports the .bin files (the screen's tables and the charset's chars) "
+                 "and shows the screen's top left 40x25.");
       }
       break;
     case F_MAP_CTM:
       snprintf(out, size, "%s",
                wide ? "A CharPad project (.ctm version 8, multicolour bitmap) with every tile, its colours and "
-                      "material (attribute), and this map."
+                      "material (attribute), and this screen."
                     : "A CharPad project (.ctm version 7) with the charset, a colour and material (attribute) "
-                      "per char and this map. Opens in CharPad 2.8 and later.");
+                      "per char and this screen. Opens in CharPad 2.8 and later.");
       break;
   }
 }
@@ -340,10 +340,10 @@ static int setup(void) {
     E.attributes = c64_charset_has_attributes(E.cs);
     add_format(F_MAP_ASM, "KickAss");
     if (c64_charset_wide_tiles(E.cs)) {
-      add_format(F_MAP, "Map lo");
-      add_format(F_MAP_HI, "Map hi");
+      add_format(F_MAP, "Screen lo");
+      add_format(F_MAP_HI, "Screen hi");
     } else {
-      add_format(F_MAP, bitmap_cs() ? "Map" : "Map .bin");
+      add_format(F_MAP, bitmap_cs() ? "Screen" : "Screen .bin");
     }
     add_format(F_MAP_COLOURS, "Colours");
     if (bitmap_cs()) {
@@ -859,7 +859,7 @@ static int confirm_import(const char *title, const char *file, const ImportPlan 
   f.y = (WORD)(f.y + 6);
   if (p->map_w) {
     f.lw = 0;
-    map_g = row(&f, CHECKBOX_KIND, GID_MAP, "Add a screen map using it too", 26, GTCB_Checked, TRUE, TAG_IGNORE, 0);
+    map_g = row(&f, CHECKBOX_KIND, GID_MAP, "Add a screen using it too", 26, GTCB_Checked, TRUE, TAG_IGNORE, 0);
   }
   f.y = (WORD)(f.y + 4);
   f.ng.ng_LeftEdge = f.left;
@@ -962,5 +962,5 @@ void import_file(int koala) {
   mark_dirty();
   if (add_map) open_map((int)c64_count(app.project, "maps") - 1);
   else open_charset((int)c64_count(app.project, "charsets") - 1);
-  set_status(add_map ? "Imported a charset and a screen map." : "Imported a charset.");
+  set_status(add_map ? "Imported a charset and a screen." : "Imported a charset.");
 }

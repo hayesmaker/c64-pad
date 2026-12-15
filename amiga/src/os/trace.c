@@ -464,10 +464,10 @@ static void size_status(const TracePic *pic, const TraceTarget *t, const TraceSe
   char text[128];
   c64_trace_size_check(pic->full_w, pic->full_h, t->w, t->h, s->crop, &w, &h, &wider, &taller);
   if (!wider && !taller) {
-    snprintf(text, sizeof text, "The picture is %ld x %ld, the same as the %s.", w, h, t->h == 21 ? "sprite" : "map");
+    snprintf(text, sizeof text, "The picture is %ld x %ld, the same as the %s.", w, h, t->h == 21 ? "sprite" : "screen");
   } else {
     snprintf(text, sizeof text, "The picture is %ld x %ld, the %s %ld x %ld: crop, size or place it to line up.", w,
-             h, t->h == 21 && t->w == 24 ? "sprite" : "map", t->w, t->h);
+             h, t->h == 21 && t->w == 24 ? "sprite" : "screen", t->w, t->h);
   }
   set_status(text);
 }

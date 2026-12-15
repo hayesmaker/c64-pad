@@ -155,3 +155,14 @@ Next up. From a code review on 2026-11-08 (rated 8/10: solid model layer and tes
 - [x] UI tests for the main flows (Playwright, `e2e/`): create project, draw and undo (sprite and map), Aseprite import, `.c64pad` export/import round trip, palette switch; run in CI
 - [x] Project-level undo on the Project Worksheet (rename, palette, add / duplicate / delete assets, imports), reusing `c64/history.ts`
 - [x] ~~Turn on `noUncheckedIndexedAccess`~~ Skipped (2026-11-08): it flagged 287 places (166 in app code, 121 in tests), nearly all reads already in range by construction (pixel loops over 8×8 chars and sprite bytes, 0–15 colour lookups, history reads after a check). Fixing them would mean ~290 `!` markers or `?? 0` fallbacks that hide bugs instead of catching them. Project files are validated on load, so out-of-range colours can't arrive from outside. Revisit only if index bugs actually turn up
+
+### M12: Amiga port
+
+Plan and phases: `PLAN.md` → _Amiga Port_ (`amiga/`). Phases 1-7 are written and tested in Amiberry.
+
+- [x] Phases 1-7: projects, sprite, char and screen worksheets, exports and imports, tracing, wheel and CD32 pad / joystick, LHA with icons and Installer
+- [ ] Test the imports in Amiberry: Project > Import CharPad project... and Import Koala picture... (phase 5c; the exports are tested)
+- [ ] Screen worksheet: an outline under the pointer showing the brush's footprint, as the app shows
+- [ ] Real-A1200 speed check for the sprite worksheet (phases 2-3; the char sheet and maps passed)
+- [ ] Real-hardware milestone: install `C64-Pad.lha` on the A1200 (030/25) and TheA1200, and check it there
+- [ ] Maybe: ask AmigaVision's maintainers whether they'd bundle C64-Pad (a `.run` in `AGS:` doesn't show in its AVS launcher)

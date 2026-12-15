@@ -110,13 +110,13 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Duplicate charset", NULL, 0, 0, (APTR)M_CS_DUP},
     {NM_ITEM, (STRPTR) "Rename charset...", NULL, 0, 0, (APTR)M_CS_RENAME},
     {NM_ITEM, (STRPTR) "Delete charset...", NULL, 0, 0, (APTR)M_CS_DELETE},
-    {NM_TITLE, (STRPTR) "Map", NULL, 0, 0, NULL},
-    {NM_ITEM, (STRPTR) "New map...", NULL, 0, 0, (APTR)M_MAP_NEW},
-    {NM_ITEM, (STRPTR) "Duplicate map", NULL, 0, 0, (APTR)M_MAP_DUP},
-    {NM_ITEM, (STRPTR) "Rename map...", NULL, 0, 0, (APTR)M_MAP_RENAME},
-    {NM_ITEM, (STRPTR) "Delete map...", NULL, 0, 0, (APTR)M_MAP_DELETE},
+    {NM_TITLE, (STRPTR) "Screen", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR) "New screen...", NULL, 0, 0, (APTR)M_MAP_NEW},
+    {NM_ITEM, (STRPTR) "Duplicate screen", NULL, 0, 0, (APTR)M_MAP_DUP},
+    {NM_ITEM, (STRPTR) "Rename screen...", NULL, 0, 0, (APTR)M_MAP_RENAME},
+    {NM_ITEM, (STRPTR) "Delete screen...", NULL, 0, 0, (APTR)M_MAP_DELETE},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
-    {NM_ITEM, (STRPTR) "Resize map...", NULL, 0, 0, (APTR)M_MAP_RESIZE},
+    {NM_ITEM, (STRPTR) "Resize screen...", NULL, 0, 0, (APTR)M_MAP_RESIZE},
     {NM_ITEM, (STRPTR) "Switch charset...", NULL, 0, 0, (APTR)M_MAP_SWITCH},
     {NM_ITEM, (STRPTR) "Use brush as blank char", NULL, 0, 0, (APTR)M_MAP_BLANK},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
@@ -130,7 +130,7 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Zoom in (+)", NULL, 0, 0, (APTR)M_MAP_ZOOM_IN},
     {NM_ITEM, (STRPTR) "Zoom out (-)", NULL, 0, 0, (APTR)M_MAP_ZOOM_OUT},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
-    {NM_ITEM, (STRPTR) "Next map", NULL, 0, 0, (APTR)M_MAP_NEXT},
+    {NM_ITEM, (STRPTR) "Next screen", NULL, 0, 0, (APTR)M_MAP_NEXT},
     {NM_TITLE, (STRPTR) "Trace", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Load picture...", NULL, 0, 0, (APTR)M_TR_LOAD},
     {NM_ITEM, (STRPTR) "Remove picture", NULL, 0, 0, (APTR)M_TR_REMOVE},
@@ -193,7 +193,7 @@ void screen_set_palette(const C64Palette *pal) {
 /* Menu titles, long and short (for low resolution screens). */
 static const char *const titles[][2] = {{"Project", "File"}, {"Edit", "Edit"},
                                         {"Sprite", "Sprite"}, {"Chars", "Chars"},
-                                        {"Charset", "Set"},   {"Map", "Map"},
+                                        {"Charset", "Set"},   {"Screen", "Scrn"},
                                         {"Trace", "Trace"},   {"Settings", "Prefs"}};
 
 static int make_menus(int short_titles) {

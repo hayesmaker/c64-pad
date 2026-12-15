@@ -72,7 +72,7 @@ static void menu_pick(UWORD code) {
       message(APP_NAME " " APP_VERSION "\n"
               "by @hayesmaker64\n\n"
               "Cross platform C64 assets IDE.\n"
-              "Edit charsets, charmaps and sprites\n\n"
+              "Edit sprites, charsets and screens\n\n"
               "Projects are .c64pad files, the same as on\n"
               "the tablet and desktop apps.");
       break;

@@ -3,7 +3,7 @@ C64-Pad for Amiga
 
 Version 0.1.0, by @hayesmaker64
 
-C64-Pad edits Commodore 64 graphics: sprites, charsets and charmaps. This is
+C64-Pad edits Commodore 64 graphics: sprites, charsets and screens. This is
 the AGA Amiga version of the tablet and desktop app, and it reads and writes
 the same .c64pad project files, so a project can move between them.
 
@@ -13,7 +13,7 @@ Requirements
 
 - An AGA Amiga (A1200, A4000 or CD32 with a keyboard and mouse) and
   AmigaOS 3.0 or newer (3.1 recommended).
-- A 68020 or better. 4 MB of fast RAM is recommended; big maps want more.
+- A 68020 or better. 4 MB of fast RAM is recommended; big screens want more.
 - Optional: lowlevel.library 40 (Workbench 3.1) for a CD32 pad or joystick,
   and picture datatypes for tracing (ILBM comes with Workbench; PNG, GIF and
   JPEG where those datatypes are installed).
@@ -54,8 +54,8 @@ right button erases; elsewhere the right button opens the menus.
 
 - Amiga+S saves, Amiga+Z undoes and Amiga+Y redoes.
 - Esc goes back a page.
-- The mouse wheel scrolls the map and steps through chars, sprites and
-  frames; Ctrl and the wheel zoom the map at the pointer.
+- The mouse wheel scrolls a screen and steps through chars, sprites and
+  frames; Ctrl and the wheel zoom a screen at the pointer.
 - Each worksheet's menus show the other keys.
 
 A CD32 pad or joystick in the joystick port moves the pointer a grid cell

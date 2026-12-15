@@ -98,11 +98,11 @@ static const WsTool tools[RAIL_COUNT] = {
     {{"..#....", ".#.#...", "#...#..", ".#...#.", "..#.##.", "...#.#.", ".....#."},
      "Fill with the brush char (F)", 0},
     {{".....##", "....###", "...###.", "..#.#..", ".#.#...", "#.#....", "##....."},
-     "Pick a char from the map (K)", 0},
+     "Pick a char from the screen (K)", 0},
     {{"##.#.##", "#.....#", ".......", "#.....#", ".......", "#.....#", "##.#.##"},
      "Select an area (S)", 0},
     {{"...#...", "..###..", ".#.#.#.", "#######", ".#.#.#.", "..###..", "...#..."},
-     "Hand: drag to move around the map (H)", 0},
+     "Hand: drag to move around the screen (H)", 0},
     {{"...#...", "..#.#..", ".#...#.", "#.....#", "#.###.#", "#.###.#", ".#####."},
      "Colour: a bitmap cell's own colours (C)", 0},
     {{"#######", "#..#..#", "#..#..#", "#######", "#..#..#", "#..#..#", "#######"},
@@ -110,7 +110,7 @@ static const WsTool tools[RAIL_COUNT] = {
     {{"#######", "##.#.#.", "#......", "##.....", "#......", "##.....", "#......"},
      "Rulers: column and row numbers (R)", 0},
     {{"#######", "#.....#", "#.###.#", "#.#.#.#", "#.###.#", "#.....#", "#######"},
-     "Navigator: the whole map, click to go there (N)", 0},
+     "Navigator: the whole screen, click to go there (N)", 0},
     {{".###...", "#.#.#..", "#####..", "#.#.#..", ".###...", ".....#.", "......#"}, "Zoom in (+)", 0},
     {{".###...", "#...#..", "#####..", "#...#..", ".###...", ".....#.", "......#"}, "Zoom out (-)", 0},
 };
@@ -794,7 +794,7 @@ static void draw_nav(void) {
     }
   } else {
     draw_fill(L.nav_x, L.nav_y, (WORD)(L.nav_x + w - 1), (WORD)(L.nav_y + L.nav_h - 1), PEN_MUTED);
-    set_status("Not enough memory to draw the whole map.");
+    set_status("Not enough memory to draw the whole screen.");
   }
   if (tmp_bm) {
     WaitBlit();
@@ -1064,7 +1064,7 @@ static void draw_title_row(void) {
     draw_fill(L.x0, (WORD)(L.y0 - 3), L.x1, (WORD)(L.content_y - 5), PEN_PAPER);
     ws_title_fit(title, sizeof title, name, suffix, (WORD)(L.x1 - L.x0));
     ws_title_two_rows(L.x0, L.x1, L.y0, title);
-    bx = ws_button(L.x1, y, MV.chars_view ? "Map" : "Chars", 1, 1, H_VIEW);
+    bx = ws_button(L.x1, y, MV.chars_view ? "Screen" : "Chars", 1, 1, H_VIEW);
     if (bx - L.x0 >= undo_w) {
       bx = ws_button((WORD)(bx - 10), y, "Redo", 0, undo_can_redo(&app.undo, aid), H_REDO);
       ws_button((WORD)(bx - 4), y, "Undo", 0, undo_can_undo(&app.undo, aid), H_UNDO);
@@ -1274,7 +1274,7 @@ static void toggle_nav(void) {
   MV.nav = !MV.nav;
   MV.dragging = 0;
   map_page_draw();
-  set_status(MV.nav ? "Click or drag to choose the part of the map to show." : "");
+  set_status(MV.nav ? "Click or drag to choose the part of the screen to show." : "");
   if (!MV.nav) show_summary();
 }
 
@@ -1530,7 +1530,7 @@ static void use_brush_as_blank(void) {
 
 static int need_selection(void) {
   if (MV.has_sel) return 1;
-  set_status("Select an area first (S, then drag over the map).");
+  set_status("Select an area first (S, then drag over the screen).");
   return 0;
 }
 
@@ -1687,7 +1687,7 @@ void map_new_map(void) {
   charsets = j_get(app.project, "charsets");
   n = charsets && charsets->type == J_ARRAY ? (int)charsets->u.arr.n : 0;
   if (n == 0) {
-    message("A map needs a charset: make one first (Charset > New charset...).");
+    message("A screen needs a charset: make one first (Charset > New charset...).");
     return;
   }
   {
@@ -1704,10 +1704,10 @@ void map_new_map(void) {
       if (taken) k++;
     } while (taken);
   }
-  if (prompt_text("New map", "Name", name, sizeof name, 0) != 1) return;
+  if (prompt_text("New screen", "Name", name, sizeof name, 0) != 1) return;
   strcpy(size, "40x25");
   for (;;) {
-    if (prompt_text("New map", "Size in chars (one screen is 40x25)", size, sizeof size, 0) != 1) return;
+    if (prompt_text("New screen", "Size in chars (one screen is 40x25)", size, sizeof size, 0) != 1) return;
     if (parse_size(size, &w, &h, AMIGA_MAX_MAP, AMIGA_MAX_MAP)) break;
     message("The size is width x height, each 1-256 (e.g. 40x25).");
   }
@@ -1718,7 +1718,7 @@ void map_new_map(void) {
       map_name(charsets->u.arr.items[k], rows[k], sizeof rows[k]);
       items[k] = rows[k];
     }
-    cs = choose_item("New map", "Charset", items, k, 0, "Create");
+    cs = choose_item("New screen", "Charset", items, k, 0, "Create");
     if (cs < 0) return;
   }
   utf8 = c64_from_latin1(name);
@@ -1726,7 +1726,7 @@ void map_new_map(void) {
   k = c64_add_map(app.project, utf8, w, h, (size_t)cs);
   free(utf8);
   if (k <= 0) {
-    message(k == 0 ? "Not enough memory for a map that big." : "That name or size can't be used.");
+    message(k == 0 ? "Not enough memory for a screen that big." : "That name or size can't be used.");
     return;
   }
   mark_dirty();
@@ -1735,7 +1735,7 @@ void map_new_map(void) {
 
 static void duplicate_map(void) {
   if (c64_duplicate_asset(app.project, "maps", (size_t)MV.map) <= 0) {
-    set_status("Not enough memory to copy this map.");
+    set_status("Not enough memory to copy this screen.");
     return;
   }
   mark_dirty();
@@ -1747,7 +1747,7 @@ static void rename_map(void) {
   char *utf8;
   int began;
   map_name(cur_map(), name, sizeof name);
-  if (prompt_text("Rename map", "Name", name, sizeof name, 0) != 1) return;
+  if (prompt_text("Rename screen", "Name", name, sizeof name, 0) != 1) return;
   utf8 = c64_from_latin1(name);
   if (!utf8) return;
   began = edit_begin();
@@ -1770,14 +1770,14 @@ static void resize_map(void) {
   unsigned long before;
   snprintf(size, sizeof size, "%ldx%ld", map_w(), map_h());
   for (;;) {
-    if (prompt_text("Resize map", "New size in chars (width x height)", size, sizeof size, 0) != 1)
+    if (prompt_text("Resize screen", "New size in chars (width x height)", size, sizeof size, 0) != 1)
       return;
     if (parse_size(size, &w, &h, max_w, max_h)) break;
     snprintf(t, sizeof t, "The size is width x height, up to %ldx%ld (e.g. 80x25).", max_w, max_h);
     message(t);
   }
   if (w == map_w() && h == map_h()) return;
-  anchor = choose_item("Resize map", "The content stays at", anchors, 9, 0, "Resize");
+  anchor = choose_item("Resize screen", "The content stays at", anchors, 9, 0, "Resize");
   if (anchor < 0) return;
   c64_map_anchor_offset(anchor, map_w(), map_h(), w, h, &ax, &ay);
   from_w = map_w();
@@ -1787,7 +1787,7 @@ static void resize_map(void) {
   r = c64_map_resize(map, w, h, ax, ay, c64_map_blank(map));
   if (r <= 0) {
     undo_cancel(&app.undo);
-    message(r == 0 ? "Not enough memory for a map that big." : "That size can't be used.");
+    message(r == 0 ? "Not enough memory for a screen that big." : "That size can't be used.");
     return;
   }
   if (!edit_end(began, NULL)) return;
@@ -1799,14 +1799,14 @@ static void resize_map(void) {
   MV.vx += (int)ax;
   MV.vy += (int)ay;
   map_page_draw();
-  snprintf(t, sizeof t, "Map is %ld\327%ld chars (Undo puts it back).", w, h);
+  snprintf(t, sizeof t, "Screen is %ld\327%ld chars (Undo puts it back).", w, h);
   set_status(t);
 }
 
 static void delete_map(void) {
   char name[48], msg[120], id[64];
   map_name(cur_map(), name, sizeof name);
-  snprintf(msg, sizeof msg, "Delete the map \"%s\"?\nThis cannot be undone.", name);
+  snprintf(msg, sizeof msg, "Delete the screen \"%s\"?\nThis cannot be undone.", name);
   if (ask(msg, "Delete|Keep it") != 1) return;
   strncpy(id, id_of(cur_map()), sizeof id - 1);
   id[sizeof id - 1] = 0;
@@ -1842,13 +1842,13 @@ static void switch_charset(void) {
     set_status("This project has one charset.");
     return;
   }
-  pick = choose_item("Switch charset", "Draw this map with", items, n, 0, "Switch");
+  pick = choose_item("Switch charset", "Draw this screen with", items, n, 0, "Switch");
   if (pick < 0) return;
   began = edit_begin();
   r = c64_switch_map_charset(app.project, (size_t)MV.map, (size_t)index[pick]);
   if (r < 0) {
     undo_cancel(&app.undo);
-    message("The map uses screen codes that charset doesn't have.");
+    message("The screen uses screen codes that charset doesn't have.");
     return;
   }
   if (r == 0) set_status("Not enough memory.");
@@ -1865,7 +1865,7 @@ static void switch_charset(void) {
 static void next_map(int delta) {
   int n = (int)c64_count(app.project, "maps");
   if (n < 2) {
-    set_status("This project has one map. Map > New map... makes another.");
+    set_status("This project has one screen. Screen > New screen... makes another.");
     return;
   }
   open_map(((MV.map + delta) % n + n) % n);

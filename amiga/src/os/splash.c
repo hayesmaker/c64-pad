@@ -19,6 +19,8 @@
 
 #define RP (app.win->RPort)
 
+#define TAGLINE "A Commodore 64 Graphics studio for AGA Amigas"
+
 static int active;
 static WORD card_x0, card_x1, bar_x0, bar_x1, bar_y0, bar_y1, text_y, drawn;
 
@@ -76,6 +78,7 @@ void splash_begin(void) {
   cw = (WORD)(tw + 64);
   if (cw < text_width("Reading Rainbow-Islands-CE (10 of 10)") + 32)
     cw = (WORD)(text_width("Reading Rainbow-Islands-CE (10 of 10)") + 32);
+  if (cw < text_width(TAGLINE) + 32) cw = (WORD)(text_width(TAGLINE) + 32);
   if (cw > w - 16) cw = (WORD)(w - 16);
   band = (WORD)(3 * ph);
   ch = (WORD)(16 + 8 * ph + 8 + band + 10 + 2 * lh + 10 + lh + 6 + lh + 12);
@@ -100,8 +103,8 @@ void splash_begin(void) {
     draw_fill(sx0, y, sx1, (WORD)(y + band - 1), (ULONG)PEN_C64(k));
   }
   y = (WORD)(y + band + 10);
-  centred(y, PEN_TEXT, "Sprites, characters and screens for the C64");
-  snprintf(t, sizeof t, "for AGA Amigas \267 version %s", APP_VERSION);
+  centred(y, PEN_TEXT, TAGLINE);
+  snprintf(t, sizeof t, "version %s", APP_VERSION);
   centred((WORD)(y + lh), PEN_MUTED, t);
 
   /* the progress bar and what is being read */

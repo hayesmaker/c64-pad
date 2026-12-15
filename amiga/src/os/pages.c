@@ -190,7 +190,7 @@ static void draw_list(void) {
   WORD x0 = lay.x0, x1 = lay.x1, y, bx, nx, lh = line_height();
   WORD scroll_w = 14, cx_prog, cx_date, cx_assets, cx_upd, cx_end, room;
   WORD date_w = (WORD)(text_width("2026-12-12") + 12);
-  WORD assets_w = (WORD)(text_width("SPR CHR MAP") + 12);
+  WORD assets_w = (WORD)(text_width("SPR CHR SCR") + 12);
   WORD name_min = text_width("MMMMMMMMMM");
   int show_prog, show_date, show_assets;
   char drawer[PREFS_PATH_MAX + 16];
@@ -226,7 +226,7 @@ static void draw_list(void) {
   draw_text((WORD)(x0 + 4), y, PEN_MUTED, "NAME");
   if (show_prog) draw_text(cx_prog, y, PEN_MUTED, "PROGRAM");
   if (show_date) draw_text(cx_date, y, PEN_MUTED, "DESIGNED");
-  if (show_assets) draw_text(cx_assets, y, PEN_MUTED, "SPR CHR MAP");
+  if (show_assets) draw_text(cx_assets, y, PEN_MUTED, "SPR CHR SCR");
   draw_text(cx_upd, y, PEN_MUTED, "UPDATED");
   y = (WORD)(y + lh);
   draw_hline(x0, x1, (WORD)(y - 2), PEN_RULE);
@@ -632,7 +632,7 @@ static void draw_project(void) {
   draw_asset_column((WORD)(x0 + colw + 12), (WORD)(x0 + colw * 2 + 12), y,
                     lay.status_y, lay.narrow ? "CHARS" : "CHARSETS", "charsets",
                     HIT_CHARSETS);
-  draw_asset_column((WORD)(x0 + colw * 2 + 24), x1, y, lay.status_y, "MAPS",
+  draw_asset_column((WORD)(x0 + colw * 2 + 24), x1, y, lay.status_y, "SCREENS",
                     "maps", HIT_MAPS);
 }
 

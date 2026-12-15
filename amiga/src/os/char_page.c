@@ -519,8 +519,8 @@ static void show_summary(void) {
   char t[96];
   snprintf(t, sizeof t, "%s \267 %lu %s%s \267 ", mode_names[m], (unsigned long)c64_char_count(cs),
            m == CS_BITMAP ? "tiles" : "chars", m == CS_ECM ? " on 4 backgrounds" : "");
-  if (users == 0) strcat(t, "not used by a map yet");
-  else snprintf(t + strlen(t), sizeof t - strlen(t), "used by %lu map%s", (unsigned long)users,
+  if (users == 0) strcat(t, "not used by a screen yet");
+  else snprintf(t + strlen(t), sizeof t - strlen(t), "used by %lu screen%s", (unsigned long)users,
                 users == 1 ? "" : "s");
   set_status(t);
 }
@@ -1127,10 +1127,10 @@ static void fill_all(PetsciiSet set) {
   int began;
   if (ask(set == PETSCII_NONE ? "Clear all characters?\n"
                                 "Every character's pixels are cleared. Colours,\n"
-                                "attributes and maps are kept. You can undo this."
+                                "attributes and screens are kept. You can undo this."
                               : "Load the PETSCII characters?\n"
                                 "Every character's pixels are replaced with the\n"
-                                "C64's built-in set. Colours, attributes and maps\n"
+                                "C64's built-in set. Colours, attributes and screens\n"
                                 "are kept. You can undo this.",
           set == PETSCII_NONE ? "Clear all|Cancel" : "Load|Cancel") != 1) {
     return;
@@ -1209,7 +1209,7 @@ static void set_mode(CharsetMode mode) {
   if (users) {
     char msg[200];
     snprintf(msg, sizeof msg,
-             "%lu map%s use%s this charset and will show it in %s mode.%s\n"
+             "%lu screen%s use%s this charset and will show it in %s mode.%s\n"
              "You can undo this.",
              (unsigned long)users, users == 1 ? "" : "s", users == 1 ? "s" : "", names[mode],
              mode == CS_ECM ? "\nIn ECM, screen codes pick one of 64 chars and a background." : "");
@@ -1310,7 +1310,7 @@ static void delete_charset(void) {
     if (ask(msg, "Delete|Keep it") != 1) return;
   } else if (n < 2) {
     snprintf(msg, sizeof msg,
-             "\"%s\" is used by %lu map%s.\nCreate another charset first, so those maps\n"
+             "\"%s\" is used by %lu screen%s.\nCreate another charset first, so those screens\n"
              "have one to use.",
              name, (unsigned long)users, users == 1 ? "" : "s");
     message(msg);
@@ -1330,16 +1330,16 @@ static void delete_charset(void) {
     snprintf(msg, sizeof msg, "Delete \"%.24s\"?", name);
     {
       char label[64];
-      snprintf(label, sizeof label, "Move its %lu map%s to", (unsigned long)users,
+      snprintf(label, sizeof label, "Move its %lu screen%s to", (unsigned long)users,
                users == 1 ? "" : "s");
-      pick = choose_item(msg, label, items, k, 0, "Move maps and delete");
+      pick = choose_item(msg, label, items, k, 0, "Move screens and delete");
     }
     if (pick < 0) return;
     reassign = index[pick];
   }
   r = c64_remove_charset(app.project, (size_t)CV.cs, reassign);
   if (r < 0) {
-    message("Those maps use screen codes the other charset doesn't have.\n"
+    message("Those screens use screen codes the other charset doesn't have.\n"
             "Choose a charset with as many chars.");
     return;
   }
