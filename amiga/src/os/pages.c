@@ -482,7 +482,8 @@ static WORD col_room[3], col_item_h[3];
 static int column_shown(int col, int first, int n) {
   WORD nav = line_height(), room = (WORD)(col_room[col] - (first > 0 ? nav : 0));
   int k;
-  if ((long)(n - first) * col_item_h[col] <= room) return n - first;
+  /* in rows, not pixels: n can be huge (asset_clicked), and a long is 32 bits */
+  if (n - first <= room / col_item_h[col]) return n - first;
   k = (room - nav) / col_item_h[col];
   return k < 1 ? 1 : k;
 }
@@ -771,12 +772,13 @@ static void asset_clicked(int hit) {
   int base = hit >= HIT_MAPS ? HIT_MAPS : hit >= HIT_CHARSETS ? HIT_CHARSETS : HIT_SPRITES;
   int col = column_of(base), row = hit - base, *first = &app.asset_first[col];
   if (row == ASSET_MORE || row == ASSET_BACK) {
+    /* a list long enough to need "more" on every page */
     if (row == ASSET_MORE) {
-      *first += column_shown(col, *first, 1 << 30);
+      *first += column_shown(col, *first, 30000);
     } else {
       /* back a middle page; the first page holds a little more */
-      *first -= column_shown(col, 1, 1 << 30);
-      if (*first < column_shown(col, 0, 1 << 30)) *first = 0;
+      *first -= column_shown(col, 1, 30000);
+      if (*first < column_shown(col, 0, 30000)) *first = 0;
     }
     page_draw();
     return;
