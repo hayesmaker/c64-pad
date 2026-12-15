@@ -107,8 +107,11 @@ See `PLAN.md` → _Decisions_ for the reasoning behind these.
 ### M9: Desktop + later
 
 - [ ] Desktop: Dec | Hex switch on the DATA columns and type-to-edit data cells (touch keeps tap-to-switch; see DESIGN.md "Platform differences")
-- [ ] Electron (or Tauri) shell for Linux/Windows with native file dialogs
+- [x] Electron desktop app for Windows, macOS and Linux (`electron/`, `scripts/desktop-build.sh`)
+- [ ] Desktop: cloud sign-in. Google Drive and Dropbox tested with the real Desktop OAuth client and redirect URI; still to test: a Space (run `scripts/cloud-cors.mjs` for `app://c64-pad` first)
+- [ ] Desktop: test both macOS builds on a real Mac, now ad-hoc signed (`electron/after-pack.cjs`); Windows works. The unsigned Apple Silicon build was called damaged
 - [ ] Homepage polish (worksheet-styled entry tiles: Sprites / Characters / Screens)
+- [ ] Small phones in landscape (about 740×360): on the Sprite Worksheet the sprite strip overlaps the bottom of the grid and the palette is cut off. Large phones (about 915×412) fit. Fix, then check the Character and Screen Worksheets at both sizes, and try a real phone
 - [ ] Portrait layouts: tablet portrait, then phone
 - [ ] Printable blank worksheets (sprite, character, screen): print stylesheet and/or PDF export rendered from the editor components
 - [x] Dark mode (follows the device setting; an in-app switch is later)

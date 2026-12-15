@@ -2,10 +2,15 @@
 # Build every release file for the version in package.json, Free and Pro:
 #
 #   release/<version>/C64-Pad-<Edition>-<version>-web.zip       itch.io HTML5
-#   release/<version>/C64-Pad-<Edition>-<version>.apk           Android
-#   release/<version>/C64-Pad-<Edition>-<version>.lha           Amiga
+#   release/<version>/C64-Pad-<Edition>-<version>-Android.apk   Android
+#   release/<version>/C64-Pad-<Edition>-<version>-Amiga.lha     Amiga
+#   release/<version>/C64-Pad-<Edition>-<version>-win.zip       Windows
+#   release/<version>/C64-Pad-<Edition>-<version>-mac-*.zip     macOS (x64, arm64)
+#   release/<version>/C64-Pad-<Edition>-<version>-linux.tar.gz  Linux
 #
-# Usage: scripts/release.sh [web] [android] [amiga]   (default: all three)
+# Usage: scripts/release.sh [android] [amiga] [desktop] [web]
+#   (default: android, amiga and desktop; the web zip isn't on itch.io: a
+#   paid page can't keep browser play to buyers)
 #
 #   VITE_RUN_ON_C64=0   leave Run on C64 (and the emulator's C64 ROMs) out
 #
@@ -21,7 +26,7 @@ cd "$(dirname "$0")/.."
 version=$(node -p "require('./package.json').version")
 out="release/$version"
 targets=("$@")
-[[ ${#targets[@]} -eq 0 ]] && targets=(web android amiga)
+[[ ${#targets[@]} -eq 0 ]] && targets=(android amiga desktop)
 mkdir -p "$out"
 
 edition_name() { [[ $1 == free ]] && echo Free || echo Pro; }
@@ -41,7 +46,7 @@ build_web() {
 build_android() {
   local edition=$1 name apk
   name=$(edition_name "$edition")
-  apk="$out/C64-Pad-$name-$version.apk"
+  apk="$out/C64-Pad-$name-$version-Android.apk"
   if [[ ! -f android/keystore.properties ]]; then
     echo "android/keystore.properties is missing: see docs/release.md" >&2
     exit 1
@@ -59,17 +64,33 @@ build_amiga() {
   name=$(edition_name "$edition")
   echo "== Amiga $name"
   make -C amiga --no-print-directory EDITION="$edition" lha >/dev/null
-  cp "amiga/build/C64-Pad-$name-$version.lha" "$out/"
-  echo "   $out/C64-Pad-$name-$version.lha"
+  cp "amiga/build/C64-Pad-$name-$version.lha" "$out/C64-Pad-$name-$version-Amiga.lha"
+  echo "   $out/C64-Pad-$name-$version-Amiga.lha"
+}
+
+build_desktop() {
+  local edition=$1 name
+  name=$(edition_name "$edition")
+  echo "== Desktop $name"
+  local log=build/desktop-$edition.log
+  scripts/desktop-build.sh "$edition" >"$log" 2>&1 || {
+    tail -20 "$log" >&2
+    echo "Desktop $name failed: see $log" >&2
+    exit 1
+  }
+  for f in build/desktop/out/C64-Pad-"$name"-"$version"-*.{zip,tar.gz}; do
+    cp "$f" "$out/"
+    echo "   $out/$(basename "$f")"
+  done
 }
 
 for target in "${targets[@]}"; do
   case $target in
-    web | android | amiga)
+    web | android | amiga | desktop)
       for edition in free pro; do "build_$target" "$edition"; done
       ;;
     *)
-      echo "Unknown target: $target (web, android or amiga)" >&2
+      echo "Unknown target: $target (android, amiga, desktop or web)" >&2
       exit 1
       ;;
   esac

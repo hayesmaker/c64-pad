@@ -22,6 +22,11 @@ const config = defineConfig({
   // The version shown in the app (src/edition.ts)
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   resolve: { tsconfigPaths: true },
+  // The licences of every package bundled into the app, shown on the
+  // Licences page (src/routes/licenses.tsx) with public/NOTICE.txt.
+  environments: {
+    client: { build: { license: { fileName: 'third-party-licenses.md' } } },
+  },
   // Android builds write copies of the app there; don't reload on them.
   server: { watch: { ignored: ['**/android/**'] } },
   plugins: [

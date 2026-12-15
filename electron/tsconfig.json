@@ -1,0 +1,13 @@
+{
+  "//": "Compiles main.ts for the desktop app (scripts/desktop-build.sh); the root tsconfig typechecks it.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "../build/desktop/app"
+  },
+  "files": ["main.ts", "auth.ts", "preload.cts"]
+}

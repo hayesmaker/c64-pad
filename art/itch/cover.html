@@ -1,0 +1,241 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: 'Plex Sans';
+        font-weight: 400;
+        src: url('../../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2');
+      }
+      @font-face {
+        font-family: 'Plex Sans';
+        font-weight: 600;
+        src: url('../../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2');
+      }
+      @font-face {
+        font-family: 'Plex Mono';
+        font-weight: 500;
+        src: url('../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2');
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 630px;
+        height: 500px;
+        overflow: hidden;
+      }
+      body {
+        background: #706deb;
+        padding: 22px;
+        font-family: 'Plex Sans', sans-serif;
+      }
+      .screen {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 6px;
+        overflow: hidden;
+        background:
+          radial-gradient(
+            ellipse at 50% 30%,
+            rgba(112, 109, 235, 0.35),
+            transparent 65%
+          ),
+          #2e2c9b;
+        box-shadow:
+          inset 0 0 0 2px rgba(0, 0, 0, 0.25),
+          inset 0 0 60px rgba(0, 0, 0, 0.35);
+      }
+      /* faint editor grid */
+      .screen::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+        background-size: 11px 11px;
+        background-position: -2px 3px;
+      }
+      .icon {
+        position: absolute;
+        left: 50%;
+        top: 30px;
+        width: 116px;
+        height: 116px;
+        transform: translateX(-50%);
+        filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+      }
+      #title {
+        position: absolute;
+        left: 50%;
+        top: 170px;
+        transform: translateX(-50%);
+      }
+      .tag {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 268px;
+        text-align: center;
+        color: #fff;
+        font-size: 21px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+      }
+      .sub {
+        top: 300px;
+        font-size: 15.5px;
+        font-weight: 400;
+        color: #c9c7ff;
+      }
+      .chips {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 336px;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+      }
+      .chip {
+        font-family: 'Plex Mono', monospace;
+        font-weight: 500;
+        font-size: 12.5px;
+        letter-spacing: 1.5px;
+        color: #fff;
+        padding: 6px 11px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+      }
+      .chip b {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 7px;
+        vertical-align: 0;
+      }
+      .palette {
+        position: absolute;
+        left: 34px;
+        right: 34px;
+        bottom: 28px;
+        display: flex;
+        gap: 4px;
+      }
+      .palette i {
+        flex: 1;
+        height: 16px;
+        border-radius: 2px;
+        box-shadow:
+          inset 0 -3px 0 rgba(0, 0, 0, 0.25),
+          0 0 0 1px rgba(255, 255, 255, 0.28);
+      }
+      .plat {
+        position: absolute;
+        left: 0;
+        right: 0;
+        text-align: center;
+        bottom: 62px;
+        font-family: 'Plex Mono', monospace;
+        font-weight: 500;
+        font-size: 11.5px;
+        color: #c9c7ff;
+        letter-spacing: 1.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="screen">
+      <img class="icon" src="../../electron/icon.png" alt="" />
+      <svg id="title"></svg>
+      <div class="tag">Sprites, characters &amp; screens for the C64</div>
+      <div class="tag sub">Draw C64 Graphics anywhere</div>
+      <div class="chips">
+        <span class="chip"><b style="background: #edf171"></b>SPRITES</span>
+        <span class="chip"><b style="background: #75cec8"></b>CHARSETS</span>
+        <span class="chip"><b style="background: #a9ff9f"></b>SCREENS</span>
+        <span class="chip"><b style="background: #c46c71"></b>ASM EXPORT</span>
+      </div>
+      <div class="plat">ANDROID · WINDOWS · MAC · LINUX · AMIGA</div>
+      <div class="palette" id="pal"></div>
+    </div>
+    <script>
+      const pal = [
+        '#000000',
+        '#ffffff',
+        '#813338',
+        '#75cec8',
+        '#8e3c97',
+        '#56ac4d',
+        '#2e2c9b',
+        '#edf171',
+        '#8e5029',
+        '#553800',
+        '#c46c71',
+        '#4a4a4a',
+        '#7b7b7b',
+        '#a9ff9f',
+        '#706deb',
+        '#b2b2b2',
+      ]
+      document.getElementById('pal').innerHTML = pal
+        .map((c) => `<i style="background:${c}"></i>`)
+        .join('')
+
+      const G = {
+        C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
+        6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+        4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+        '-': ['...', '...', '...', '###', '...', '...', '...'],
+        P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+        A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+        D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+      }
+      // raster-bar colours, one per pixel row
+      const rows = [
+        '#ffffff',
+        '#edf171',
+        '#edf171',
+        '#a9ff9f',
+        '#75cec8',
+        '#75cec8',
+        '#706deb',
+      ]
+      const S = 11,
+        text = 'C64-PAD'
+      let cols = 0
+      const placed = []
+      for (const ch of text) {
+        placed.push([ch, cols])
+        cols += G[ch][0].length + 1
+      }
+      cols -= 1
+      const w = cols * S + S,
+        h = 7 * S + S
+      let out = ''
+      for (const pass of ['shadow', 'fill']) {
+        for (const [ch, x0] of placed)
+          G[ch].forEach((r, y) =>
+            [...r].forEach((p, x) => {
+              if (p !== '#') return
+              const off = pass === 'shadow' ? S * 0.55 : 0
+              const fill = pass === 'shadow' ? 'rgba(0,0,0,.55)' : rows[y]
+              out += `<rect x="${(x0 + x) * S + off}" y="${y * S + off}" width="${S - 1}" height="${S - 1}" rx="1" fill="${fill}"/>`
+            }),
+          )
+      }
+      const svg = document.getElementById('title')
+      svg.setAttribute('width', w)
+      svg.setAttribute('height', h)
+      svg.innerHTML = out
+    </script>
+  </body>
+</html>

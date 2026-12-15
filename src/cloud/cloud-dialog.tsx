@@ -272,8 +272,12 @@ function DriveSettingsForm({
     setBusy(true)
     setError(null)
     try {
-      const { email } = await signInToGoogle()
-      saveCloudSettings({ provider: 'gdrive', email })
+      const { email, refreshToken } = await signInToGoogle()
+      saveCloudSettings({
+        provider: 'gdrive',
+        email,
+        ...(refreshToken && { refreshToken }),
+      })
       onDone()
     } catch (e) {
       setError(signInError(e))

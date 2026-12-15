@@ -1,4 +1,5 @@
 {
+  "exclude": ["electron", "node_modules", "build"],
   "include": [
     "**/*.ts",
     "**/*.tsx",

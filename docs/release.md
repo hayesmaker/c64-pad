@@ -54,7 +54,8 @@ For the next release candidate, bump `"version"` in `package.json` (e.g.
 
 One version for everything, in `package.json` (`"version": "1.0.0-rc.1"`):
 
-- **Web**: shown at the foot of My Projects ("C64-Pad Free 1.0.0-rc.1").
+- **Desktop and web**: shown at the foot of My Projects ("C64-Pad Free
+  1.0.0-rc.1").
 - **Android**: `versionName` is the version; `versionCode` is worked out from
   it so it only grows: `1.0.0-rc.1` = 1000001, `rc.2` = 1000002, `1.0.0` =
   1000099 (`android/app/build.gradle`).
@@ -110,17 +111,45 @@ To take Run on C64 out of an update: `VITE_RUN_ON_C64=0 scripts/release.sh`.
 ## Building
 
 ```sh
-scripts/release.sh              # web, android and amiga, Free and Pro
-scripts/release.sh web amiga    # or some of them
+scripts/release.sh                  # android, amiga and desktop, Free and Pro
+scripts/release.sh desktop amiga    # or some of them
+scripts/release.sh web              # the web zip, not built by default
 ```
 
 Files go to `release/<version>/` (not committed):
 
-- `C64-Pad-<Edition>-<version>-web.zip`: itch.io HTML5 upload. Built with
-  `VITE_WEB_TARGET=itch`: relative asset paths and routes in the URL's hash,
-  because itch serves it from a folder of its choosing.
-- `C64-Pad-<Edition>-<version>.apk`: Android, signed with the release key.
-- `C64-Pad-<Edition>-<version>.lha`: Amiga.
+- `C64-Pad-<Edition>-<version>-Android.apk`: Android, signed with the release key.
+- `C64-Pad-<Edition>-<version>-Amiga.lha`: Amiga.
+- `C64-Pad-<Edition>-<version>-win.zip`, `-mac-x64.zip`, `-mac-arm64.zip`,
+  `-linux.tar.gz`: the desktop app (see Desktop below).
+- `C64-Pad-<Edition>-<version>-web.zip`: an HTML5 build (`VITE_WEB_TARGET=itch`:
+  relative asset paths, routes in the URL's hash). Not on itch.io: a paid
+  page can't keep browser play to buyers, and a downloaded copy won't open
+  from disk (browsers block its scripts on `file://`).
+
+### Desktop
+
+The desktop app is the web build in Electron (`electron/main.ts`), built by
+`scripts/desktop-build.sh <free|pro> [linux] [win] [mac]` into
+`build/desktop/out/`; `release.sh desktop` runs it for both editions.
+
+- The app loads from `app://c64-pad/`, a fixed origin, because projects are
+  in IndexedDB, which belongs to the origin. Free and Pro share one data
+  folder (`C64-Pad` in the OS's app data folder), so moving to Pro keeps
+  projects.
+- Everything builds on Linux. Windows needs `wine` (for the .exe's icon and
+  details). macOS can't be universal off a Mac, so there are two zips,
+  Intel and Apple Silicon. They aren't signed by Apple (no paid Apple
+  account) but are ad-hoc signed with `rcodesign`, which must be on the PATH:
+  setup, how users open them, and how to test them are in
+  [macos-build.md](macos-build.md).
+- On Ubuntu 24.04 and later an unpacked Electron app can't start its sandbox;
+  the app sees that and runs without it (see `linuxSandboxBlocked`).
+- Cloud sign-in goes through the system browser and back to
+  `127.0.0.1:53064`; Google Drive needs `VITE_GOOGLE_DESKTOP_CLIENT_ID` and
+  `VITE_GOOGLE_DESKTOP_CLIENT_SECRET` set when building (see
+  [cloud.md](cloud.md#the-desktop-app-google-drive-dropbox)).
+- The icon is `electron/icon.png` (1024 px).
 
 ### Android release key
 
@@ -166,19 +195,18 @@ ITCH_TARGET=<user>/<game> scripts/itch-push.sh --dry-run
 ITCH_TARGET=<user>/<game> scripts/itch-push.sh
 ```
 
-Channels: `web-free`, `web-pro`, `android-free`, `android-pro`, `amiga-free`,
-`amiga-pro`, each with `--userversion <version>`. Then, on the itch page
-under Edit game, Uploads:
+Channels, each `-free` and `-pro`: `android`, `amiga`, `windows`,
+`mac-intel`, `mac-arm64` and `linux`, each with `--userversion <version>`.
+Then, on the itch page under Edit game, Uploads:
 
-- the Free uploads: tick "This file is a demo"; the web one "This file will
-  be played in the browser";
+- the Free uploads: tick "This file is a demo";
 - the Android uploads: platform Android; the Amiga ones: no platform, named
-  in the description;
+  in the description; the desktop ones: Windows, macOS (say which is Intel
+  and which Apple Silicon in the name) and Linux;
 - pricing: pay what you want with a minimum (to decide before publishing).
 
 While the page is a draft, give testers download keys (Distribute > Download
 keys) so they get Pro free.
 
-The web version keeps projects in the browser's storage for itch's site, not
-the one other copies of the app use: projects move with `.c64pad` export and
-import.
+Projects stay on each device (and in each desktop app): they move between
+them as `.c64pad` files (export and import), or by cloud in Pro on Android.
