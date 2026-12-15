@@ -51,6 +51,7 @@ enum {
   M_CS_DELETE,
   M_THUMBNAILS,
   M_AUTOSAVE,
+  M_ICONS,
   /* Map */
   M_MAP_NEW,
   M_MAP_DUP,
@@ -171,12 +172,14 @@ enum {
   ITEM_CS_DELETE = 15
 };
 
-enum { ITEM_THUMBNAILS = 3, ITEM_AUTOSAVE = 4 };
+enum { ITEM_THUMBNAILS = 3, ITEM_AUTOSAVE = 4, ITEM_ICONS = 5 };
 
 void choose_screen_mode(void);
 /* Settings > Show thumbnails, from the menu (from_menu) or the T key. */
 void toggle_thumbnails(int from_menu);
 /* Settings > Autosave, from the menu. */
 void toggle_autosave(void);
+/* Settings > Save icons, from the menu. */
+void toggle_icons(void);
 
 #endif

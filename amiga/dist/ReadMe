@@ -1,0 +1,80 @@
+C64-Pad for Amiga
+=================
+
+Version 0.1.0, by @hayesmaker64
+
+C64-Pad edits Commodore 64 graphics: sprites, charsets and charmaps. This is
+the AGA Amiga version of the tablet and desktop app, and it reads and writes
+the same .c64pad project files, so a project can move between them.
+
+
+Requirements
+------------
+
+- An AGA Amiga (A1200, A4000 or CD32 with a keyboard and mouse) and
+  AmigaOS 3.0 or newer (3.1 recommended).
+- A 68020 or better. 4 MB of fast RAM is recommended; big maps want more.
+- Optional: lowlevel.library 40 (Workbench 3.1) for a CD32 pad or joystick,
+  and picture datatypes for tracing (ILBM comes with Workbench; PNG, GIF and
+  JPEG where those datatypes are installed).
+
+
+Installing
+----------
+
+Unpack the archive anywhere (RAM: will do), open the C64-Pad drawer and
+double-click Install. The installer asks where to put C64-Pad, makes a
+C64-Pad drawer there and copies the program. Running it again over an older
+version updates the program and leaves your projects as they are.
+
+C64-Pad also runs straight from the unpacked drawer without installing.
+
+
+Projects
+--------
+
+Projects are kept in the Projects drawer beside the program (Settings >
+Projects drawer... chooses another). Each one is a single .c64pad file with
+an icon: double-clicking the icon opens it in C64-Pad. Settings > Save icons
+turns the icons off.
+
+Project > Open file... and Save as... use files anywhere, so a project can
+come from or go to a card, a floppy or a shared drive.
+
+Project > Export... writes raw .bin files, KickAssembler source (with its
+.bin files), SpritePad .spd, CharPad .ctm and Koala .kla. Project > Import
+CharPad project... and Import Koala picture... read .ctm and .kla files.
+
+
+Controls
+--------
+
+The mouse does almost everything. Over a grid the left button draws and the
+right button erases; elsewhere the right button opens the menus.
+
+- Amiga+S saves, Amiga+Z undoes and Amiga+Y redoes.
+- Esc goes back a page.
+- The mouse wheel scrolls the map and steps through chars, sprites and
+  frames; Ctrl and the wheel zoom the map at the pointer.
+- Each worksheet's menus show the other keys.
+
+A CD32 pad or joystick in the joystick port moves the pointer a grid cell
+at a time. Red (fire) draws and blue (a second button) erases. On a CD32 pad
+the shoulder buttons change the pen, green undoes and yellow redoes.
+
+
+Tracing
+-------
+
+The Trace menu puts a picture under a worksheet to draw over, in grey. It
+uses the picture datatypes the Amiga has. Pictures bigger than 640x512 are
+shrunk as they load.
+
+
+Settings files
+--------------
+
+- ENVARC:C64-Pad.prefs   the settings
+- ENVARC:C64-Pad.traces  the tracing pictures and how each one is placed
+
+Deleting them puts everything back as it was when first installed.

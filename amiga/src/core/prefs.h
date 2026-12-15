@@ -13,6 +13,7 @@ typedef struct Prefs {
   char projects_dir[PREFS_PATH_MAX];
   int thumbnails;              /* the project page shows pictures */
   int autosave;                /* save a moment after editing stops (off: Project > Save) */
+  int icons;                   /* projects are saved with a Workbench icon (on by default) */
 } Prefs;
 
 void prefs_defaults(Prefs *p);

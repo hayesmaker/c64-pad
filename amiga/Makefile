@@ -6,7 +6,8 @@
 #   make gen      regenerate files mirrored from the TypeScript app
 #   make fixtures regenerate test fixtures with the app's own code
 #   make check-files  check the Shared: drawer's projects with the app's code
-#   make lha      build/C64-Pad.lha with the program (no icons or installer yet)
+#   make lha      build/C64-Pad.lha: the program, icons, ReadMe and Installer script
+#   make deploy-lha  that archive unpacked into Shared:C64-Pad-Install
 #   make clean    remove build/
 
 # bebbo's m68k-amigaos-gcc with the OS 3.x NDK, pinned for reproducible builds.
@@ -28,7 +29,7 @@ HOST_CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g -fsan
 
 AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC))
 
-.PHONY: all amiga test deploy lha gen fixtures check-files clean
+.PHONY: all amiga test deploy lha deploy-lha gen fixtures check-files clean
 
 ifeq ($(IN_DOCKER),)
 all:
@@ -59,13 +60,31 @@ deploy: all
 	cp build/amiga/C64-Pad "$(SHARED_DIR)/C64-Pad"
 	@echo "Deployed: run Shared:C64-Pad/C64-Pad in Amiberry"
 
+# The archive: unpacks to a C64-Pad drawer with its icon, ready to run or to
+# install from (dist/Install). Icons are drawn by tools/make-icons.py.
 lha: all
 	rm -rf build/lha build/C64-Pad.lha
-	mkdir -p build/lha/C64-Pad
+	python3 tools/make-icons.py build/icons
+	mkdir -p build/lha/C64-Pad/Icons build/lha/C64-Pad/Projects
+	cp build/icons/drawer.info build/lha/C64-Pad.info
 	cp build/amiga/C64-Pad build/lha/C64-Pad/C64-Pad
+	cp build/icons/tool.info build/lha/C64-Pad/C64-Pad.info
+	cp dist/ReadMe build/lha/C64-Pad/ReadMe
+	cp build/icons/readme.info build/lha/C64-Pad/ReadMe.info
+	cp dist/Install build/lha/C64-Pad/Install
+	cp build/icons/install.info build/lha/C64-Pad/Install.info
+	cp build/icons/projects.info build/lha/C64-Pad/Projects.info
+	cp build/icons/drawer.info build/lha/C64-Pad/Icons/Drawer.info
+	cp build/icons/project.info build/lha/C64-Pad/Icons/Project.info
 	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(CURDIR)":/work -w /work/build/lha \
-		$(IMAGE) lha a ../C64-Pad.lha C64-Pad
+		$(IMAGE) lha a1o5q ../C64-Pad.lha C64-Pad C64-Pad.info
 	@echo "Archive: build/C64-Pad.lha"
+
+# The archive unpacked into Amiberry's Shared: drive, to try the installer.
+deploy-lha: lha
+	mkdir -p "$(SHARED_DIR)-Install"
+	cp -r build/lha/. "$(SHARED_DIR)-Install/"
+	@echo "Unpacked: open Shared:C64-Pad-Install/C64-Pad and double-click Install"
 
 gen:
 	node tools/gen-palette.mjs

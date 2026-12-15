@@ -1,0 +1,84 @@
+; $VER: Install-C64-Pad 0.1.0 (15.12.2026)
+;
+; Installs C64-Pad from the unpacked archive with Commodore's Installer
+; (Workbench 3.0 and later). Run it from its icon in the C64-Pad drawer.
+; An update keeps the projects drawer and its projects as they are.
+
+(set #app "C64-Pad")
+
+(welcome
+  (cat "Welcome to the " #app " installer.\n\n"
+       #app " edits Commodore 64 charsets, charmaps and sprites on an AGA "
+       "Amiga. Its projects are the same .c64pad files as the tablet and "
+       "desktop apps use.")
+)
+
+(if (< (/ (getversion) 65536) 39)
+  (abort #app " needs AmigaOS 3.0 or newer, on an AGA Amiga.")
+)
+
+(set #where
+  (askdir
+    (prompt "Where should " #app " go? A drawer called " #app " is made there "
+            "(or updated, if it is there already).")
+    (help @askdir-help)
+    (default @default-dest)
+  )
+)
+(set #dir (tackon #where #app))
+
+(if (= (expandpath #dir) (expandpath ""))
+  (abort "That is the drawer this installer is running from: choose the drawer "
+         "to put " #app " in, such as Work:.")
+)
+
+(if (= (exists #dir) 1)
+  (abort "There is a file called " #app " in " #where ", where the drawer "
+         "should go. Move or rename it first.")
+)
+
+(if (= (exists #dir) 0)
+  (
+    (makedir #dir
+      (prompt "Making the " #app " drawer.")
+      (help @makedir-help)
+    )
+    (copyfiles
+      (source "Icons/Drawer.info")
+      (dest #where)
+      (newname (cat #app ".info"))
+    )
+  )
+)
+
+(copyfiles
+  (prompt "Copying the program.")
+  (help @copyfiles-help)
+  (source "C64-Pad")
+  (dest #dir)
+  (infos)
+)
+(copyfiles (source "ReadMe") (dest #dir) (infos))
+(copyfiles (source "Icons") (dest (tackon #dir "Icons")) (all))
+
+; The projects drawer: made once, then never touched again.
+(if (= (exists (tackon #dir "Projects")) 0)
+  (
+    (makedir (tackon #dir "Projects"))
+    (copyfiles (source "Projects.info") (dest #dir))
+  )
+)
+
+(if (< (/ (getversion "LIBS:lowlevel.library") 65536) 40)
+  (message "lowlevel.library 40 was not found in LIBS:. " #app " works "
+           "without it, but the CD32 pad and joystick will not move the "
+           "pointer. It comes with Workbench 3.1.")
+)
+
+(set @default-dest #dir)
+
+(exit
+  (cat #app " is installed in " #dir ".\n\n"
+       "Start it from its icon. Projects are kept in its Projects drawer, "
+       "and double-clicking a project's icon opens it.")
+)

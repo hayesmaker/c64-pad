@@ -17,6 +17,7 @@
 
 #include "core/model.h"
 #include "core/text.h"
+#include "os/icons.h"
 #include "os/app.h"
 #include "os/ws.h"
 #include "core/charset.h"
@@ -994,6 +995,7 @@ int project_save_now(void) {
     set_status(msg);
     return 0;
   }
+  project_icon_saved(target, app.project_path);
   if (!app.project_path[0]) app.in_drawer = 1;
   strcpy(app.project_path, target);
   app.dirty = 0;
@@ -1217,6 +1219,7 @@ void project_save_as(void) {
     return;
   }
   free(text);
+  project_icon_saved(path, NULL);
   /* Carry on editing the new copy, as Save As does. */
   strcpy(app.project_path, path);
   app.in_drawer = same_drawer(path, app.prefs.projects_dir);

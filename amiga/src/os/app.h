@@ -40,9 +40,10 @@ enum {
 #define PATH_MAX_LEN 256
 /* FFS/OFS names are at most 30 characters, and longer ones may be cut
    short without an error. A project's own name stays short enough that
-   "<name>.c64pad.tmp", written while saving, fits too. */
+   "<name>.c64pad.info", its icon, fits too (and "<name>.c64pad.tmp",
+   written while saving). */
 #define FFS_NAME_MAX 30
-#define FILE_BASE_MAX 19
+#define FILE_BASE_MAX 18
 
 typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS, PAGE_MAP } PageId;
 

@@ -174,6 +174,7 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Show thumbnails", (STRPTR) "T", CHECKIT | MENUTOGGLE, 0, (APTR)M_THUMBNAILS},
     {NM_ITEM, (STRPTR) "Autosave", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_AUTOSAVE},
+    {NM_ITEM, (STRPTR) "Save icons", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_ICONS},
     {NM_END, NULL, NULL, 0, 0, NULL},
 };
 
@@ -306,6 +307,7 @@ int screen_open(void) {
       int on;
       if ((ULONG)nm->nm_UserData == M_THUMBNAILS) on = app.prefs.thumbnails;
       else if ((ULONG)nm->nm_UserData == M_AUTOSAVE) on = app.prefs.autosave;
+      else if ((ULONG)nm->nm_UserData == M_ICONS) on = app.prefs.icons;
       else continue;
       if (on) nm->nm_Flags |= CHECKED;
       else nm->nm_Flags &= ~CHECKED;
@@ -435,6 +437,14 @@ void toggle_autosave(void) {
   app.idle_ticks = 0;
   set_status(app.prefs.autosave ? "Autosave on: changes are saved a moment after you stop."
                                 : "Autosave off: Project > Save (Amiga+S) saves.");
+}
+
+void toggle_icons(void) {
+  struct MenuItem *it = app.menus ? ItemAddress(app.menus, FULLMENUNUM(MENU_SETTINGS, ITEM_ICONS, NOSUB)) : NULL;
+  if (it) app.prefs.icons = (it->Flags & CHECKED) != 0;
+  prefs_save();
+  set_status(app.prefs.icons ? "Projects are saved with an icon, to open them from Workbench."
+                             : "Projects are saved without icons.");
 }
 
 void toggle_thumbnails(int from_menu) {

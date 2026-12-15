@@ -14,6 +14,7 @@ cd amiga
 make          # builds build/amiga/C64-Pad
 make test     # core unit tests, built with the host compiler
 make deploy   # builds, then copies into ~/Amiberry/HardDrives/Shared/C64-Pad
+make lha      # build/C64-Pad.lha: program, icons, ReadMe, Installer script
 ```
 
 In Amiberry the Shared folder is the `Shared:` drive, so run
@@ -31,4 +32,6 @@ somewhere else.
   run automatically by `make test`; needs `npm install` at the repo root), so
   the Amiga must read and write `.c64pad` files byte for byte as the app does.
 - `tools/`: generators that mirror data from the TypeScript app (`make gen`).
-  CI fails if the generated files are out of date.
+  CI fails if the generated files are out of date. `make-icons.py` draws the
+  Workbench icons for the archive.
+- `dist/`: the ReadMe and Installer script that go in the archive.

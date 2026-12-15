@@ -62,7 +62,9 @@ static void prefs_tests(void) {
   CHECK(strcmp(p.projects_dir, "Work:C64") == 0);
   CHECK(p.thumbnails);
   CHECK(p.autosave);
+  CHECK(p.icons); /* not in the file: the default */
 
+  p.icons = 0;
   prefs_format(&p, buf, sizeof buf);
   prefs_defaults(&p);
   prefs_parse(&p, buf, strlen(buf));
@@ -70,8 +72,10 @@ static void prefs_tests(void) {
   CHECK(strcmp(p.projects_dir, "Work:C64") == 0);
   CHECK(p.thumbnails);
   CHECK(p.autosave);
+  CHECK(!p.icons);
 
   prefs_defaults(&p);
+  CHECK(p.icons); /* on: projects open from Workbench */
   CHECK(!p.thumbnails);
   CHECK(!p.autosave); /* off unless chosen: saving a big project is slow on a 68020/030 */
   prefs_parse(&p, "screen_mode=zz\n", 15);

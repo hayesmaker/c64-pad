@@ -18,6 +18,7 @@
 #include "core/model.h"
 #include "os/app.h"
 #include "os/menu_ids.h"
+#include "os/icons.h"
 #include "os/pad.h"
 
 static const char version_tag[] __attribute__((used)) =
@@ -80,6 +81,7 @@ static void menu_pick(UWORD code) {
     case M_DRAWER: choose_projects_dir(); break;
     case M_THUMBNAILS: toggle_thumbnails(1); break;
     case M_AUTOSAVE: toggle_autosave(); break;
+    case M_ICONS: toggle_icons(); break;
     default:
       if (app.page == PAGE_SPRITES) sprite_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
       else if (app.page == PAGE_CHARS) char_page_menu((int)(ULONG)GTMENUITEM_USERDATA(item));
@@ -173,8 +175,9 @@ static void run(void) {
   }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
   int rc = RETURN_FAIL;
+  char start[PATH_MAX_LEN];
 
   IntuitionBase = (struct IntuitionBase *)OpenLibrary((STRPTR) "intuition.library", 39);
   GfxBase = (struct GfxBase *)OpenLibrary((STRPTR) "graphics.library", 39);
@@ -207,6 +210,8 @@ int main(void) {
                 "Choose one under Settings > Projects drawer.");
       }
       show_projects();
+      /* a project's icon double-clicked, or a file named in the Shell */
+      if (start_project(argc, argv, start)) project_open_path(start);
       pad_open();
       run();
       pad_close();

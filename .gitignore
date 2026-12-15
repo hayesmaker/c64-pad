@@ -2,6 +2,7 @@
 node_modules
 .DS_Store
 dist
+!amiga/dist/
 dist-ssr
 *.local
 .env
