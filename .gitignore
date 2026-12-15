@@ -22,3 +22,6 @@ public/c64/
 test-results/
 playwright-report/
 /release/
+
+# Desktop builds (scripts/desktop-build.sh)
+/build/

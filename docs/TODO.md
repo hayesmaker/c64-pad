@@ -107,7 +107,9 @@ See `PLAN.md` → _Decisions_ for the reasoning behind these.
 ### M9: Desktop + later
 
 - [ ] Desktop: Dec | Hex switch on the DATA columns and type-to-edit data cells (touch keeps tap-to-switch; see DESIGN.md "Platform differences")
-- [ ] Electron (or Tauri) shell for Linux/Windows with native file dialogs
+- [x] Electron desktop app for Windows, macOS and Linux (`electron/`, `scripts/desktop-build.sh`)
+- [ ] Desktop: cloud sign-in (Google, Dropbox, Spaces) from `app://c64-pad`
+- [ ] Desktop: test the Windows and both macOS builds on real machines; ad-hoc sign the macOS app (e.g. rcodesign) if Apple Silicon calls it damaged
 - [ ] Homepage polish (worksheet-styled entry tiles: Sprites / Characters / Screens)
 - [ ] Portrait layouts: tablet portrait, then phone
 - [ ] Printable blank worksheets (sprite, character, screen): print stylesheet and/or PDF export rendered from the editor components

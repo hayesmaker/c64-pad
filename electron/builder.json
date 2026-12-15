@@ -1,0 +1,44 @@
+{
+  "appId": "com.hayesmaker64.c64pad",
+  "productName": "C64-Pad",
+  "copyright": "hayesmaker64",
+  "directories": {
+    "app": "build/desktop/app",
+    "output": "build/desktop/out",
+    "buildResources": "electron"
+  },
+  "npmRebuild": false,
+  "win": {
+    "target": [
+      {
+        "target": "zip",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "electron/icon.png"
+  },
+  "mac": {
+    "target": [
+      {
+        "target": "zip",
+        "arch": ["x64", "arm64"]
+      }
+    ],
+    "icon": "electron/icon.png",
+    "identity": null,
+    "category": "public.app-category.graphics-design"
+  },
+  "linux": {
+    "target": [
+      {
+        "target": "tar.gz",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "electron/icon.png",
+    "executableName": "c64-pad",
+    "category": "Graphics"
+  },
+  "files": ["**/*", "!node_modules"],
+  "electronLanguages": ["en-US", "en-GB"]
+}

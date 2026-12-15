@@ -30,6 +30,7 @@ export default [
       'prettier.config.js',
       '.output/**',
       'dist/**',
+      'build/**',
       'android/**',
       'public/c64/**',
       'src/routeTree.gen.ts',
