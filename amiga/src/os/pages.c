@@ -20,6 +20,7 @@
 #include "os/icons.h"
 #include "os/app.h"
 #include "os/ws.h"
+#include "core/charmap.h"
 #include "core/charset.h"
 #include "core/sprites.h"
 
@@ -814,6 +815,38 @@ void open_map(int index) {
   page_show(PAGE_MAP);
 }
 
+/* The side tabs follow what is being edited, as in the app: CHARS from a
+   screen opens that screen's charset, SCREEN from a charset a screen using
+   it (the last one opened if it does); otherwise the last one opened. */
+static int tab_charset(void) {
+  const JNode *list = j_get(app.project, "charsets"), *cs;
+  size_t i;
+  if (app.page != PAGE_MAP || app.mv.map < 0 || !list || list->type != J_ARRAY) return app.cv.cs;
+  cs = c64_map_charset(app.project, c64_map_at(app.project, (size_t)app.mv.map));
+  for (i = 0; cs && i < list->u.arr.n; i++) {
+    if (list->u.arr.items[i] == cs) return (int)i;
+  }
+  return app.cv.cs;
+}
+
+static int tab_map(void) {
+  const JNode *list = j_get(app.project, "charsets"), *cs;
+  size_t i, n = c64_count(app.project, "maps");
+  if (app.page != PAGE_CHARS || app.cv.cs < 0 || !list || list->type != J_ARRAY ||
+      (size_t)app.cv.cs >= list->u.arr.n) {
+    return app.mv.map;
+  }
+  cs = list->u.arr.items[app.cv.cs];
+  if (app.mv.map >= 0 && (size_t)app.mv.map < n &&
+      c64_map_charset(app.project, c64_map_at(app.project, (size_t)app.mv.map)) == cs) {
+    return app.mv.map;
+  }
+  for (i = 0; i < n; i++) {
+    if (c64_map_charset(app.project, c64_map_at(app.project, i)) == cs) return (int)i;
+  }
+  return app.mv.map;
+}
+
 void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
   int hit = hit_at(x, y);
   switch (hit) {
@@ -838,10 +871,10 @@ void page_click(WORD x, WORD y, ULONG secs, ULONG micros) {
       open_sprite_set(app.sv.set);
       return;
     case HIT_TAB_CHARS:
-      open_charset(app.cv.cs);
+      open_charset(tab_charset());
       return;
     case HIT_TAB_SCREEN:
-      open_map(app.mv.map);
+      open_map(tab_map());
       return;
     case HIT_LIST_UP:
       list_scroll_to(app.list_top - app.list_rows + 1);
