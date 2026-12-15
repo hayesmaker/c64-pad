@@ -8,6 +8,7 @@
     "buildResources": "electron"
   },
   "npmRebuild": false,
+  "afterPack": "electron/after-pack.cjs",
   "win": {
     "target": [
       {

@@ -1,7 +1,10 @@
-# macOS builds (unsigned)
+# macOS builds (ad-hoc signed)
 
 The macOS zips are built on Linux and are **not signed** by Apple (that
-needs a paid Apple Developer account). They are made for both kinds of Mac:
+needs a paid Apple Developer account). They carry a free **ad-hoc
+signature** instead: without any signature, Apple Silicon Macs call a
+downloaded app "damaged" and offer only Move to Trash; with one, macOS shows
+the unknown-developer steps below. They are made for both kinds of Mac:
 
 - `C64-Pad-<Edition>-<version>-mac-arm64.zip`: Apple Silicon (M1 and later)
 - `C64-Pad-<Edition>-<version>-mac-x64.zip`: Intel Macs
@@ -19,7 +22,7 @@ needs a paid Apple Developer account). They are made for both kinds of Mac:
 > After that it opens normally. (On macOS 14 and older, right-click the app
 > and choose Open instead.)
 >
-> If macOS says the app **"is damaged and can't be opened"**, it isn't: run
+> If macOS still says the app **"is damaged and can't be opened"**, it isn't: run
 > this in Terminal once, then open it again:
 >
 > ```sh
@@ -52,10 +55,18 @@ Nothing has to be installed on the Mac, and nothing is left behind.
    `~/Library/Application Support/C64-Pad` if the app was opened without the
    test folder.
 
-## If Apple Silicon says "damaged" even after Open Anyway
+## The ad-hoc signature
 
-Then the app needs an **ad-hoc signature**: free, no Apple account, and it
-can be added on Linux with
-[rcodesign](https://github.com/indygreg/apple-platform-rs) before zipping.
-macOS still shows the "unknown developer" steps above, but not "damaged".
-Not set up yet: do it only if the test shows it's needed.
+`electron/after-pack.cjs` (electron-builder's afterPack hook) signs the app
+with [rcodesign](https://github.com/indygreg/apple-platform-rs) before it's
+zipped. It needs `rcodesign` on the PATH: get the Linux build
+(`apple-codesign-<version>-x86_64-unknown-linux-musl.tar.gz`) from its
+GitHub releases, check the `.sha256`, and put `rcodesign` in `~/.local/bin`.
+
+Without it the build still makes the zips, but unsigned, and prints
+`rcodesign not found: the macOS app is NOT signed`: don't publish those.
+
+`rcodesign verify` reports "problems" on an ad-hoc signed app (it looks for a
+certificate, which ad-hoc signing doesn't have, and calls itself unreliable);
+`rcodesign print-signature-info C64-Pad.app/Contents/MacOS/C64-Pad` should
+show `CodeSignatureFlags(ADHOC)` and identifier `com.hayesmaker64.c64pad`.
