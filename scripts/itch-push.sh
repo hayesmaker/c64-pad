@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Upload the files scripts/release.sh built to itch.io with butler, one
-# channel per platform and edition. Mark the Free channels as demo files on
-# the itch page (Edit game > Uploads) so they download without paying.
+# channel per platform and edition, and the user guide on its own. Mark the
+# Free channels and the guide as demo files on the itch page (Edit game >
+# Uploads) so they download without paying.
 #
 # Usage: ITCH_TARGET=<user>/<game> scripts/itch-push.sh [--dry-run]
 #
@@ -33,3 +34,5 @@ for edition in Free Pro; do
   push "C64-Pad-$edition-$version-mac-arm64.zip" "mac-arm64-$lower"
   push "C64-Pad-$edition-$version-linux.tar.gz" "linux-$lower"
 done
+
+push "C64-Pad-$version-User-Guide.pdf" guide

@@ -62,7 +62,7 @@ own**, as well as the shared background. On the Screen Worksheet you paint
 with tiles just like chars, and can change the three colours cell by cell
 (see [Cell colours](06-screens.md#cell-colours-bitmap-screens)).
 
-A bitmap charset can hold more than 256 tiles: up to **1024**, enough for a
+With [Pro](00-installing.md#free-and-pro), a bitmap charset can hold more than 256 tiles: up to **1024**, enough for a
 whole picture where every cell is different. Under the mode buttons:
 
 - **Add 256** adds another page of empty tiles.

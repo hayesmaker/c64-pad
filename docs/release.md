@@ -111,7 +111,7 @@ To take Run on C64 out of an update: `VITE_RUN_ON_C64=0 scripts/release.sh`.
 ## Building
 
 ```sh
-scripts/release.sh                  # android, amiga and desktop, Free and Pro
+scripts/release.sh                  # android, amiga, desktop (Free and Pro) and guide
 scripts/release.sh desktop amiga    # or some of them
 scripts/release.sh web              # the web zip, not built by default
 ```
@@ -122,6 +122,9 @@ Files go to `release/<version>/` (not committed):
 - `C64-Pad-<Edition>-<version>-Amiga.lha`: Amiga.
 - `C64-Pad-<Edition>-<version>-win.zip`, `-mac-x64.zip`, `-mac-arm64.zip`,
   `-linux.tar.gz`: the desktop app (see Desktop below).
+- `C64-Pad-<version>-User-Guide.pdf`: the user guide (`docs/userguide`) as
+  one PDF, for both editions (`scripts/guide-pdf.mjs`, or `npm run guide:pdf`;
+  it prints with Playwright's Chromium).
 - `C64-Pad-<Edition>-<version>-web.zip`: an HTML5 build (`VITE_WEB_TARGET=itch`:
   relative asset paths, routes in the URL's hash). Not on itch.io: a paid
   page can't keep browser play to buyers, and a downloaded copy won't open
@@ -196,10 +199,12 @@ ITCH_TARGET=<user>/<game> scripts/itch-push.sh
 ```
 
 Channels, each `-free` and `-pro`: `android`, `amiga`, `windows`,
-`mac-intel`, `mac-arm64` and `linux`, each with `--userversion <version>`.
-Then, on the itch page under Edit game, Uploads:
+`mac-intel`, `mac-arm64` and `linux`; and `guide`, the user guide for both.
+Each push has `--userversion <version>`. Then, on the itch page under Edit
+game, Uploads:
 
-- the Free uploads: tick "This file is a demo";
+- the Free uploads and the guide: tick "This file is a demo", so they
+  download without paying;
 - the Android uploads: platform Android; the Amiga ones: no platform, named
   in the description; the desktop ones: Windows, macOS (say which is Intel
   and which Apple Silicon in the name) and Linux;
@@ -209,4 +214,4 @@ While the page is a draft, give testers download keys (Distribute > Download
 keys) so they get Pro free.
 
 Projects stay on each device (and in each desktop app): they move between
-them as `.c64pad` files (export and import), or by cloud in Pro on Android.
+them as `.c64pad` files (export and import), or by cloud in Pro.

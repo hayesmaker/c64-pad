@@ -17,7 +17,7 @@ which stay on the device.
 - on **My Projects**, open the project's **⋮** menu and choose **Export**, or
 - on the **Project Worksheet**, tap **Transfer → Export**.
 
-In a browser the file downloads; on Android you choose where to save it.
+You choose where to save it.
 
 **To import a project**, tap **Transfer → Import** on My Projects and pick
 the file. The project opens straight away. If this device already has that
@@ -31,7 +31,8 @@ into the one you're working on, use
 ## The cloud
 
 The cloud keeps projects in your own online storage, so each of your devices
-can open them without passing files around. Choose one of:
+can open them without passing files around. It's part of
+[Pro](00-installing.md#free-and-pro). Choose one of:
 
 - **Google Drive**: projects go in a folder in your Drive, as `.c64pad`
   files. C64-Pad can only see the files it made there.
@@ -39,7 +40,8 @@ can open them without passing files around. Choose one of:
   _Apps_. C64-Pad can't see anything else in your Dropbox.
 - **DigitalOcean Space**: for people who run their own storage. You enter
   the Space's region, name, a folder and an access key, which are kept only
-  on this device. Setting up a Space is covered in [Cloud](../cloud.md).
+  on this device. The Space needs setting up once first: see
+  [Setting up a DigitalOcean Space](#setting-up-a-digitalocean-space).
 
 Some builds of C64-Pad don't have Google Drive or Dropbox set up; the
 settings say so if that's the case.
@@ -52,6 +54,37 @@ settings say so if that's the case.
 
 Do the same on each device, with the same account. **Sign out**, **Switch
 account** and **Forget on this device** are in the same place.
+
+### Setting up a DigitalOcean Space
+
+Google Drive and Dropbox only need you to sign in. A Space is your own
+storage, so it needs three things once, in the
+[DigitalOcean control panel](https://cloud.digitalocean.com):
+
+1. **A Space** (under _Spaces Object Storage_): private, in any region. Note
+   its **region** (such as `lon1` or `nyc3`) and its **name**.
+2. **An access key** (_Spaces Object Storage → Access Keys_), limited to that
+   Space, with read, write and delete. Note the **key** and the **secret**:
+   the secret is only shown once.
+3. **Permission for the apps to reach it**, called CORS: open the Space's
+   **Settings**, and under **CORS** add a rule with:
+
+   | Setting         | Value                  |
+   | --------------- | ---------------------- |
+   | Origin          | `https://localhost`    |
+   | Allowed methods | GET, PUT, DELETE, HEAD |
+   | Allowed headers | `*`                    |
+
+   Then add the same rule again with the origin `app://c64-pad`. The first
+   is for the Android app, the second for the desktop app; add the ones you
+   use.
+
+Then in C64-Pad, choose **DigitalOcean Space** in the cloud settings, enter
+the region, the Space's name, a folder name (any; projects go in it) and the
+key and secret, and tap **Save and use this Space**. If C64-Pad says it
+couldn't reach the Space, check those details and the CORS rule.
+
+Keep the key to yourself: anyone with it can read and change the Space.
 
 ### Nothing syncs by itself
 

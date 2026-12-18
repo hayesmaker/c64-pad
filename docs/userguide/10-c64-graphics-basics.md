@@ -110,5 +110,5 @@ multicolours.
 
 ---
 
-Previous: [Moving projects between devices](09-moving-projects.md) · Back to
-the [contents](README.md)
+Previous: [Moving projects between devices](09-moving-projects.md) · Next:
+[C64-Pad on the Amiga](11-amiga.md)

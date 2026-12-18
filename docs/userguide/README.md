@@ -2,7 +2,7 @@
 
 C64-Pad is a drawing app for Commodore 64 graphics: sprites, character sets
 and screens. It's made for tablets with a stylus or finger, and works just as
-well with a mouse on the desktop. Everything you draw stays inside what the
+well with a mouse in the desktop app. Everything you draw stays inside what the
 C64 can really show, and you can run it on a built-in C64 emulator or export
 it for your own programs.
 
@@ -10,6 +10,9 @@ New to C64-Pad? Start with [Getting started](01-getting-started.md), then dip
 into the rest as you need it.
 
 ## Contents
+
+- [Installing, and Free or Pro](00-installing.md): what you need, installing
+  and updating, and what Pro adds
 
 1. [Getting started](01-getting-started.md): projects, worksheets, finding
    your way around, and saving
@@ -31,6 +34,8 @@ into the rest as you need it.
    and the cloud
 10. [C64 graphics basics](10-c64-graphics-basics.md): the hardware limits
     behind the worksheets, and a glossary
+11. [C64-Pad on the Amiga](11-amiga.md): what's different in the Amiga
+    version
 
 ## Quick reference
 

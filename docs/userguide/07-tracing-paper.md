@@ -7,7 +7,8 @@ trace a sketch, a mock-up from a paint program, or a screenshot. It works on
 the **Sprite Worksheet** and the **Screen Worksheet**, and the **Character
 Worksheet** can borrow a screen's tracing for each char.
 
-Tracing images stay **on this device**. They aren't part of the project, so
+Tracing paper is part of [Pro](00-installing.md#free-and-pro). Tracing
+images stay **on this device**. They aren't part of the project, so
 they aren't in exported `.c64pad` files, cloud copies or any other export.
 
 ## Adding tracing paper
