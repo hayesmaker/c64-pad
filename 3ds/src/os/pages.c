@@ -475,10 +475,16 @@ void settings_dialog(void) {
 }
 
 void main_menu(void) {
-  enum { M_NEW, M_SAVE, M_SAVE_AS, M_RENAME, M_DELETE, M_CLOSE, M_SETTINGS, M_ABOUT, M_QUIT };
-  const char *items[9];
-  int ids[9], n = 0, pick;
+  enum { M_NEW, M_SAVE, M_SAVE_AS, M_RENAME, M_DELETE, M_CLOSE, M_NEW_SET, M_NEW_CHARSET, M_SETTINGS, M_ABOUT, M_QUIT };
+  const char *items[12];
+  int ids[12], n = 0, pick;
   char about[300];
+  if (app.project && app.page == PAGE_PROJECT) {
+    items[n] = "New sprite set";
+    ids[n++] = M_NEW_SET;
+    items[n] = "New charset...";
+    ids[n++] = M_NEW_CHARSET;
+  }
   if (app.project) {
     items[n] = "Save";
     ids[n++] = M_SAVE;
@@ -503,6 +509,8 @@ void main_menu(void) {
   if (pick < 0) return;
   switch (ids[pick]) {
     case M_NEW: project_new(); break;
+    case M_NEW_SET: sprite_new_set(); break;
+    case M_NEW_CHARSET: char_new_charset(); break;
     case M_SAVE: project_save_now(); break;
     case M_SAVE_AS: project_save_as(); break;
     case M_RENAME: project_rename(); break;

@@ -310,7 +310,7 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - The char sheet on the top screen, with Select swapping it to the bottom to tap a char.
      - Add, duplicate, rename and delete charsets; copy, swap and rotate chars. Undo/redo.
      - Saved, the project opens in the app with the edits and nothing else changed.
-   - Written (2026-12-19), waiting for a test on the consoles (`3ds/src/os/char_page.c`).
+   - Done (2026-12-19), tested on the New 2DS XL (`3ds/src/os/char_page.c`): rail tools, swap, copy/paste, Hi/MC and recolouring, attributes; smooth with the sheets drawn every frame. New charset/sprite set was hard to find in the worksheet menus, so the project page's menu has them too; making one is still to test.
      - Bottom: the rail (as the sprite page, with Rotate for hires chars), the 8x8 grid, this char's Hi/MC (in a multicolour set) or B0-B3 (ECM: the background shown; tap again to recolour it), pens as swatches (tap the chosen one to recolour; MC char colours 0-7, the rest greyed out), Attr and Charset buttons; undo, redo, < $41 >, Menu.
      - Top: charset and char, mode and colours, the char tiled (in ECM, on its four backgrounds with their codes), the data bytes with bits, and the charset at its own size, 32 a row (bitmap charsets show the 256 holding the selected tile).
      - Select (or Charset) puts the charset on the bottom, 16 a row at twice the size: tap to select, tap it again (or A/B/Select) to edit; d-pad moves, L/R page, drag scrolls. Copy, Paste, Swap (then pick the other char) and Edit. In ECM the 256 codes show, and picking one also shows its background.

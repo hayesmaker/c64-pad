@@ -685,7 +685,7 @@ static void rename_text(JNode *obj, int sub, const char *hint, int max_chars) {
   edit_end(began, NULL);
 }
 
-static void new_set(void) {
+void sprite_new_set(void) {
   if (!free_limit_ok((int)c64_count(app.project, "spriteSets"), "sprite sets")) return;
   if (c64_add_sprite_set(app.project) <= 0) {
     set_status("Not enough memory for another sprite set.");
@@ -835,7 +835,7 @@ static void sprite_menu(void) {
       if (k >= 0) open_sprite_set(k);
       break;
     }
-    case M_NEW_SET: new_set(); break;
+    case M_NEW_SET: sprite_new_set(); break;
     case M_DUP_SET: duplicate_set(); break;
     case M_RENAME_SET: rename_text(cur_set(), 0, "Sprite set name", 64); break;
     case M_DELETE_SET: delete_set(); break;

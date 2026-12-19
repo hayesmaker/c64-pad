@@ -578,7 +578,7 @@ static int choose_charset(const char *title, int current, int skip, int *index) 
   return pick >= 0 ? index[pick] : -1;
 }
 
-static void new_charset(void) {
+void char_new_charset(void) {
   static const char *const starts[] = {"Blank", "PETSCII: upper case + graphics", "PETSCII: lower + upper case"};
   static const PetsciiSet sets[] = {PETSCII_NONE, PETSCII_UPPER, PETSCII_LOWER};
   int k;
@@ -729,7 +729,7 @@ static void char_menu(void) {
       if (k >= 0) open_charset(k);
       break;
     }
-    case M_NEW: new_charset(); break;
+    case M_NEW: char_new_charset(); break;
     case M_DUP: duplicate_charset(); break;
     case M_RENAME: rename_charset(); break;
     case M_DELETE: delete_charset(); break;

@@ -146,12 +146,14 @@ void sprite_page_draw_top(void);
 void sprite_view_reset(void);
 /* Opens the Sprite Worksheet on sprite set i. */
 void open_sprite_set(int i);
+void sprite_new_set(void);
 
 /* char_page.c */
 void char_page_frame(void);
 void char_page_draw_top(void);
 void char_view_reset(void);
 void open_charset(int i);
+void char_new_charset(void);
 
 /* pages */
 void list_page_frame(void);
