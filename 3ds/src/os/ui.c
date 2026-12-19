@@ -266,8 +266,12 @@ int ui_button(float x, float y, float w, float h, const char *label, int primary
   if (primary || pressed) ui_rect(x, y, w, h, pressed && primary ? UI_TEXT : UI_PRIMARY);
   else ui_rect(x, y, w, h, UI_PAPER);
   ui_frame(x, y, w, h, primary || pressed ? UI_PRIMARY : UI_RULE_SOFT);
-  ui_text(x + w / 2, y + (h - LINE_H(TS_BODY)) / 2 + 1, TS_BODY,
-          primary || pressed ? UI_ON_PRIMARY : UI_TEXT, UI_CENTRE, w - 6, label);
+  {
+    /* small buttons get small text before the label is cut */
+    float size = ui_text_width(TS_BODY, label) <= w - 4 ? TS_BODY : TS_SMALL;
+    ui_text(x + w / 2, y + (h - LINE_H(size)) / 2 + 1, size,
+            primary || pressed ? UI_ON_PRIMARY : UI_TEXT, UI_CENTRE, w - 2, label);
+  }
   return ui_tap(x, y, w, h);
 }
 

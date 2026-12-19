@@ -1,6 +1,7 @@
 /* Small textures for C64 pictures (tex.h). */
 #include "os/tex.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "core/sprites.h"
@@ -77,5 +78,7 @@ void tex_sprite(PicTex *t, const JNode *set, const JNode *sprite, int with_overl
 
 void tex_draw(const PicTex *t, float x, float y, float sx, float sy) {
   if (!t || !t->ready) return;
-  C2D_DrawImageAt(t->img, x, y, 0.5f, NULL, sx, sy);
+  /* on whole pixels: at half a pixel, nearest sampling makes some C64
+     pixels a screen pixel wider or taller than others */
+  C2D_DrawImageAt(t->img, floorf(x + 0.5f), floorf(y + 0.5f), 0.5f, NULL, sx, sy);
 }
