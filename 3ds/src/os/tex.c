@@ -76,6 +76,13 @@ void tex_sprite(PicTex *t, const JNode *set, const JNode *sprite, int with_overl
   tex_fill(t, px, SPRITE_WIDTH, SPRITE_HEIGHT, rgb);
 }
 
+void tex_draw_alpha(const PicTex *t, float x, float y, float sx, float sy, float alpha) {
+  C2D_ImageTint tint;
+  if (!t || !t->ready) return;
+  C2D_AlphaImageTint(&tint, alpha);
+  C2D_DrawImageAt(t->img, floorf(x + 0.5f), floorf(y + 0.5f), 0.5f, &tint, sx, sy);
+}
+
 void tex_draw(const PicTex *t, float x, float y, float sx, float sy) {
   if (!t || !t->ready) return;
   /* on whole pixels: at half a pixel, nearest sampling makes some C64

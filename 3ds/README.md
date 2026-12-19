@@ -42,6 +42,8 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
   pens (tap the chosen pen to recolour it) and X/Y expand. With the buttons:
   d-pad or circle pad move a cursor, A draws, B erases, L/R change pen, X/Y
   undo and redo, ZL/ZR change sprite, Select shows the data bytes.
+  Overlays and animations are in the menu; Edit animation swaps the grid
+  for the frames (Add puts the sprite shown at the end).
 - Start (or Menu) opens the menu: save, save a copy, rename, delete, close,
   new, settings (autosave, dark theme), quit.
 - Closing from the HOME menu saves any changes without asking.

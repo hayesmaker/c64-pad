@@ -59,6 +59,11 @@ typedef struct SpriteView {
   unsigned long stroke_seq;
   int data_view;         /* the top screen shows the data bytes (Select) */
   int hex;               /* data bytes in hex */
+  int anim, playing;     /* the chosen animation (-1 none), playing in the preview */
+  int anim_step;         /* steps played since it started */
+  int anim_ticks;        /* sixths of a PAL frame towards the next step */
+  int anim_edit;         /* the animation panel replaces the grid */
+  int frame_sel, frames_top; /* the panel's selected frame, first row shown */
   int has_clip, clip_mc; /* Copy pixels */
   unsigned char clip[63];
 } SpriteView;

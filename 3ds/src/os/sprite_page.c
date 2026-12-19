@@ -95,6 +95,16 @@ static const struct {
 #define TEX_GRID 0
 #define TEX_PREVIEW 1
 #define TEX_THUMB 2
+#define TEX_PARTNER (TEX_THUMB + THUMBS_COLS * THUMBS_ROWS)
+#define TEX_FRAME (TEX_PARTNER + 1)
+
+/* the animation panel's frames */
+#define MAX_FRAMES 256
+#define FRAME_W 58
+#define FRAME_H 58
+#define FRAMES_COLS 5
+#define FRAMES_ROWS 2
+#define FRAMES_Y 66
 
 /* The C64 screen behind previews (docs/DESIGN.md): c64-screen, c64-border. */
 #define C64_SCREEN 0x2e2c9b
@@ -130,6 +140,14 @@ static void clamp_selection(void) {
   if (SV.pen_hires > 1) SV.pen_hires = 1;
   if (SV.cur_x >= mode_w()) SV.cur_x = mode_w() - 1;
   if (SV.cur_y >= SPRITE_HEIGHT) SV.cur_y = SPRITE_HEIGHT - 1;
+  {
+    JNode *anims = c64_animations(cur_set());
+    if (!anims || SV.anim >= (int)anims->u.arr.n) {
+      SV.anim = -1;
+      SV.playing = 0;
+    }
+    if (SV.anim < 0) SV.anim_edit = 0;
+  }
 }
 
 void sprite_view_reset(void) {
@@ -137,11 +155,16 @@ void sprite_view_reset(void) {
   SV.pen_hires = 1;
   SV.pen_mc = 2;
   SV.bg = -1;
+  SV.anim = -1;
 }
 
 void open_sprite_set(int i) {
   if (!app.project || i < 0 || (size_t)i >= c64_count(app.project, "spriteSets")) return;
-  if (i != SV.set) SV.sprite = 0;
+  if (i != SV.set) {
+    SV.sprite = 0;
+    SV.anim = -1;
+    SV.playing = SV.anim_edit = 0;
+  }
   SV.set = i;
   clamp_selection();
   app.page = PAGE_SPRITES;
@@ -261,6 +284,276 @@ static void do_undo(int redo) {
     clamp_selection();
   } else {
     set_status(redo ? "Nothing to redo." : "Nothing to undo.");
+  }
+}
+
+/* ---- overlays */
+
+/* The other half of the selected sprite's overlay pair (drawn faded in the
+   grid): on top of it, or under it. NULL when it has none. */
+static JNode *pair_other(int *other_on_top) {
+  JNode *set = cur_set();
+  long k = c64_overlay_of(set, (size_t)SV.sprite);
+  if (k >= 0) {
+    *other_on_top = 1;
+    return c64_sprite_at(set, (size_t)k);
+  }
+  k = c64_overlay_base(set, (size_t)SV.sprite);
+  *other_on_top = 0;
+  return k >= 0 ? c64_sprite_at(set, (size_t)k) : NULL;
+}
+
+static int in_pair(void) {
+  return c64_overlay_of(cur_set(), (size_t)SV.sprite) >= 0 ||
+         c64_overlay_base(cur_set(), (size_t)SV.sprite) >= 0;
+}
+
+static void add_overlay(void) {
+  size_t made = 0;
+  int began = edit_begin(0), r = c64_add_overlay(cur_set(), (size_t)SV.sprite, &made);
+  if (r < 0) {
+    undo_cancel(&app.undo);
+    message("This sprite is already part of an overlay pair.");
+    return;
+  }
+  if (edit_end(began, NULL)) SV.sprite = (int)made;
+}
+
+/* Pairs the selected sprite with another drawn on top of it: not itself,
+   nor one already in a pair. */
+static void overlay_with(void) {
+  JNode *set = cur_set();
+  size_t i, n = c64_sprite_count(set);
+  char (*rows)[80];
+  const char **items;
+  long *index;
+  int k = 0, pick, began;
+  if (in_pair()) {
+    message("This sprite is already part of an overlay pair.");
+    return;
+  }
+  rows = malloc(n * sizeof *rows);
+  items = malloc(n * sizeof *items);
+  index = malloc(n * sizeof *index);
+  if (!rows || !items || !index) goto done;
+  for (i = 0; i < n; i++) {
+    if ((int)i == SV.sprite || c64_overlay_of(set, i) >= 0 || c64_overlay_base(set, i) >= 0) continue;
+    snprintf(rows[k], sizeof rows[k], "%lu: %s", (unsigned long)i + 1,
+             c64_text(c64_sprite_at(set, i), "name", NULL));
+    items[k] = rows[k];
+    index[k++] = (long)i;
+  }
+  if (k == 0) {
+    message("No other sprite in this set can be an overlay.");
+    goto done;
+  }
+  pick = choose("Draw which sprite on top?", items, k, 0);
+  if (pick >= 0) {
+    began = edit_begin(0);
+    if (c64_set_overlay(set, (size_t)SV.sprite, index[pick]) < 0) undo_cancel(&app.undo);
+    else edit_end(began, NULL);
+  }
+done:
+  free(rows);
+  free(items);
+  free(index);
+}
+
+static void separate_overlay(void) {
+  long base = c64_overlay_base(cur_set(), (size_t)SV.sprite);
+  int began;
+  if (base < 0) base = c64_overlay_of(cur_set(), (size_t)SV.sprite) >= 0 ? SV.sprite : -1;
+  if (base < 0) {
+    set_status("This sprite has no overlay.");
+    return;
+  }
+  began = edit_begin(0);
+  c64_set_overlay(cur_set(), (size_t)base, -1);
+  edit_end(began, NULL);
+}
+
+/* ---- animations */
+
+static JNode *cur_anim(void) {
+  JNode *anims = c64_animations(cur_set());
+  return anims && SV.anim >= 0 && (size_t)SV.anim < anims->u.arr.n ? anims->u.arr.items[SV.anim]
+                                                                     : NULL;
+}
+
+/* The animation's frames as sprite indices (gone sprites left out). */
+static size_t anim_frames(size_t *out, size_t max) {
+  const JNode *fr = j_get(cur_anim(), "frames");
+  size_t i, k = 0;
+  if (!fr || fr->type != J_ARRAY) return 0;
+  for (i = 0; i < fr->u.arr.n && k < max; i++) {
+    long s = c64_sprite_index(cur_set(), fr->u.arr.items[i]);
+    if (s >= 0) out[k++] = (size_t)s;
+  }
+  return k;
+}
+
+static int anim_loops(void) { return j_is_string(j_get(cur_anim(), "mode"), "loop"); }
+static long anim_speed(void) { return c64_int(cur_anim(), "speed", 8); }
+
+/* The frame playing now, or -1. Ping-pong plays back without repeating
+   the ends. */
+static int play_position(void) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), len, st;
+  if (!SV.playing || n == 0) return -1;
+  len = !anim_loops() && n >= 3 ? 2 * n - 2 : n;
+  st = SV.anim_step % len;
+  return st < n ? st : 2 * n - 2 - st;
+}
+
+/* Steps on in PAL frames (50 a second) with the 3DS at 60: each 3DS frame
+   is 5/6 of a PAL frame, and a step lasts `speed` PAL frames. */
+static void anim_tick(void) {
+  long speed = anim_speed();
+  if (!SV.playing || SV.anim < 0) return;
+  if (speed < 1) speed = 1;
+  SV.anim_ticks += 5;
+  while (SV.anim_ticks >= speed * 6) {
+    SV.anim_ticks -= (int)(speed * 6);
+    SV.anim_step++;
+  }
+}
+
+static void restart_anim(void) { SV.anim_step = SV.anim_ticks = 0; }
+
+static void enter_anim_edit(void) {
+  size_t f[MAX_FRAMES];
+  if (SV.anim < 0) return;
+  undo_close_group(&app.undo, id_of(cur_set()));
+  SV.anim_edit = 1;
+  SV.frame_sel = anim_frames(f, MAX_FRAMES) ? 0 : -1;
+  SV.frames_top = 0;
+  SV.playing = 1;
+  restart_anim();
+  set_status("Add puts the sprite shown (ZL/ZR or < > change it) at the end.");
+}
+
+static void new_animation(void) {
+  int began = edit_begin(0);
+  if (c64_add_animation(cur_set()) <= 0) set_status("Not enough memory for an animation.");
+  if (edit_end(began, NULL)) {
+    SV.anim = (int)c64_animations(cur_set())->u.arr.n - 1;
+    enter_anim_edit();
+  }
+}
+
+/* None, each animation, or a new one. */
+static void choose_animation(void) {
+  JNode *anims = c64_animations(cur_set());
+  int n = anims ? (int)anims->u.arr.n : 0, i, k;
+  char (*rows)[80] = malloc((size_t)(n + 2) * sizeof *rows);
+  const char **items = malloc((size_t)(n + 2) * sizeof *items);
+  if (!rows || !items) {
+    free(rows);
+    free(items);
+    return;
+  }
+  snprintf(rows[0], sizeof rows[0], "None");
+  for (i = 0; i < n; i++) {
+    const JNode *a = anims->u.arr.items[i], *fr = j_get(a, "frames");
+    snprintf(rows[i + 1], sizeof rows[i + 1], "%s  (%lu frames)", c64_text(a, "name", NULL),
+             (unsigned long)(fr && fr->type == J_ARRAY ? fr->u.arr.n : 0));
+  }
+  snprintf(rows[n + 1], sizeof rows[n + 1], "New animation");
+  for (i = 0; i < n + 2; i++) items[i] = rows[i];
+  k = choose("Animation", items, n + 2, SV.anim + 1);
+  free(rows);
+  free(items);
+  if (k < 0) return;
+  if (k == n + 1) {
+    new_animation();
+    return;
+  }
+  SV.anim = k - 1;
+  SV.playing = SV.anim >= 0;
+  restart_anim();
+}
+
+static void set_frames(const size_t *f, size_t n, int sel) {
+  int began = edit_begin(0);
+  if (c64_animation_set_frames(cur_set(), (size_t)SV.anim, f, n) <= 0) {
+    undo_cancel(&app.undo);
+    set_status("Not enough memory.");
+    return;
+  }
+  SV.frame_sel = sel;
+  restart_anim();
+  edit_end(began, NULL);
+}
+
+static void add_frame(int sprite) {
+  size_t f[MAX_FRAMES], n = anim_frames(f, MAX_FRAMES);
+  if (!c64_is_frame_sprite(cur_set(), (size_t)sprite)) {
+    set_status("Overlays play with their sprite: add the sprite they're on.");
+    return;
+  }
+  if (n >= MAX_FRAMES) {
+    set_status("That's as many frames as an animation can have here.");
+    return;
+  }
+  f[n] = (size_t)sprite;
+  set_frames(f, n + 1, (int)n);
+}
+
+static void remove_frame(void) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), k = SV.frame_sel;
+  if (k < 0 || k >= n) return;
+  memmove(&f[k], &f[k + 1], (size_t)(n - k - 1) * sizeof f[0]);
+  set_frames(f, (size_t)(n - 1), k < n - 1 ? k : n - 2);
+}
+
+static void move_frame(int delta) {
+  size_t f[MAX_FRAMES], t;
+  int n = (int)anim_frames(f, MAX_FRAMES), k = SV.frame_sel, to = k + delta;
+  if (k < 0 || to < 0 || to >= n) return;
+  t = f[k];
+  f[k] = f[to];
+  f[to] = t;
+  set_frames(f, (size_t)n, to);
+}
+
+static void select_frame(int k) {
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES);
+  if (n == 0) return;
+  if (k < 0) k = 0;
+  if (k >= n) k = n - 1;
+  SV.frame_sel = k;
+  SV.sprite = (int)f[k];
+}
+
+static void set_speed(long speed) {
+  int began;
+  if (speed < 1) speed = 1;
+  if (speed > 255) speed = 255;
+  if (speed == anim_speed()) return;
+  began = edit_begin(0);
+  c64_animation_set_speed(cur_set(), (size_t)SV.anim, speed);
+  edit_end(began, NULL);
+}
+
+static void set_loop(int loop) {
+  int began;
+  if (loop == anim_loops()) return;
+  began = edit_begin(0);
+  c64_animation_set_loop(cur_set(), (size_t)SV.anim, loop);
+  restart_anim();
+  edit_end(began, NULL);
+}
+
+static void delete_animation(void) {
+  int began = edit_begin(0);
+  c64_remove_animation(cur_set(), (size_t)SV.anim);
+  if (edit_end(began, NULL)) {
+    SV.anim = -1;
+    SV.playing = SV.anim_edit = 0;
+    set_status("Animation deleted (Undo brings it back).");
   }
 }
 
@@ -458,6 +751,15 @@ static void sprite_menu(void) {
     M_RIGHT,
     M_COPY,
     M_PASTE,
+    M_OVERLAY_ADD,
+    M_OVERLAY_WITH,
+    M_SEPARATE,
+    M_ANIM,
+    M_PLAY,
+    M_ANIM_EDIT,
+    M_ANIM_DONE,
+    M_ANIM_RENAME,
+    M_ANIM_DELETE,
     M_SET,
     M_NEW_SET,
     M_DUP_SET,
@@ -467,28 +769,70 @@ static void sprite_menu(void) {
     M_SAVE,
     M_SETTINGS
   };
-  static const char *const items[] = {
-      "Back to the project",  "Rename sprite...",     "Add sprite",       "Duplicate sprite",
-      "Delete sprite",        "Move sprite left",     "Move sprite right", "Copy pixels",
-      "Paste pixels",         "Choose sprite set...", "New sprite set",   "Duplicate sprite set",
-      "Rename sprite set...", "Delete sprite set...", "Data bytes in hex / decimal",
-      "Save project",         "Settings"};
-  int pick = choose("Sprite Worksheet", items, (int)(sizeof items / sizeof *items), 0);
-  switch (pick) {
+  const char *items[32];
+  int ids[32], n = 0, pick;
+#define ITEM(id, text) (items[n] = (text), ids[n++] = (id))
+  ITEM(M_BACK, "Back to the project");
+  ITEM(M_RENAME, "Rename sprite...");
+  ITEM(M_ADD, "Add sprite");
+  ITEM(M_DUP, "Duplicate sprite");
+  ITEM(M_DELETE, "Delete sprite");
+  ITEM(M_LEFT, "Move sprite left");
+  ITEM(M_RIGHT, "Move sprite right");
+  ITEM(M_COPY, "Copy pixels");
+  ITEM(M_PASTE, "Paste pixels");
+  if (in_pair()) {
+    ITEM(M_SEPARATE, "Separate overlay");
+  } else {
+    ITEM(M_OVERLAY_ADD, "Add hi-res overlay");
+    ITEM(M_OVERLAY_WITH, "Overlay with sprite...");
+  }
+  ITEM(M_ANIM, "Animation...");
+  if (SV.anim >= 0) {
+    ITEM(M_PLAY, SV.playing ? "Stop animation" : "Play animation");
+    if (SV.anim_edit) ITEM(M_ANIM_DONE, "Done editing the animation");
+    else ITEM(M_ANIM_EDIT, "Edit animation");
+    ITEM(M_ANIM_RENAME, "Rename animation...");
+    ITEM(M_ANIM_DELETE, "Delete animation");
+  }
+  ITEM(M_SET, "Choose sprite set...");
+  ITEM(M_NEW_SET, "New sprite set");
+  ITEM(M_DUP_SET, "Duplicate sprite set");
+  ITEM(M_RENAME_SET, "Rename sprite set...");
+  ITEM(M_DELETE_SET, "Delete sprite set...");
+  ITEM(M_HEX, SV.hex ? "Data bytes in decimal" : "Data bytes in hex");
+  ITEM(M_SAVE, "Save project");
+  ITEM(M_SETTINGS, "Settings");
+#undef ITEM
+  pick = choose("Sprite Worksheet", items, n, 0);
+  if (pick < 0) return;
+  switch (ids[pick]) {
     case M_BACK: app.page = PAGE_PROJECT; break;
     case M_RENAME: rename_text(cur_sprite(), 1, "Sprite name", 64); break;
     case M_ADD: add_sprite(); break;
-    case M_DUP:
-      structural(c64_duplicate_sprite, SV.sprite + 1, NULL);
-      break;
+    case M_DUP: structural(c64_duplicate_sprite, SV.sprite + 1, NULL); break;
     case M_DELETE: remove_sprite(); break;
     case M_LEFT: move_sprite(-1); break;
     case M_RIGHT: move_sprite(1); break;
     case M_COPY: copy_pixels(); break;
     case M_PASTE: paste_pixels(); break;
+    case M_OVERLAY_ADD: add_overlay(); break;
+    case M_OVERLAY_WITH: overlay_with(); break;
+    case M_SEPARATE: separate_overlay(); break;
+    case M_ANIM: choose_animation(); break;
+    case M_PLAY:
+      SV.playing = !SV.playing;
+      restart_anim();
+      break;
+    case M_ANIM_EDIT: enter_anim_edit(); break;
+    case M_ANIM_DONE:
+      SV.anim_edit = 0;
+      break;
+    case M_ANIM_RENAME: rename_text(cur_anim(), 0, "Animation name", 64); break;
+    case M_ANIM_DELETE: delete_animation(); break;
     case M_SET: {
-      int s = choose_set("Sprite set", SV.set);
-      if (s >= 0) open_sprite_set(s);
+      int k = choose_set("Sprite set", SV.set);
+      if (k >= 0) open_sprite_set(k);
       break;
     }
     case M_NEW_SET: new_set(); break;
@@ -550,8 +894,19 @@ void sprite_page_draw_top(void) {
   } else {
     /* the preview: the sprite (its base, with the overlay) on a C64 screen */
     const float bw = 156, bh = 132, bx = 16, by = y;
-    long base = c64_overlay_base(set, (size_t)SV.sprite);
-    JNode *show = c64_sprite_at(set, base >= 0 ? (size_t)base : (size_t)SV.sprite);
+    JNode *show = NULL;
+    if (SV.playing && SV.anim >= 0) {
+      long seq[MAX_FRAMES * 2];
+      size_t len = c64_animation_sequence(set, (size_t)SV.anim, seq, MAX_FRAMES * 2);
+      if (len > MAX_FRAMES * 2) len = MAX_FRAMES * 2;
+      if (len && seq[SV.anim_step % (int)len] >= 0) {
+        show = c64_sprite_at(set, (size_t)seq[SV.anim_step % (int)len]);
+      }
+    }
+    if (!show) {
+      long base = c64_overlay_base(set, (size_t)SV.sprite);
+      show = c64_sprite_at(set, base >= 0 ? (size_t)base : (size_t)SV.sprite);
+    }
     float sx = 3 * (c64_flag(show, "expandX") ? 2 : 1), sy = 3 * (c64_flag(show, "expandY") ? 2 : 1);
     if (sy * SPRITE_HEIGHT > bh - 6) sy = 3;
     ui_rect_rgb(bx, by, bw, bh, ui_rgb(C64_BORDER));
@@ -578,8 +933,28 @@ void sprite_page_draw_top(void) {
       }
     }
   }
+  {
+    /* the animation, and the selected sprite's overlay pair */
+    char line[200] = "";
+    long over = c64_overlay_of(set, (size_t)SV.sprite), base = c64_overlay_base(set, (size_t)SV.sprite);
+    size_t o = 0;
+    if (cur_anim()) {
+      o = (size_t)snprintf(line, sizeof line, "Animation: %s%s", c64_text(cur_anim(), "name", NULL),
+                           SV.anim_edit ? " (editing)" : SV.playing ? " (playing)" : " (stopped)");
+    }
+    if (over >= 0 && o < sizeof line) {
+      o += (size_t)snprintf(line + o, sizeof line - o, "%sOverlay: sprite %ld on top", o ? "    " : "", over + 1);
+    } else if (base >= 0 && o < sizeof line) {
+      o += (size_t)snprintf(line + o, sizeof line - o, "%sOverlay on sprite %ld", o ? "    " : "", base + 1);
+    }
+    if (line[0]) ui_text(16, SCREEN_H - 60, TS_SMALL, UI_TEXT, UI_LEFT, TOP_W - 32, line);
+  }
   if (app.status[0]) ui_text(16, SCREEN_H - 44, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
-  ui_hints("A draw  B erase  L/R pen  X undo  Y redo  ZL/ZR sprite  Select data  Start menu");
+  if (SV.anim_edit) {
+    ui_hints("A add sprite  B done  Left/Right frame  L/R move it  Up/Down speed  X undo  Y redo");
+  } else {
+    ui_hints("A draw  B erase  L/R pen  X undo  Y redo  ZL/ZR sprite  Select data  Start menu");
+  }
 }
 
 /* ---- the bottom screen */
@@ -595,7 +970,119 @@ static void draw_icon(const char *const icon[7], float x, float y, UiColour c) {
 
 /* What was tapped, acted on after the frame is drawn (dialogs draw frames
    of their own). */
-enum { A_NONE, A_RAIL, A_HIRES, A_MC, A_PEN, A_X2, A_Y2, A_UNDO, A_REDO, A_PREV, A_NEXT, A_MENU };
+enum {
+  A_NONE,
+  A_RAIL,
+  A_HIRES,
+  A_MC,
+  A_PEN,
+  A_X2,
+  A_Y2,
+  A_UNDO,
+  A_REDO,
+  A_PREV,
+  A_NEXT,
+  A_MENU,
+  /* the animation panel */
+  A_SPEED_DN,
+  A_SPEED_UP,
+  A_LOOP,
+  A_PINGPONG,
+  A_FR_LEFT,
+  A_FR_REMOVE,
+  A_FR_RIGHT,
+  A_FRAME,
+  A_ADD_FRAME,
+  A_DONE
+};
+
+/* The animation panel, in place of the rail, grid and right column. */
+static void draw_anim_panel(int *act, int *arg) {
+  static float drag_from;
+  static int drag_top;
+  JNode *set = cur_set();
+  const uint32_t *pal = rgb();
+  size_t f[MAX_FRAMES];
+  int n = (int)anim_frames(f, MAX_FRAMES), k, rows_total, playing = play_position();
+  long speed = anim_speed();
+  u32 screen = SV.bg >= 0 ? ui_rgb(pal[SV.bg]) : ui_rgb(C64_SCREEN);
+  char t[48];
+
+  /* speed, and loop or ping-pong */
+  ui_text(8, 10, TS_SMALL, UI_MUTED, UI_LEFT, 0, "Speed");
+  if (ui_button(46, 6, 26, 24, "-", 0)) *act = A_SPEED_DN;
+  snprintf(t, sizeof t, "%ld", speed);
+  ui_text(90, 9, TS_BODY, UI_TEXT, UI_CENTRE, 0, t);
+  if (ui_button(108, 6, 26, 24, "+", 0)) *act = A_SPEED_UP;
+  /* PAL: 50 frames a second, a step every `speed` of them */
+  snprintf(t, sizeof t, "%ld.%ld/s", 50 / speed, (500 / speed) % 10);
+  ui_text(140, 11, TS_SMALL, UI_MUTED, UI_LEFT, 0, t);
+  if (ui_button(190, 6, 56, 24, "Loop", anim_loops())) *act = A_LOOP;
+  if (ui_button(250, 6, 64, 24, "Ping-pong", !anim_loops())) *act = A_PINGPONG;
+
+  /* the frames: the selected one's buttons, then the frames themselves */
+  snprintf(t, sizeof t, "Frames (%d)", n);
+  ui_text(8, 40, TS_SMALL, UI_MUTED, UI_LEFT, 0, t);
+  ui_hline(8, BOTTOM_W - 8, FRAMES_Y - 4, UI_RULE);
+  if (SV.frame_sel >= 0 && SV.frame_sel < n) {
+    if (ui_button(150, 35, 30, 24, "<", 0)) *act = A_FR_LEFT;
+    if (ui_button(184, 35, 76, 24, "Remove", 0)) *act = A_FR_REMOVE;
+    if (ui_button(264, 35, 30, 24, ">", 0)) *act = A_FR_RIGHT;
+  }
+  if (n == 0) {
+    ui_wrap(12, FRAMES_Y + 8, BOTTOM_W - 24, TS_SMALL, UI_MUTED, 0,
+            "No frames yet. Choose a sprite with ZL/ZR or < >, then tap Add (or press A).");
+  }
+
+  /* dragging scrolls by rows; the selected frame stays in view */
+  rows_total = (n + FRAMES_COLS - 1) / FRAMES_COLS;
+  if (ui_in.down & KEY_TOUCH) {
+    drag_from = ui_in.ty;
+    drag_top = SV.frames_top;
+  } else if (ui_in.touching && ui_in.dragged && ui_in.press_y >= FRAMES_Y && ui_in.press_y < BAR_Y) {
+    SV.frames_top = drag_top - (int)((ui_in.ty - drag_from) / FRAME_H);
+  }
+  if (SV.frames_top > rows_total - FRAMES_ROWS) SV.frames_top = rows_total - FRAMES_ROWS;
+  if (SV.frames_top < 0) SV.frames_top = 0;
+
+  for (k = SV.frames_top * FRAMES_COLS; k < n && k < (SV.frames_top + FRAMES_ROWS) * FRAMES_COLS; k++) {
+    int vis = k - SV.frames_top * FRAMES_COLS;
+    float x = 9 + (vis % FRAMES_COLS) * (FRAME_W + 3), y = FRAMES_Y + (vis / FRAMES_COLS) * FRAME_H;
+    PicTex *pt = tex_get(TEX_FRAME + vis);
+    ui_rect_rgb(x + 5, y, 48, 42, screen);
+    tex_sprite(pt, set, c64_sprite_at(set, f[k]), 1, pal);
+    tex_draw(pt, x + 5, y, 2, 2);
+    if (k == SV.frame_sel) {
+      ui_frame(x + 3, y - 2, 52, 46, UI_PRIMARY);
+      ui_frame(x + 4, y - 1, 50, 44, UI_PRIMARY);
+    } else {
+      ui_frame(x + 4, y - 1, 50, 44, UI_RULE_SOFT);
+    }
+    snprintf(t, sizeof t, "%d: spr %lu", k + 1, (unsigned long)f[k] + 1);
+    ui_text(x + FRAME_W / 2, y + 43, TS_SMALL * 0.85f, k == SV.frame_sel ? UI_PRIMARY : UI_MUTED,
+            UI_CENTRE, FRAME_W, t);
+    if (k == playing) ui_rect(x + 5, y + 55, 48, 2, UI_PRIMARY);
+    if (ui_tap(x, y - 2, FRAME_W, FRAME_H)) {
+      *act = A_FRAME;
+      *arg = k;
+    }
+  }
+  if (rows_total > FRAMES_ROWS) {
+    float h = FRAMES_ROWS * FRAME_H, bar_h = h * FRAMES_ROWS / rows_total;
+    float bar_y = FRAMES_Y + (h - bar_h) * SV.frames_top / (rows_total - FRAMES_ROWS);
+    ui_rect(BOTTOM_W - 6, bar_y, 2, bar_h, UI_RULE);
+  }
+
+  /* the bar: undo, redo, the sprite to add, Add, Done */
+  if (ui_button(6, BAR_Y, 44, BAR_H, "Undo", 0)) *act = A_UNDO;
+  if (ui_button(53, BAR_Y, 44, BAR_H, "Redo", 0)) *act = A_REDO;
+  if (ui_button(102, BAR_Y, 28, BAR_H, "<", 0)) *act = A_PREV;
+  snprintf(t, sizeof t, "%d / %d", SV.sprite + 1, (int)c64_sprite_count(set));
+  ui_text(102 + 28 + 22, BAR_Y + (BAR_H - LINE_H(TS_SMALL)) / 2, TS_SMALL, UI_TEXT, UI_CENTRE, 44, t);
+  if (ui_button(174, BAR_Y, 28, BAR_H, ">", 0)) *act = A_NEXT;
+  if (ui_button(207, BAR_Y, 52, BAR_H, "Add", 1)) *act = A_ADD_FRAME;
+  if (ui_button(262, BAR_Y, BOTTOM_W - 6 - 262, BAR_H, "Done", 0)) *act = A_DONE;
+}
 
 static void draw_bottom(int *act, int *arg) {
   JNode *s = cur_sprite();
@@ -604,6 +1091,10 @@ static void draw_bottom(int *act, int *arg) {
   char t[32];
 
   ui_sheet(BOTTOM_W);
+  if (SV.anim_edit) {
+    draw_anim_panel(act, arg);
+    return;
+  }
 
   /* the rail */
   for (i = 0; i < RAIL_COUNT; i++) {
@@ -621,8 +1112,15 @@ static void draw_bottom(int *act, int *arg) {
   /* the grid: paper or the chosen background, the sprite, the lines */
   if (SV.bg >= 0) ui_rect_rgb(GX, GY, GW, GH, ui_rgb(pal[SV.bg]));
   else ui_rect(GX, GY, GW, GH, UI_PAPER);
-  tex_sprite(tex_get(TEX_GRID), cur_set(), s, 0, pal);
-  tex_draw(tex_get(TEX_GRID), GX, GY, CELL, CELL);
+  {
+    int on_top = 0;
+    JNode *other = pair_other(&on_top);
+    if (other) tex_sprite(tex_get(TEX_PARTNER), cur_set(), other, 0, pal);
+    if (other && !on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, 0.35f);
+    tex_sprite(tex_get(TEX_GRID), cur_set(), s, 0, pal);
+    tex_draw(tex_get(TEX_GRID), GX, GY, CELL, CELL);
+    if (other && on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, 0.35f);
+  }
   for (i = 0; i <= SPRITE_WIDTH; i += mc ? 2 : 1) {
     ui_rect(GX + i * CELL, GY, 1, GH, i % 8 == 0 ? UI_RULE : UI_RULE_SOFT);
   }
@@ -686,9 +1184,38 @@ static void move_cursor(int dx, int dy) {
   if (SV.stroking >= 2) stroke_to(SV.cur_x, SV.cur_y);
 }
 
+/* The buttons while the animation panel is open. */
+static void anim_buttons(void) {
+  u32 down = ui_in.down, rep = ui_in.repeat;
+  if (rep & KEY_LEFT) select_frame(SV.frame_sel - 1);
+  if (rep & KEY_RIGHT) select_frame(SV.frame_sel + 1);
+  if (rep & KEY_UP) set_speed(anim_speed() + 1);
+  if (rep & KEY_DOWN) set_speed(anim_speed() - 1);
+  if (down & KEY_L) move_frame(-1);
+  if (down & KEY_R) move_frame(1);
+  if (down & KEY_A) add_frame(SV.sprite);
+  if (down & KEY_B) SV.anim_edit = 0;
+  if (down & KEY_X) do_undo(0);
+  if (down & KEY_Y) do_undo(1);
+  if (down & KEY_ZL) select_sprite(SV.sprite - 1);
+  if (down & KEY_ZR) select_sprite(SV.sprite + 1);
+  {
+    /* keep the selected frame's row in view */
+    int row = SV.frame_sel / FRAMES_COLS;
+    if (SV.frame_sel >= 0 && rep & (KEY_LEFT | KEY_RIGHT)) {
+      if (row < SV.frames_top) SV.frames_top = row;
+      if (row >= SV.frames_top + FRAMES_ROWS) SV.frames_top = row - FRAMES_ROWS + 1;
+    }
+  }
+}
+
 static void buttons(void) {
   u32 down = ui_in.down, rep = ui_in.repeat;
   circlePosition cp;
+  if (SV.anim_edit) {
+    anim_buttons();
+    return;
+  }
   if (rep & KEY_DLEFT) move_cursor(-1, 0);
   if (rep & KEY_DRIGHT) move_cursor(1, 0);
   if (rep & KEY_DUP) move_cursor(0, -1);
@@ -734,12 +1261,13 @@ void sprite_page_frame(void) {
     app.page = PAGE_PROJECT;
     return;
   }
+  anim_tick();
   if (ui_in.down & KEY_START && !SV.stroking) {
     sprite_menu();
     return;
   }
   /* the stylus on the grid draws; elsewhere it taps */
-  if (ui_in.down & KEY_TOUCH && !SV.stroking && grid_hit(ui_in.tx, ui_in.ty, 0, &x, &y)) {
+  if (ui_in.down & KEY_TOUCH && !SV.stroking && !SV.anim_edit && grid_hit(ui_in.tx, ui_in.ty, 0, &x, &y)) {
     SV.cursor_shown = 0;
     stroke_start(SV.tool == SP_TOOL_ERASE ? 0 : *cur_pen(), x, y, 1);
   } else if (SV.stroking == 1) {
@@ -778,5 +1306,15 @@ void sprite_page_frame(void) {
     case A_PREV: select_sprite(SV.sprite - 1); break;
     case A_NEXT: select_sprite(SV.sprite + 1); break;
     case A_MENU: sprite_menu(); break;
+    case A_SPEED_DN: set_speed(anim_speed() - 1); break;
+    case A_SPEED_UP: set_speed(anim_speed() + 1); break;
+    case A_LOOP: set_loop(1); break;
+    case A_PINGPONG: set_loop(0); break;
+    case A_FR_LEFT: move_frame(-1); break;
+    case A_FR_REMOVE: remove_frame(); break;
+    case A_FR_RIGHT: move_frame(1); break;
+    case A_FRAME: select_frame(arg); break;
+    case A_ADD_FRAME: add_frame(SV.sprite); break;
+    case A_DONE: SV.anim_edit = 0; break;
   }
 }

@@ -12,7 +12,7 @@
 #include "core/json.h"
 
 /* Textures in the pool: the grid, the preview and a strip of thumbnails. */
-#define TEX_POOL 24
+#define TEX_POOL 32
 
 typedef struct PicTex {
   C3D_Tex tex; /* 32x32 RGBA8 */
@@ -34,5 +34,7 @@ void tex_sprite(PicTex *t, const JNode *set, const JNode *sprite, int with_overl
                 const uint32_t rgb[16]);
 /* Drawn at (x, y) with each pixel sx x sy screen pixels. */
 void tex_draw(const PicTex *t, float x, float y, float sx, float sy);
+/* The same, see-through: alpha 0 (invisible) to 1. */
+void tex_draw_alpha(const PicTex *t, float x, float y, float sx, float sy, float alpha);
 
 #endif
