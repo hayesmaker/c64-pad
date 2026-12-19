@@ -281,7 +281,7 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Prefs survive a restart. The 16 C64 colours match the app's palette.
      - A project too big for memory gives the "not enough memory" message, not a crash.
      - Free stops at 5 projects with the Pro message; Pro has no limit.
-   - Written (2026-12-19), waiting for a test on the consoles:
+   - Written (2026-12-19). On the New 2DS XL so far: Rainbow-Islands-CE (370KB) and Legend of Wilf from the app list and open, with their assets and fields shown. Still to check: editing, save/don't save, save a copy, rename, delete, new, settings after a restart, the pre-v5 message, the Free limit, and `check-files` on saved files.
      - `os/ui.c` (immediate-mode drawing and touch on both screens, the worksheet colours, light and dark), `os/dialog.c` (ask, message, list chooser, swkbd), `os/files.c` (stdio on `sdmc:`, safe saves via `.tmp` as on the Amiga, the folder scan with the core's summaries), `os/project.c` (as the Amiga's `pages.c`), `os/pages.c`.
      - Projects page: the list on the bottom screen (tap to choose, tap again or A to open, drag to scroll), the chosen project's details on top. New, Delete, Menu.
      - Project page: name, program, date designed (checked as YYYY-MM-DD), notes (multi-line keyboard) and palette (a list) as rows to tap; on top the name, dates, the palette's 16 colours and the asset lists. X saves, B closes.
