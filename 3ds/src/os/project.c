@@ -106,6 +106,7 @@ void project_emergency_save(void) {
 static void drop_project(void) {
   undo_clear(&app.undo);
   sprite_view_reset();
+  char_view_reset();
   j_free(app.project);
   app.project = NULL;
   app.project_path[0] = 0;

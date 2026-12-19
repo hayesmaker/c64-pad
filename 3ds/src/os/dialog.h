@@ -17,9 +17,10 @@ void message(const char *msg);
 int choose(const char *title, const char *const *items, int n, int current);
 
 /* The 16 C64 colours of a palette (0xRRGGBB) to pick from: returns 0-15,
-   COLOUR_NONE for the "none_label" button (when not NULL), or -1 for B. */
+   COLOUR_NONE for the "none_label" button (when not NULL), or -1 for B.
+   Colours from `limit` up are greyed out (a multicolour char's 0-7). */
 #define COLOUR_NONE 16
-int choose_colour(const char *title, const uint32_t rgb[16], int current,
+int choose_colour(const char *title, const uint32_t rgb[16], int current, int limit,
                   const char *none_label);
 
 /* The system keyboard. initial and out are UTF-8; returns 1 for OK. */

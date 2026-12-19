@@ -135,18 +135,19 @@ int prompt(const char *hint, const char *initial, char *out, size_t size, int ma
   return pressed == SWKBD_BUTTON_RIGHT;
 }
 
-int choose_colour(const char *title, const uint32_t rgb[16], int current,
+int choose_colour(const char *title, const uint32_t rgb[16], int current, int limit,
                   const char *none_label) {
   const float cw = 72, ch = 34, gx = (BOTTOM_W - 4 * cw - 3 * 4) / 2, gy = 36;
-  int sel = current >= 0 && current < 16 ? current : 0;
+  int sel = current >= 0 && current < limit ? current : 0;
+  if (limit < 1 || limit > 16) limit = 16;
   if (app.closing) return -1;
   while (ui_poll()) {
     int i, pick = -2;
     if (ui_in.down & KEY_B) return -1;
-    if (ui_in.repeat & KEY_LEFT) sel = (sel + 15) % 16;
-    if (ui_in.repeat & KEY_RIGHT) sel = (sel + 1) % 16;
-    if (ui_in.repeat & KEY_UP) sel = (sel + 12) % 16;
-    if (ui_in.repeat & KEY_DOWN) sel = (sel + 4) % 16;
+    if (ui_in.repeat & KEY_LEFT) sel = (sel + limit - 1) % limit;
+    if (ui_in.repeat & KEY_RIGHT) sel = (sel + 1) % limit;
+    if (ui_in.repeat & KEY_UP && sel >= 4) sel -= 4;
+    if (ui_in.repeat & KEY_DOWN && sel + 4 < limit) sel += 4;
     if (ui_in.down & KEY_A) return sel;
 
     ui_begin();
@@ -165,6 +166,12 @@ int choose_colour(const char *title, const uint32_t rgb[16], int current,
         ui_frame(x - 3, y - 3, cw + 6, ch + 6, UI_PRIMARY);
       }
       if (i == current) ui_rect(x + cw / 2 - 3, y + ch / 2 - 3, 6, 6, UI_PAPER);
+      if (i >= limit) {
+        /* not allowed here: hatched over */
+        int k;
+        for (k = 0; k < 4; k++) ui_rect(x + 4, y + 6 + k * 7, cw - 8, 2, UI_PAPER);
+        continue;
+      }
       if (ui_tap(x, y, cw, ch)) pick = i;
     }
     if (ui_button(12, SCREEN_H - 12 - BUTTON_H, 90, BUTTON_H, "Cancel", 0)) pick = -1;

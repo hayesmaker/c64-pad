@@ -244,7 +244,7 @@ static void recolour_pen(int pen) {
   char title[64];
   int c, began;
   snprintf(title, sizeof title, "%s", pen_name(pen));
-  c = choose_colour(title, rgb(), pen_color(pen), pen == 0 ? "Paper" : NULL);
+  c = choose_colour(title, rgb(), pen_color(pen), 16, pen == 0 ? "Paper" : NULL);
   if (c < 0) return;
   if (pen == 0) {
     SV.bg = c == COLOUR_NONE ? -1 : c;

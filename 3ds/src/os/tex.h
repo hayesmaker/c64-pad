@@ -13,9 +13,12 @@
 
 /* Textures in the pool: the grid, the preview and a strip of thumbnails. */
 #define TEX_POOL 32
+/* Big textures (512x256) for char sheets. */
+#define TEX_BIG 2
 
 typedef struct PicTex {
-  C3D_Tex tex; /* 32x32 RGBA8 */
+  C3D_Tex tex; /* RGBA8, tw x th */
+  int tw, th;
   Tex3DS_SubTexture sub;
   C2D_Image img;
   int ready;
@@ -25,6 +28,7 @@ typedef struct PicTex {
 int tex_init(void);
 void tex_exit(void);
 PicTex *tex_get(int i);
+PicTex *tex_big(int i);
 
 /* Fills a w x h picture from C64 colours per pixel (-1: transparent) in
    the palette's RGB. Call between ui_begin() and drawing. */
@@ -32,6 +36,13 @@ void tex_fill(PicTex *t, const int8_t *pixels, int w, int h, const uint32_t rgb[
 /* A sprite as c64_render_sprite draws it. */
 void tex_sprite(PicTex *t, const JNode *set, const JNode *sprite, int with_overlay,
                 const uint32_t rgb[16]);
+/* Char i of a charset (8x8) as c64_render_char draws it. */
+void tex_char(PicTex *t, const JNode *cs, size_t i, int ecm_bg, const uint32_t rgb[16]);
+/* n sheet entries from `first`, `cols` a row, `pitch` pixels apart (8 and
+   a see-through gap). In ECM an entry is a screen code: char e & 63 on
+   background e >> 6. For a big texture. */
+void tex_sheet(PicTex *t, const JNode *cs, int first, int n, int cols, int pitch, int ecm,
+               const uint32_t rgb[16]);
 /* Drawn at (x, y) with each pixel sx x sy screen pixels. */
 void tex_draw(const PicTex *t, float x, float y, float sx, float sy);
 /* The same, see-through: alpha 0 (invisible) to 1. */

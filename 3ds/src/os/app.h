@@ -33,7 +33,7 @@ int free_limit_ok(int count, const char *what);
 /* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
 int pro_gate(const char *feature);
 
-typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES } PageId;
+typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS } PageId;
 
 /* A row on the projects page. Texts are UTF-8. */
 typedef struct Entry {
@@ -68,6 +68,20 @@ typedef struct SpriteView {
   unsigned char clip[63];
 } SpriteView;
 
+/* What the Character Worksheet is showing. */
+typedef struct CharView {
+  int cs, sel;           /* charset index, selected char */
+  int tool;              /* CH_TOOL_* */
+  int pen_hires, pen_mc; /* the pen chosen for 2- and 4-colour chars (bit values) */
+  int ecm_target;        /* ECM background 0-3 shown and recoloured, or -1 */
+  int cur_x, cur_y, cursor_shown, pad_wait;
+  int stroking, stroke_value, last_x, last_y;
+  unsigned long stroke_seq;
+  int hex;               /* data bytes in hex */
+  int has_clip, clip_color, clip_attribute;
+  unsigned char clip[8];
+} CharView;
+
 typedef struct App {
   Prefs prefs;
   PageId page;
@@ -87,6 +101,7 @@ typedef struct App {
   int field_sel;   /* the project page's selected row */
   Undo undo;
   SpriteView sv;
+  CharView cv;
   char status[160];
 } App;
 
@@ -131,6 +146,12 @@ void sprite_page_draw_top(void);
 void sprite_view_reset(void);
 /* Opens the Sprite Worksheet on sprite set i. */
 void open_sprite_set(int i);
+
+/* char_page.c */
+void char_page_frame(void);
+void char_page_draw_top(void);
+void char_view_reset(void);
+void open_charset(int i);
 
 /* pages */
 void list_page_frame(void);

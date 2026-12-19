@@ -335,6 +335,30 @@ static void open_sprites(void) {
   if (pick >= 0) open_sprite_set(pick);
 }
 
+/* The project's charsets: the only one, or one chosen from a list. */
+static void open_chars(void) {
+  JNode *list = j_get(app.project, "charsets");
+  int n = list && list->type == J_ARRAY ? (int)list->u.arr.n : 0, i, pick;
+  const char **names;
+  if (n == 0) {
+    message("This project has no charsets.");
+    return;
+  }
+  if (n == 1) {
+    open_charset(0);
+    return;
+  }
+  names = malloc((size_t)n * sizeof *names);
+  if (!names) return;
+  for (i = 0; i < n; i++) {
+    const char *s = c64_text(list->u.arr.items[i], "name", NULL);
+    names[i] = s[0] ? s : "Untitled";
+  }
+  pick = choose("Charset", names, n, app.cv.cs < n ? app.cv.cs : 0);
+  free(names);
+  if (pick >= 0) open_charset(pick);
+}
+
 void project_page_frame(void) {
   const float row_y = 10, row_h = 30;
   int f, act = 0;
@@ -385,7 +409,7 @@ void project_page_frame(void) {
     float w = (BOTTOM_W - 24 - 12) / 3.0f, y = row_y + F_COUNT * row_h + 8;
     if (ui_button(12, y, w, 28, "Sprites", 0)) act = 4;
     if (ui_button(12 + w + 6, y, w, 28, "Chars", 0)) act = 5;
-    if (ui_button(12 + 2 * (w + 6), y, w, 28, "Screens", 0)) act = 5;
+    if (ui_button(12 + 2 * (w + 6), y, w, 28, "Screens", 0)) act = 6;
   }
   {
     float w = (BOTTOM_W - 24 - 12) / 3.0f;
@@ -399,11 +423,13 @@ void project_page_frame(void) {
   else if (act == 2) project_close();
   else if (act == 3) main_menu();
   else if (act == 4) open_sprites();
-  else if (act == 5) message("The Character and Screen Worksheets come in later phases.");
+  else if (act == 5) open_chars();
+  else if (act == 6) message("The Screen Worksheet comes in a later phase.");
 }
 
 void page_draw_top(void) {
   if (app.page == PAGE_SPRITES && app.project) sprite_page_draw_top();
+  else if (app.page == PAGE_CHARS && app.project) char_page_draw_top();
   else if (app.page == PAGE_PROJECT && app.project) project_draw_top();
   else list_draw_top();
 }

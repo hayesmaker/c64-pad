@@ -44,6 +44,9 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
   undo and redo, ZL/ZR change sprite, Select shows the data bytes.
   Overlays and animations are in the menu; Edit animation swaps the grid
   for the frames (Add puts the sprite shown at the end).
+- Character Worksheet: as the sprite page, ZL/ZR change char. Select
+  puts the whole charset on the bottom screen to tap a char in (tap it
+  again, or A, to edit it); Copy, Paste and Swap are there too.
 - Start (or Menu) opens the menu: save, save a copy, rename, delete, close,
   new, settings (autosave, dark theme), quit.
 - Closing from the HOME menu saves any changes without asking.
