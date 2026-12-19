@@ -226,8 +226,6 @@ my open source web based emulator: "c64-ready".
    - AmigaVision: dropped from the installer. Tested in Amiberry: it wrote `C64-Pad.run`/`.txt` beside the main menu's own entries in `AGS:`, but the launcher (now AVS, with `.avs` menus and `AVS.conf.base`) didn't list it. The user will ask AmigaVision's maintainers whether they'd bundle C64-Pad themselves.
 
 #### Amiga open questions
-
-- How AmigaVision builds its launcher menu: a `.run` and `.txt` in `AGS:` didn't show up in its AVS launcher, so the installer doesn't try. Left to AmigaVision's maintainers.
 - ~~Default undo depth per asset on a 4 MB machine~~: decided in phase 2. 100 steps per asset (as the app), within a memory budget of 1/8 of free memory clamped to 64KB–1MB, oldest steps dropped first. A step keeps only the changed part (about 200 bytes for a pen stroke).
 
 ### 3DS Port:
@@ -269,7 +267,7 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - `make -C 3ds` (Docker, nothing installed system-wide) builds `C64-Pad.3dsx`. It shows text on both screens on both consoles and in Azahar, and quits to the Homebrew Launcher with Start.
      - `make -C 3ds deploy` sends it with `3dslink`.
      - CI runs the core tests and builds both the Amiga and 3DS targets.
-   - Done (2026-12-19), waiting for the check on the consoles and in Azahar:
+   - Done (2026-12-19). Tested on the New 2DS XL: `make deploy` found it through the Homebrew Launcher's NetLoader without `3DS_IP`, and everything rendered. Still to check: the New 3DS XL, Azahar, the Amiga build in Amiberry after the core fixes, and CI once pushed.
      - The core, its tests, fixtures, generators and `check-files.ts` are in `native/` with its own Makefile; `amiga/` compiles `../native/core` and passes `test`, `gen`, `fixtures` and `check-files` to it. The Amiga binary was byte-identical to the pre-move build.
      - The core on ARM (devkitARM's GCC 16, `-Werror`) needed three fixes, all also built for the Amiga and tested on the host: an enum range check (ARM's enums are unsigned), and `strncpy` cuts replaced by `c64_copy_cut` in `text.c`.
      - `3ds/`: `make` builds `build/3ds/C64-Pad.3dsx` in the pinned `devkitpro/devkitarm` image; `make deploy` runs 3dslink from the same image (`3DS_IP=` if needed). The hello shows the version, the model and free memory on top, and the core's default palette and a touch readout below; Start quits.
