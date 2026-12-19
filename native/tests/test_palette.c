@@ -1,6 +1,6 @@
 #include <string.h>
 
-#include "../src/core/palette.h"
+#include "../core/palette.h"
 #include "test.h"
 
 void test_palette(void) {

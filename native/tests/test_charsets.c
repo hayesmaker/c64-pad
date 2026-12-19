@@ -7,11 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/bitmap.h"
-#include "../src/core/charset.h"
-#include "../src/core/model.h"
-#include "../src/core/sprites.h"
-#include "../src/core/undo.h"
+#include "../core/bitmap.h"
+#include "../core/charset.h"
+#include "../core/model.h"
+#include "../core/sprites.h"
+#include "../core/undo.h"
 #include "test.h"
 
 #define FIXTURES "tests/fixtures/"

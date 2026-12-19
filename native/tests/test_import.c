@@ -8,9 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/export.h"
-#include "../src/core/import.h"
-#include "../src/core/model.h"
+#include "../core/export.h"
+#include "../core/import.h"
+#include "../core/model.h"
 #include "test.h"
 
 #define DIR "tests/fixtures/import/"

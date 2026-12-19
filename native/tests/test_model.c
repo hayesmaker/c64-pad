@@ -1,14 +1,14 @@
 /*
- * The Amiga's .c64pad reader and writer against the app's own output
+ * The C core's .c64pad reader and writer against the app's own output
  * (tests/fixtures, written by tools/gen-fixtures.ts with the TS code).
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/model.h"
-#include "../src/core/summary.h"
-#include "../src/core/text.h"
+#include "../core/model.h"
+#include "../core/summary.h"
+#include "../core/text.h"
 #include "test.h"
 
 #define FIXTURES "tests/fixtures/"
@@ -113,13 +113,13 @@ static void check_refused(const char *name, int old) {
     if (strncmp(msg, "Project data is damaged (", 25) == 0) {
       CHECK(strncmp(err, "Project data is damaged (", 25) == 0);
       if (strcmp(err, msg) != 0 && getenv("VERBOSE")) {
-        fprintf(stderr, "%s:\n  app:   %s\n  amiga: %s\n", name, msg, err);
+        fprintf(stderr, "%s:\n  app:   %s\n  C:     %s\n", name, msg, err);
       }
     } else if (strncmp(msg, "Not a valid project file (", 26) == 0) {
       CHECK(st == MODEL_NOT_JSON);
     } else {
       if (strcmp(err, msg) != 0) {
-        fprintf(stderr, "%s:\n  app:   %s\n  amiga: %s\n", name, msg, err);
+        fprintf(stderr, "%s:\n  app:   %s\n  C:     %s\n", name, msg, err);
       }
       CHECK(strcmp(err, msg) == 0);
     }

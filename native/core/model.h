@@ -36,7 +36,7 @@ typedef enum ModelStatus {
   MODEL_NOT_JSON,     /* "Not a valid project file (...)" */
   MODEL_NOT_PROJECT,  /* "Not a C64-Pad project file" */
   MODEL_TOO_NEW,      /* saved by a newer C64-Pad */
-  MODEL_TOO_OLD,      /* format 1-4: the Amiga port only reads v5 */
+  MODEL_TOO_OLD,      /* format 1-4: the native ports only read v5 */
   MODEL_DAMAGED,      /* "Project data is damaged (...)" and friends */
   MODEL_NO_MEMORY
 } ModelStatus;

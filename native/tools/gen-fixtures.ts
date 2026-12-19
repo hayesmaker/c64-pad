@@ -1,5 +1,5 @@
-// Writes amiga/tests/fixtures from the app's own project code, so the Amiga
-// port is tested against exactly what the TypeScript app reads and writes.
+// Writes native/tests/fixtures from the app's own project code, so the shared
+// C core (Amiga and 3DS) is tested against exactly what the TypeScript app reads and writes.
 // Run with `make fixtures` (needs the repo's node_modules for jiti).
 //
 // For each case NAME:

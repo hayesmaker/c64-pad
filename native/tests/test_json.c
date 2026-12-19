@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/json.h"
+#include "../core/json.h"
 #include "test.h"
 
 /* Parses text and checks JSON.stringify would print want. */

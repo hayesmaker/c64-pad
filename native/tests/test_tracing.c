@@ -9,9 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/charmap.h"
-#include "../src/core/model.h"
-#include "../src/core/tracing.h"
+#include "../core/charmap.h"
+#include "../core/model.h"
+#include "../core/tracing.h"
 #include "test.h"
 
 #define FIXTURES "tests/fixtures/"

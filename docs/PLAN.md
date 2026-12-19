@@ -125,7 +125,7 @@ my open source web based emulator: "c64-ready".
 
 #### Amiga architecture
 
-- **`amiga/src/core/`**: portable C with no OS calls. Ported from `src/c64`, `src/export`, `src/import/{charpad,koala}` and `src/storage/project-file.ts`: model, v5 JSON read/write, encoders, undo history. Also compiled with host `gcc` for unit tests against the TS app's fixtures.
+- **`amiga/src/core/`** (now `native/core/`, shared with the 3DS port): portable C with no OS calls. Ported from `src/c64`, `src/export`, `src/import/{charpad,koala}` and `src/storage/project-file.ts`: model, v5 JSON read/write, encoders, undo history. Also compiled with host `gcc` for unit tests against the TS app's fixtures.
 - **`amiga/src/os/`**: Intuition/graphics/GadTools/ASL/datatypes layer: screen and palette (16 C64 colours + UI pens), worksheet drawing, input, prefs (`ENVARC:C64-Pad.prefs`).
 - One draw path for grids (pen fills per zoomed cell, dirty-rect redraws) so speed is measurable on the 030/25 early.
 

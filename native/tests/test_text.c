@@ -1,9 +1,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/model.h"
-#include "../src/core/prefs.h"
-#include "../src/core/text.h"
+#include "../core/model.h"
+#include "../core/prefs.h"
+#include "../core/text.h"
 #include "test.h"
 
 static void text_tests(void) {

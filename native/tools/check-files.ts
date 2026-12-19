@@ -1,4 +1,4 @@
-// Checks .c64pad files (e.g. ones the Amiga saved) with the app's own code:
+// Checks .c64pad files (e.g. ones the Amiga or 3DS saved) with the app's own code:
 // each must open in the app, and saving it again must give the same bytes.
 // Usage: make check-files [FILES_DIR=...]
 import { readFileSync, readdirSync, statSync } from 'node:fs'

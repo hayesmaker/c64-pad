@@ -7,9 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/export.h"
-#include "../src/core/model.h"
-#include "../src/core/sprites.h"
+#include "../core/export.h"
+#include "../core/model.h"
+#include "../core/sprites.h"
 #include "test.h"
 
 #define FIXTURES "tests/fixtures/"
