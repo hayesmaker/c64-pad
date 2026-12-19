@@ -412,21 +412,33 @@ void page_draw_top(void) {
 
 void settings_dialog(void) {
   for (;;) {
-    char a[64], d[64], folder[PREFS_PATH_MAX + 16];
-    const char *items[3];
+    char a[64], d[64], o[64], folder[PREFS_PATH_MAX + 16];
+    const char *items[4];
     int pick;
     snprintf(a, sizeof a, "Autosave: %s", app.prefs.autosave ? "on" : "off");
     snprintf(d, sizeof d, "Dark theme: %s", app.prefs.dark ? "on" : "off");
+    snprintf(o, sizeof o, "Sprite overlay strength: %d%%", app.prefs.overlay_strength);
     snprintf(folder, sizeof folder, "Projects: %s", app.prefs.projects_dir);
     items[0] = a;
     items[1] = d;
-    items[2] = folder;
-    pick = choose("Settings (A changes one)", items, 3, 0);
+    items[2] = o;
+    items[3] = folder;
+    pick = choose("Settings (A changes one)", items, 4, 0);
     if (pick < 0) return;
     if (pick == 0) app.prefs.autosave = !app.prefs.autosave;
     else if (pick == 1) {
       app.prefs.dark = !app.prefs.dark;
       ui_set_dark(app.prefs.dark);
+    } else if (pick == 2) {
+      static const char *const levels[] = {"20%", "35%", "50%", "65%", "80%"};
+      static const int values[] = {20, 35, 50, 65, 80};
+      int k, at = 1;
+      for (k = 0; k < 5; k++) {
+        if (values[k] == app.prefs.overlay_strength) at = k;
+      }
+      k = choose("How strongly an overlay's partner shows in the grid", levels, 5, at);
+      if (k < 0) continue;
+      app.prefs.overlay_strength = values[k];
     } else {
       message("Projects are kept in " DEFAULT_PROJECTS_DIR " on the SD card. Copy .c64pad files "
               "there (by SD card reader or FTP) and they show up in the list.");

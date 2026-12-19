@@ -138,7 +138,7 @@ void prefs_load(void) {
 }
 
 void prefs_save(void) {
-  char buf[PREFS_PATH_MAX + 96];
+  char buf[PREFS_PATH_MAX + 160];
   size_t len = prefs_format(&app.prefs, buf, sizeof buf);
   write_all(PREFS_ENV, buf, len);
   if (!write_all(PREFS_ENVARC, buf, len)) {

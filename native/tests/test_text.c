@@ -106,6 +106,18 @@ static void prefs_tests(void) {
   CHECK(p.dark);
   prefs_parse(&p, "screen_mode=zz\n", 15);
   CHECK(!p.has_screen_mode);
+
+  /* the overlay partner's strength in the grid: 10-90%, else the default */
+  prefs_defaults(&p);
+  CHECK(p.overlay_strength == 35);
+  p.overlay_strength = 65;
+  prefs_format(&p, buf, sizeof buf);
+  CHECK(strstr(buf, "overlay=65\n") != NULL);
+  prefs_defaults(&p);
+  prefs_parse(&p, buf, strlen(buf));
+  CHECK(p.overlay_strength == 65);
+  prefs_parse(&p, "overlay=5\noverlay=x\n", 20);
+  CHECK(p.overlay_strength == 65);
 }
 
 static void edit_tests(void) {

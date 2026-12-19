@@ -10,6 +10,7 @@ void prefs_defaults(Prefs *p) {
   strcpy(p->projects_dir, DEFAULT_PROJECTS_DIR);
   p->icons = 1;
   p->thumbnails = PREFS_AUTO;
+  p->overlay_strength = 35;
 }
 
 void prefs_parse(Prefs *p, const char *text, size_t len) {
@@ -45,6 +46,9 @@ void prefs_parse(Prefs *p, const char *text, size_t len) {
       p->icons = strcmp(value, "1") == 0;
     } else if (strcmp(line, "dark") == 0) {
       p->dark = strcmp(value, "1") == 0;
+    } else if (strcmp(line, "overlay") == 0) {
+      int v = atoi(value);
+      if (v >= 10 && v <= 90) p->overlay_strength = v;
     }
   }
 }
@@ -54,9 +58,9 @@ size_t prefs_format(const Prefs *p, char *out, size_t outsize) {
   const char *thumbs = p->thumbnails == PREFS_AUTO ? "auto" : p->thumbnails ? "1" : "0";
   int n;
   if (p->has_screen_mode) snprintf(mode, sizeof mode, "screen_mode=%08lx\n", p->screen_mode);
-  n = snprintf(out, outsize, "# C64-Pad settings\n%sprojects_dir=%s\nthumbnails=%s\nautosave=%d\nicons=%d\ndark=%d\n",
+  n = snprintf(out, outsize, "# C64-Pad settings\n%sprojects_dir=%s\nthumbnails=%s\nautosave=%d\nicons=%d\ndark=%d\noverlay=%d\n",
                mode, p->projects_dir, thumbs, p->autosave ? 1 : 0, p->icons ? 1 : 0,
-               p->dark ? 1 : 0);
+               p->dark ? 1 : 0, p->overlay_strength);
   if (n < 0) n = 0;
   if ((size_t)n >= outsize) n = (int)outsize - 1;
   return (size_t)n;

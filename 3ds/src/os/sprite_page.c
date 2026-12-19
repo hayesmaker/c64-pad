@@ -1116,10 +1116,11 @@ static void draw_bottom(int *act, int *arg) {
     int on_top = 0;
     JNode *other = pair_other(&on_top);
     if (other) tex_sprite(tex_get(TEX_PARTNER), cur_set(), other, 0, pal);
-    if (other && !on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, 0.35f);
+    float alpha = app.prefs.overlay_strength / 100.0f;
+    if (other && !on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, alpha);
     tex_sprite(tex_get(TEX_GRID), cur_set(), s, 0, pal);
     tex_draw(tex_get(TEX_GRID), GX, GY, CELL, CELL);
-    if (other && on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, 0.35f);
+    if (other && on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, alpha);
   }
   for (i = 0; i <= SPRITE_WIDTH; i += mc ? 2 : 1) {
     ui_rect(GX + i * CELL, GY, 1, GH, i % 8 == 0 ? UI_RULE : UI_RULE_SOFT);
