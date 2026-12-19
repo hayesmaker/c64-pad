@@ -20,6 +20,7 @@ int main(void) {
   undo_init(&app.undo, 4u << 20, UNDO_DEFAULT_LIMIT);
   sprite_view_reset();
   char_view_reset();
+  map_view_reset();
   c64_seed_ids(random_seed());
   prefs_load();
   ui_set_dark(app.prefs.dark);
@@ -34,6 +35,7 @@ int main(void) {
     }
     if (app.page == PAGE_SPRITES && app.project) sprite_page_frame();
     else if (app.page == PAGE_CHARS && app.project) char_page_frame();
+    else if (app.page == PAGE_MAP && app.project) map_page_frame();
     else if (app.page == PAGE_PROJECT && app.project) project_page_frame();
     else list_page_frame();
     if (app.closing) {

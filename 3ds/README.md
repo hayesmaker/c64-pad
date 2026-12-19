@@ -47,6 +47,13 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
 - Character Worksheet: as the sprite page, ZL/ZR change char. Select
   puts the whole charset on the bottom screen to tap a char in (tap it
   again, or A, to edit it); Copy, Paste and Swap are there too.
+- Screen Worksheet: the map on the bottom screen with a bar of tools,
+  zoom, grid, undo/redo, the brush and the menu; the navigator on top.
+  The stylus uses the tool (Hand drags the view); d-pad cursor, A the
+  tool, B erase, circle pad scrolls, L/R zoom, ZL/ZR brush. Select (or the
+  brush) puts the charset on the bottom screen to tap the brush char.
+  Selections (use as a block brush, clear, drop rows), resize and the
+  other screen actions are in the menu.
 - Start (or Menu) opens the menu: save, save a copy, rename, delete, close,
   new, settings (autosave, dark theme), quit.
 - Closing from the HOME menu saves any changes without asking.

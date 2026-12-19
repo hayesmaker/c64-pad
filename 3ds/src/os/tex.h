@@ -43,6 +43,13 @@ void tex_char(PicTex *t, const JNode *cs, size_t i, int ecm_bg, const uint32_t r
    background e >> 6. For a big texture. */
 void tex_sheet(PicTex *t, const JNode *cs, int first, int n, int cols, int pitch, int ecm,
                const uint32_t rgb[16]);
+/* Building a picture: clear the top h rows (see-through), write 8x8
+   blocks of C64 colours or single 0xRRGGBB pixels, then tex_done with the
+   size to draw. */
+void tex_clear(PicTex *t, int h);
+void tex_block8(PicTex *t, int x, int y, const uint8_t px[64], const uint32_t rgb[16]);
+void tex_pixel(PicTex *t, int x, int y, uint32_t rgb);
+void tex_done(PicTex *t, int w, int h);
 /* Drawn at (x, y) with each pixel sx x sy screen pixels. */
 void tex_draw(const PicTex *t, float x, float y, float sx, float sy);
 /* The same, see-through: alpha 0 (invisible) to 1. */

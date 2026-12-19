@@ -33,7 +33,7 @@ int free_limit_ok(int count, const char *what);
 /* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
 int pro_gate(const char *feature);
 
-typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS } PageId;
+typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS, PAGE_MAP } PageId;
 
 /* A row on the projects page. Texts are UTF-8. */
 typedef struct Entry {
@@ -82,6 +82,27 @@ typedef struct CharView {
   unsigned char clip[8];
 } CharView;
 
+/* What the Screen Worksheet is showing. */
+typedef struct MapView {
+  int map;             /* index in the project */
+  int tool;            /* MT_* */
+  int brush;           /* the screen code painted */
+  int zoom;            /* screen pixels per C64 pixel, 1-4 */
+  int grid;            /* lines between cells (zoomed in) */
+  int vx, vy;          /* the top-left cell shown */
+  int cur_x, cur_y, cursor_shown, pad_wait;
+  int has_sel, sel_x, sel_y, sel_w, sel_h, anchor_x, anchor_y;
+  int stroking;        /* 1 the stylus, 2 A, 3 B */
+  long stroke_value;
+  int last_x, last_y;
+  int dragging;        /* 1 a selection by stylus, 2 by A, 4 the hand */
+  int drag_x, drag_y, drag_vx, drag_vy;
+  unsigned short *blk; /* a block brush from a selection (NULL: brush) */
+  int blk_w, blk_h, tile_x, tile_y;
+  int cc_slot, cc_color; /* the Colour tool: slot 1-3, colour (-1: the char's own) */
+  int sheet, sheet_top;  /* the charset on the bottom screen, to pick the brush */
+} MapView;
+
 typedef struct App {
   Prefs prefs;
   PageId page;
@@ -102,6 +123,7 @@ typedef struct App {
   Undo undo;
   SpriteView sv;
   CharView cv;
+  MapView mv;
   char status[160];
 } App;
 
@@ -154,6 +176,13 @@ void char_page_draw_top(void);
 void char_view_reset(void);
 void open_charset(int i);
 void char_new_charset(void);
+
+/* map_page.c */
+void map_page_frame(void);
+void map_page_draw_top(void);
+void map_view_reset(void);
+void open_map(int i);
+void map_new_map(void);
 
 /* pages */
 void list_page_frame(void);

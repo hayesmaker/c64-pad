@@ -359,6 +359,30 @@ static void open_chars(void) {
   if (pick >= 0) open_charset(pick);
 }
 
+/* The project's screens: the only one, or one chosen from a list. */
+static void open_maps(void) {
+  JNode *list = j_get(app.project, "maps");
+  int n = list && list->type == J_ARRAY ? (int)list->u.arr.n : 0, i, pick;
+  const char **names;
+  if (n == 0) {
+    if (ask("This project has no screens yet. Make one?", "New screen|Cancel") == 1) map_new_map();
+    return;
+  }
+  if (n == 1) {
+    open_map(0);
+    return;
+  }
+  names = malloc((size_t)n * sizeof *names);
+  if (!names) return;
+  for (i = 0; i < n; i++) {
+    const char *s = c64_text(list->u.arr.items[i], "name", NULL);
+    names[i] = s[0] ? s : "Untitled";
+  }
+  pick = choose("Screen", names, n, app.mv.map < n ? app.mv.map : 0);
+  free(names);
+  if (pick >= 0) open_map(pick);
+}
+
 void project_page_frame(void) {
   const float row_y = 10, row_h = 30;
   int f, act = 0;
@@ -424,12 +448,13 @@ void project_page_frame(void) {
   else if (act == 3) main_menu();
   else if (act == 4) open_sprites();
   else if (act == 5) open_chars();
-  else if (act == 6) message("The Screen Worksheet comes in a later phase.");
+  else if (act == 6) open_maps();
 }
 
 void page_draw_top(void) {
   if (app.page == PAGE_SPRITES && app.project) sprite_page_draw_top();
   else if (app.page == PAGE_CHARS && app.project) char_page_draw_top();
+  else if (app.page == PAGE_MAP && app.project) map_page_draw_top();
   else if (app.page == PAGE_PROJECT && app.project) project_draw_top();
   else list_draw_top();
 }
@@ -475,7 +500,7 @@ void settings_dialog(void) {
 }
 
 void main_menu(void) {
-  enum { M_NEW, M_SAVE, M_SAVE_AS, M_RENAME, M_DELETE, M_CLOSE, M_NEW_SET, M_NEW_CHARSET, M_SETTINGS, M_ABOUT, M_QUIT };
+  enum { M_NEW, M_SAVE, M_SAVE_AS, M_RENAME, M_DELETE, M_CLOSE, M_NEW_SET, M_NEW_CHARSET, M_NEW_MAP, M_SETTINGS, M_ABOUT, M_QUIT };
   const char *items[12];
   int ids[12], n = 0, pick;
   char about[300];
@@ -484,6 +509,8 @@ void main_menu(void) {
     ids[n++] = M_NEW_SET;
     items[n] = "New charset...";
     ids[n++] = M_NEW_CHARSET;
+    items[n] = "New screen...";
+    ids[n++] = M_NEW_MAP;
   }
   if (app.project) {
     items[n] = "Save";
@@ -511,6 +538,7 @@ void main_menu(void) {
     case M_NEW: project_new(); break;
     case M_NEW_SET: sprite_new_set(); break;
     case M_NEW_CHARSET: char_new_charset(); break;
+    case M_NEW_MAP: map_new_map(); break;
     case M_SAVE: project_save_now(); break;
     case M_SAVE_AS: project_save_as(); break;
     case M_RENAME: project_rename(); break;

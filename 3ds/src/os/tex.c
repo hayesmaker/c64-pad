@@ -147,3 +147,36 @@ void tex_draw(const PicTex *t, float x, float y, float sx, float sy) {
      pixels a screen pixel wider or taller than others */
   C2D_DrawImageAt(t->img, floorf(x + 0.5f), floorf(y + 0.5f), 0.5f, NULL, sx, sy);
 }
+
+/* ---- writing pixels directly, for pictures built each frame */
+
+void tex_clear(PicTex *t, int h) {
+  if (!t) return;
+  if (h > t->th) h = t->th;
+  memset(t->tex.data, 0, (size_t)t->tw * (size_t)((h + 7) & ~7) * 4);
+}
+
+void tex_block8(PicTex *t, int x, int y, const uint8_t px[64], const uint32_t rgb[16]) {
+  u32 *data;
+  int i, k;
+  if (!t || x < 0 || y < 0 || x + 8 > t->tw || y + 8 > t->th) return;
+  data = (u32 *)t->tex.data;
+  for (i = 0; i < 8; i++) {
+    for (k = 0; k < 8; k++) {
+      data[tiled((unsigned)(x + k), (unsigned)(y + i), (unsigned)t->tw)] = (rgb[px[i * 8 + k] & 15] << 8) | 0xff;
+    }
+  }
+}
+
+void tex_pixel(PicTex *t, int x, int y, uint32_t rgb) {
+  if (!t || x < 0 || y < 0 || x >= t->tw || y >= t->th) return;
+  ((u32 *)t->tex.data)[tiled((unsigned)x, (unsigned)y, (unsigned)t->tw)] = (rgb << 8) | 0xff;
+}
+
+void tex_done(PicTex *t, int w, int h) {
+  if (!t) return;
+  if (w > t->tw) w = t->tw;
+  if (h > t->th) h = t->th;
+  C3D_TexFlush(&t->tex);
+  set_sub(t, w, h);
+}
