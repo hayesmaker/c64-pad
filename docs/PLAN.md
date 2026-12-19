@@ -324,12 +324,12 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - One undo step per stroke.
      - Saved, the project opens in the app with the edits and nothing else changed.
      - Speed check: a 256×256 map scrolls and paints smoothly; a 1024×1024 one from the app is usable.
-   - Written (2026-12-19), waiting for a test on the consoles (`3ds/src/os/map_page.c`).
+   - Done (2026-12-19), tested on the New 2DS XL (`3ds/src/os/map_page.c`): big screens open, scroll (circle pad), zoom and paint smoothly, the navigator follows, brush picking, selections (block brush, clear, drop rows), saving. Resize was hard to find in the long menu, so the screen's actions moved into their own list (Menu > Screen: resize, rename, new, delete...); resize and new screen are still to test.
      - Bottom: the map at zoom 1-4 (1: 8 pixels a cell, a whole 40-column screen across), then a bar: Paint, Erase, Fill, Pick, Select, Hand, Colour (bitmap), zoom out/in, grid, undo, redo, the brush, Menu.
      - The stylus uses the tool; Hand drags the view. Buttons: d-pad cursor (the view follows), A the tool (held, it draws or selects as the cursor moves), B erase (or deselect), circle pad scrolls, L/R zoom, ZL/ZR brush, X/Y undo/redo, Select or the brush button the charset, Start the menu.
      - Select (or the brush) swaps the map for the charset, 16 a row at twice the size: tap the brush char; the blank char is framed grey; Brush = blank.
      - Top: map, size, charset and blank char; the brush (or the Colour tool's colour); the cursor's cell and the selection's size; the navigator, the whole map in each char's commonest colour (a pixel a cell, every n-th of a big map), scaled to fit, the view framed.
-     - Menu: with a selection, use or copy it as the brush (a block that tiles as you drag), clear it, drop its rows, deselect; paste the brush; brush as blank; the Colour tool's slot and colour; grid; choose/new/duplicate/rename/resize (9 anchors)/switch charset/delete screen. New and Resize stop at 256×256 (bigger maps from the app can shrink).
+     - Menu: Screen (resize, rename, new, duplicate, switch charset, choose, delete); with a selection, use or copy it as the brush (a block that tiles as you drag), clear it, drop its rows, deselect; paste the brush; brush as blank; the Colour tool's slot and colour; grid; choose/new/duplicate/rename/resize (9 anchors)/switch charset/delete screen. New and Resize stop at 256×256 (bigger maps from the app can shrink).
      - Drawing: the cells in view are written into a 512x256 texture at their own size each frame, from each code rendered once a frame, and drawn scaled. The navigator's picture is rebuilt every 2-6 frames.
      - Tracing's pins and paper don't follow resizes and row drops yet (phase 6).
 5. **Exports and imports** UI.

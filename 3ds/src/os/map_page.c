@@ -718,6 +718,30 @@ static void switch_charset(void) {
   }
 }
 
+/* The screen's own actions, in a list of their own. */
+static void screen_menu(void) {
+  static const char *const items[] = {"Resize screen...", "Rename screen...",  "New screen...",
+                                      "Duplicate screen", "Switch charset...", "Choose screen...",
+                                      "Delete screen..."};
+  int pick = choose("Screen", items, 7, 0);
+  switch (pick) {
+    case 0: resize_map(); break;
+    case 1: rename_map(); break;
+    case 2: map_new_map(); break;
+    case 3: duplicate_map(); break;
+    case 4: switch_charset(); break;
+    case 5: {
+      int *index = malloc(c64_count(app.project, "maps") * sizeof *index + 1), k;
+      if (!index) break;
+      k = choose_from("maps", "Screen", MV.map, -1, index);
+      free(index);
+      if (k >= 0) open_map(k);
+      break;
+    }
+    case 6: delete_map(); break;
+  }
+}
+
 static void map_menu(void) {
   enum {
     M_BACK,
@@ -731,18 +755,12 @@ static void map_menu(void) {
     M_BLANK,
     M_COLOUR,
     M_GRID,
-    M_CHOOSE,
-    M_NEW,
-    M_DUP,
-    M_RENAME,
-    M_RESIZE,
-    M_SWITCH,
-    M_DELETE,
+    M_SCREEN,
     M_SAVE,
     M_SETTINGS
   };
-  const char *items[32];
-  int ids[32], n = 0, pick;
+  const char *items[20];
+  int ids[20], n = 0, pick;
 #define ITEM(id, text) (items[n] = (text), ids[n++] = (id))
   if (MV.has_sel) {
     ITEM(M_SEL_BRUSH, "Selection: use as the brush");
@@ -751,21 +769,15 @@ static void map_menu(void) {
     ITEM(M_SEL_DROP, "Selection: drop its rows");
     ITEM(M_SEL_NONE, "Selection: deselect");
   }
-  ITEM(M_BACK, "Back to the project");
+  ITEM(M_SCREEN, "Screen: resize, rename, new, delete...");
   ITEM(M_CHARSET, "Pick the brush from the charset");
   ITEM(M_PASTE, MV.has_sel ? "Paste the brush at the selection" : "Paste the brush at the cursor");
   ITEM(M_BLANK, "Use the brush as the blank char");
   if (is_bitmap()) ITEM(M_COLOUR, "Colour tool: choose colour...");
   ITEM(M_GRID, MV.grid ? "Hide the grid" : "Show the grid");
-  ITEM(M_CHOOSE, "Choose screen...");
-  ITEM(M_NEW, "New screen...");
-  ITEM(M_DUP, "Duplicate screen");
-  ITEM(M_RENAME, "Rename screen...");
-  ITEM(M_RESIZE, "Resize screen...");
-  ITEM(M_SWITCH, "Switch charset...");
-  ITEM(M_DELETE, "Delete screen...");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
+  ITEM(M_BACK, "Back to the project");
 #undef ITEM
   pick = choose("Screen Worksheet", items, n, 0);
   if (pick < 0) return;
@@ -781,20 +793,7 @@ static void map_menu(void) {
     case M_BLANK: use_brush_as_blank(); break;
     case M_COLOUR: choose_cell_colour(); break;
     case M_GRID: MV.grid = !MV.grid; break;
-    case M_CHOOSE: {
-      int *index = malloc(c64_count(app.project, "maps") * sizeof *index + 1), k;
-      if (!index) break;
-      k = choose_from("maps", "Screen", MV.map, -1, index);
-      free(index);
-      if (k >= 0) open_map(k);
-      break;
-    }
-    case M_NEW: map_new_map(); break;
-    case M_DUP: duplicate_map(); break;
-    case M_RENAME: rename_map(); break;
-    case M_RESIZE: resize_map(); break;
-    case M_SWITCH: switch_charset(); break;
-    case M_DELETE: delete_map(); break;
+    case M_SCREEN: screen_menu(); break;
     case M_SAVE: project_save_now(); break;
     case M_SETTINGS: settings_dialog(); break;
   }
