@@ -108,3 +108,12 @@ int c64_is_date(const char *s) {
   }
   return 1;
 }
+
+void c64_copy_cut(char *dst, size_t size, const char *src) {
+  size_t n;
+  if (!size) return;
+  n = src ? strlen(src) : 0;
+  if (n > size - 1) n = size - 1;
+  memset(dst, 0, size);
+  if (n) memcpy(dst, src, n);
+}

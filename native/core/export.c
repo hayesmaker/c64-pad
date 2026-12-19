@@ -1,4 +1,5 @@
 #include "export.h"
+#include "text.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -157,8 +158,7 @@ void c64_asm_label(const char *name, const char *fallback, char *out, size_t siz
     out[z - a] = 0;
   }
   if (!out[0]) {
-    strncpy(out, fallback, size - 1);
-    out[size - 1] = 0;
+    c64_copy_cut(out, size, fallback);
   } else if (out[0] >= '0' && out[0] <= '9' && strlen(out) + 2 <= size) {
     memmove(out + 1, out, strlen(out) + 1);
     out[0] = '_';

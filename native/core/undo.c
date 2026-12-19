@@ -1,13 +1,11 @@
 /* Undo and redo per asset (see undo.h). */
 #include "undo.h"
+#include "text.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-static void copy_id(char *dst, const char *src) {
-  strncpy(dst, src ? src : "", UNDO_ID_MAX - 1);
-  dst[UNDO_ID_MAX - 1] = 0;
-}
+static void copy_id(char *dst, const char *src) { c64_copy_cut(dst, UNDO_ID_MAX, src); }
 
 /* The asset's slot in project[kind], or NULL. */
 static JNode **asset_slot(const JNode *project, const char *kind, const char *asset_id) {
@@ -239,7 +237,7 @@ static UndoHistory *get_hist(Undo *u, const char *kind, const char *asset_id) {
   u->hist = grown;
   h = &u->hist[u->n_hist++];
   memset(h, 0, sizeof *h);
-  strncpy(h->kind, kind, sizeof h->kind - 1);
+  c64_copy_cut(h->kind, sizeof h->kind, kind);
   copy_id(h->asset_id, asset_id);
   return h;
 }
@@ -251,8 +249,7 @@ int undo_begin(Undo *u, const JNode *project, const char *kind, const char *asse
   if (!slot) return 0;
   u->pending.before = j_clone(*slot);
   if (!u->pending.before) return 0;
-  strncpy(u->pending.kind, kind, sizeof u->pending.kind - 1);
-  u->pending.kind[sizeof u->pending.kind - 1] = 0;
+  c64_copy_cut(u->pending.kind, sizeof u->pending.kind, kind);
   copy_id(u->pending.asset_id, asset_id);
   copy_id(u->pending.sub_id, sub_id);
   u->pending.active = 1;
@@ -400,8 +397,7 @@ int undo_commit(Undo *u, const JNode *project, const char *group) {
   h->pos = h->n;
   u->pending.before = NULL;
   u->pending.active = 0;
-  strncpy(h->group, group ? group : "", sizeof h->group - 1);
-  h->group[sizeof h->group - 1] = 0;
+  c64_copy_cut(h->group, sizeof h->group, group);
   if (h->n > u->limit) drop_steps(u, h, 0, h->n - u->limit);
   if (u->bytes > u->budget) {
     /* keep the step just made, whatever its size */

@@ -1,4 +1,5 @@
 #include "prefs.h"
+#include "text.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,8 +36,7 @@ void prefs_parse(Prefs *p, const char *text, size_t len) {
         p->has_screen_mode = 1;
       }
     } else if (strcmp(line, "projects_dir") == 0 && value[0]) {
-      strncpy(p->projects_dir, value, PREFS_PATH_MAX - 1);
-      p->projects_dir[PREFS_PATH_MAX - 1] = 0;
+      c64_copy_cut(p->projects_dir, PREFS_PATH_MAX, value);
     } else if (strcmp(line, "thumbnails") == 0) {
       p->thumbnails = strcmp(value, "auto") == 0 ? PREFS_AUTO : strcmp(value, "1") == 0;
     } else if (strcmp(line, "autosave") == 0) {

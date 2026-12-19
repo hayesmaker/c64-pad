@@ -47,6 +47,18 @@ static void text_tests(void) {
   CHECK(!c64_is_date("2026-13-01"));
   CHECK(!c64_is_date("2026-1-01"));
   CHECK(!c64_is_date(""));
+
+  {
+    char cut[6];
+    memset(cut, 'x', sizeof cut);
+    c64_copy_cut(cut, sizeof cut, "abcdefgh"); /* cut, ended */
+    CHECK(memcmp(cut, "abcde", 6) == 0);
+    memset(cut, 'x', sizeof cut);
+    c64_copy_cut(cut, sizeof cut, "ab"); /* rest zeroed */
+    CHECK(memcmp(cut, "ab\0\0\0\0", 6) == 0);
+    c64_copy_cut(cut, sizeof cut, NULL);
+    CHECK(cut[0] == 0);
+  }
 }
 
 static void prefs_tests(void) {

@@ -331,8 +331,7 @@ ModelStatus c64_project_summary(const char *text, size_t len, ProjectSummary *ou
   memset(out, 0, sizeof *out);
   if (full_load_ok && !full_load_ok(len)) {
     if (err && errlen) {
-      strncpy(err, "Not enough memory to read this project", errlen - 1);
-      err[errlen - 1] = 0;
+      c64_copy_cut(err, errlen, "Not enough memory to read this project");
     }
     return MODEL_NO_MEMORY;
   }

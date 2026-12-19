@@ -53,7 +53,8 @@ CharsetMode c64_charset_mode(const JNode *cs) {
 }
 
 const char *c64_charset_mode_name(CharsetMode mode) {
-  return mode >= CS_HIRES && mode <= CS_BITMAP ? mode_names[mode] : "hires";
+  /* As unsigned: on ARM this enum is unsigned, so a ">= 0" test would warn. */
+  return (unsigned)mode <= CS_BITMAP ? mode_names[mode] : "hires";
 }
 
 size_t c64_charset_size(const JNode *cs) {

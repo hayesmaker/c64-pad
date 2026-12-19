@@ -19,6 +19,10 @@ char *c64_from_latin1(const char *latin1);
  * A file name (without extension) for a project name: Latin-1, no AmigaDOS
  * separators or wildcards, trimmed, at most max_len characters, never empty.
  */
+/* strncpy that always ends the string: at most size - 1 bytes of src (NULL
+   counts as ""), the rest of dst zeroed. For fixed-size ids and names. */
+void c64_copy_cut(char *dst, size_t size, const char *src);
+
 void c64_file_base(const char *utf8_name, char *out, size_t max_len);
 
 /* "YYYY-MM-DDTHH:MM:SS.mmmZ" (toISOString) for seconds since 1970 (UTC). */

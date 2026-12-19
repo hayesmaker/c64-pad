@@ -1,5 +1,6 @@
 /* Tracing paper: see tracing.h. Ported from src/editor/tracing/. */
 #include "tracing.h"
+#include "text.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -152,10 +153,7 @@ const CharPin *c64_char_pin(const CharTracePrefs *p, long ch) {
   return found ? &p->pins[i] : NULL;
 }
 
-static void copy_id(char *out, const char *id) {
-  strncpy(out, id, TRACE_MAP_ID - 1);
-  out[TRACE_MAP_ID - 1] = 0;
-}
+static void copy_id(char *out, const char *id) { c64_copy_cut(out, TRACE_MAP_ID, id); }
 
 int c64_char_set_pin(CharTracePrefs *p, long ch, const char *map_id, long x, long y) {
   int found;
