@@ -295,6 +295,12 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Add, duplicate, rename and delete sprite sets and sprites; the animation editor.
      - Saved, the project opens in the app with the edits and nothing else changed.
      - Speed check: drawing stays smooth, and a big project opens and saves in an acceptable time. Decides whether autosave is on by default.
+   - 2a. The worksheet: grid, tools and transforms, pens and palette, mode and expand, undo/redo, the set's sprites, preview, copy/paste, sprite and sprite set actions.
+     - Written (2026-12-19), waiting for a test on the consoles. Bottom: the Amiga's rail (draw, erase, fill, flips, shifts, invert, clear), the 24x21 grid (9 px cells), Hi/MC, pen swatches (tap the chosen one for its colour; the background pen's colour is only for viewing, as the app), X2/Y2, and Undo, Redo, previous/next sprite, Menu. Top: the set and sprite, the preview on a C64 screen (with its overlay), 12 of the set's sprites; Select swaps in the data bytes.
+     - Buttons: d-pad or circle pad move a cursor, A draws (holding A and moving draws a line), B erases, L/R pen, X/Y undo/redo, ZL/ZR sprite, Select data bytes, Start the menu (rename, add, duplicate, delete, move, copy/paste pixels; choose, new, duplicate, rename, delete sprite sets; hex; save).
+     - Pictures (grid, preview, thumbnails) are 32x32 GPU textures drawn scaled (`os/tex.c`), not a rectangle per pixel.
+     - Undo: 100 steps per asset within 4 MB, cleared when the project closes. Autosave waits for a stroke to end.
+   - 2b. Overlays in the grid (the partner drawn faded; add, pair, separate), the animation preview (choose and play), and the animation editor.
 3. **Character Worksheet**.
    - Acceptance:
      - Hires, MC, ECM and MC bitmap charsets (bitmap to 1024 tiles, Pro past 256), per-char colour and attributes, PETSCII starters, mode switching with the maps warning.

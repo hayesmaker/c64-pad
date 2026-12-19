@@ -6,6 +6,7 @@
 
 #include "core/model.h"
 #include "os/app.h"
+#include "os/tex.h"
 #include "os/ui.h"
 
 App app;
@@ -14,6 +15,10 @@ int main(void) {
   /* The New 3DS's 804 MHz clock and L2 cache. */
   osSetSpeedupEnable(true);
   ui_init();
+  tex_init();
+  /* undo: 100 steps per asset (as the app), within 4 MB in all */
+  undo_init(&app.undo, 4u << 20, UNDO_DEFAULT_LIMIT);
+  sprite_view_reset();
   c64_seed_ids(random_seed());
   prefs_load();
   ui_set_dark(app.prefs.dark);
@@ -26,7 +31,8 @@ int main(void) {
       project_emergency_save();
       break;
     }
-    if (app.page == PAGE_PROJECT && app.project) project_page_frame();
+    if (app.page == PAGE_SPRITES && app.project) sprite_page_frame();
+    else if (app.page == PAGE_PROJECT && app.project) project_page_frame();
     else list_page_frame();
     if (app.closing) {
       project_emergency_save();
@@ -36,7 +42,9 @@ int main(void) {
   }
 
   entries_free();
+  undo_clear(&app.undo);
   j_free(app.project);
+  tex_exit();
   ui_exit();
   return 0;
 }

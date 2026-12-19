@@ -27,6 +27,7 @@ void project_changed(void) {
 
 void project_tick(void) {
   if (!app.project || !app.dirty || !app.prefs.autosave) return;
+  if (app.sv.stroking) return; /* not mid-stroke: saving a big project takes a moment */
   if (++app.idle_frames >= AUTOSAVE_FRAMES) project_save_now();
 }
 
@@ -103,6 +104,8 @@ void project_emergency_save(void) {
 }
 
 static void drop_project(void) {
+  undo_clear(&app.undo);
+  sprite_view_reset();
   j_free(app.project);
   app.project = NULL;
   app.project_path[0] = 0;
@@ -112,6 +115,7 @@ static void drop_project(void) {
 
 static void adopt(JNode *p, const char *path) {
   drop_project();
+  sprite_view_reset();
   app.project = p;
   c64_copy_cut(app.project_path, sizeof app.project_path, path);
   app.dirty = 0;

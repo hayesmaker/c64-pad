@@ -8,6 +8,7 @@
 #include "core/json.h"
 #include "core/prefs.h"
 #include "core/summary.h"
+#include "core/undo.h"
 
 #define APP_NAME "C64-Pad"
 /* APP_VERSION, APP_EDITION ("Free" or "Pro") and EDITION_PRO: written by
@@ -32,7 +33,7 @@ int free_limit_ok(int count, const char *what);
 /* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
 int pro_gate(const char *feature);
 
-typedef enum PageId { PAGE_LIST, PAGE_PROJECT } PageId;
+typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES } PageId;
 
 /* A row on the projects page. Texts are UTF-8. */
 typedef struct Entry {
@@ -43,6 +44,24 @@ typedef struct Entry {
   char error[160];    /* non-empty: the file could not be opened */
   long size;
 } Entry;
+
+/* What the Sprite Worksheet is showing (kept while the project is open). */
+typedef struct SpriteView {
+  int set, sprite;       /* indices in the project / set */
+  int tool;              /* SP_TOOL_* */
+  int pen_hires, pen_mc; /* the pen chosen in each mode (bit values) */
+  int bg;                /* behind transparent pixels: -1 paper, else C64 */
+  int cur_x, cur_y;      /* the button cursor, in the mode's pixels */
+  int cursor_shown;      /* the d-pad or circle pad moved it */
+  int pad_wait;          /* frames until the circle pad moves it again */
+  int stroking;          /* 1 by touch, 2 by A, 3 by B */
+  int stroke_value, last_x, last_y;
+  unsigned long stroke_seq;
+  int data_view;         /* the top screen shows the data bytes (Select) */
+  int hex;               /* data bytes in hex */
+  int has_clip, clip_mc; /* Copy pixels */
+  unsigned char clip[63];
+} SpriteView;
 
 typedef struct App {
   Prefs prefs;
@@ -61,6 +80,8 @@ typedef struct App {
   int dirty;
   int idle_frames; /* since the last change, for autosave */
   int field_sel;   /* the project page's selected row */
+  Undo undo;
+  SpriteView sv;
   char status[160];
 } App;
 
@@ -98,6 +119,13 @@ void project_delete(const char *path); /* asks first */
 void project_rename(void);
 /* The HOME menu's Close: save without asking. */
 void project_emergency_save(void);
+
+/* sprite_page.c */
+void sprite_page_frame(void);
+void sprite_page_draw_top(void);
+void sprite_view_reset(void);
+/* Opens the Sprite Worksheet on sprite set i. */
+void open_sprite_set(int i);
 
 /* pages */
 void list_page_frame(void);

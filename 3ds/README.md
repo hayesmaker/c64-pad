@@ -37,6 +37,11 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
   Down choose, Y starts a new one.
 - Project page: tap a row (or A) to change the name, program, date designed,
   notes or palette. X saves, B closes the project.
+- Sprite Worksheet (Sprites on the project page, or Y): draw on the grid with
+  the stylus; the rail on the left has the tools, the right column the mode,
+  pens (tap the chosen pen to recolour it) and X/Y expand. With the buttons:
+  d-pad or circle pad move a cursor, A draws, B erases, L/R change pen, X/Y
+  undo and redo, ZL/ZR change sprite, Select shows the data bytes.
 - Start (or Menu) opens the menu: save, save a copy, rename, delete, close,
   new, settings (autosave, dark theme), quit.
 - Closing from the HOME menu saves any changes without asking.

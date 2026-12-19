@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/palette.h"
 #include "os/app.h"
 
 #define MAX_BUTTONS 4
@@ -132,4 +133,48 @@ int prompt(const char *hint, const char *initial, char *out, size_t size, int ma
   out[0] = 0;
   pressed = swkbdInputText(&kb, out, size);
   return pressed == SWKBD_BUTTON_RIGHT;
+}
+
+int choose_colour(const char *title, const uint32_t rgb[16], int current,
+                  const char *none_label) {
+  const float cw = 72, ch = 34, gx = (BOTTOM_W - 4 * cw - 3 * 4) / 2, gy = 36;
+  int sel = current >= 0 && current < 16 ? current : 0;
+  if (app.closing) return -1;
+  while (ui_poll()) {
+    int i, pick = -2;
+    if (ui_in.down & KEY_B) return -1;
+    if (ui_in.repeat & KEY_LEFT) sel = (sel + 15) % 16;
+    if (ui_in.repeat & KEY_RIGHT) sel = (sel + 1) % 16;
+    if (ui_in.repeat & KEY_UP) sel = (sel + 12) % 16;
+    if (ui_in.repeat & KEY_DOWN) sel = (sel + 4) % 16;
+    if (ui_in.down & KEY_A) return sel;
+
+    ui_begin();
+    ui_top();
+    page_draw_top();
+    ui_bottom();
+    ui_sheet(BOTTOM_W);
+    ui_text(16, 10, TS_BODY, UI_TEXT, UI_LEFT, BOTTOM_W - 120, title);
+    ui_text(BOTTOM_W - 16, 12, TS_SMALL, UI_MUTED, UI_RIGHT, 100, c64_color_names[sel]);
+    for (i = 0; i < 16; i++) {
+      float x = gx + (i % 4) * (cw + 4), y = gy + (i / 4) * (ch + 4);
+      ui_rect_rgb(x, y, cw, ch, ui_rgb(rgb[i]));
+      ui_frame(x, y, cw, ch, UI_RULE_SOFT);
+      if (i == sel) {
+        ui_frame(x - 2, y - 2, cw + 4, ch + 4, UI_PRIMARY);
+        ui_frame(x - 3, y - 3, cw + 6, ch + 6, UI_PRIMARY);
+      }
+      if (i == current) ui_rect(x + cw / 2 - 3, y + ch / 2 - 3, 6, 6, UI_PAPER);
+      if (ui_tap(x, y, cw, ch)) pick = i;
+    }
+    if (ui_button(12, SCREEN_H - 12 - BUTTON_H, 90, BUTTON_H, "Cancel", 0)) pick = -1;
+    if (none_label &&
+        ui_button(BOTTOM_W - 12 - 110, SCREEN_H - 12 - BUTTON_H, 110, BUTTON_H, none_label, 0)) {
+      pick = COLOUR_NONE;
+    }
+    ui_end();
+    if (pick != -2) return pick;
+  }
+  app.closing = 1;
+  return -1;
 }
