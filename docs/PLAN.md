@@ -233,37 +233,92 @@ my open source web based emulator: "c64-ready".
 ### 3DS Port:
 
 - Port C64-Pad to the Nintendo 3DS as homebrew, reusing the Amiga port's portable C core. Brainstormed 2026-12-19 on branch `feature/3ds-port`.
+- Goal: draw C64 sprites, charsets and screens on a handheld, with the stylus on the bottom screen and the preview on the top. Projects are the same `.c64pad` files as on the tablet, desktop and Amiga, so work moves freely between them.
+- Scope matches the Amiga port: the three worksheets, undo, the Amiga's exports and imports, and tracing. Cloud and Run on C64 are left to the end, as nice-to-haves.
+- Done when a C64-Pad project can be started, drawn and exported on a New 3DS, opened in the app with nothing lost, and released on itch alongside the other platforms.
 
 #### 3DS decisions (agreed 2026-12-19)
 
-- **Hardware**: softmodded New 2DS XL and New 3DS XL. Min spec is the New 3DS family (804 MHz, about 124 MB for apps in extended memory mode, C-stick, ZL/ZR). The old 3DS isn't a target.
+- **Hardware**: softmodded New 2DS XL and New 3DS XL. Min spec is the New 3DS family (804 MHz, about 124 MB for apps in extended memory mode, C-stick, ZL/ZR). The old 3DS isn't a target, and the app doesn't check for it: the README says New 3DS only.
 - **Shared core from the start**: `amiga/src/core/` moves to `native/core/`, built by both `amiga/` and `3ds/`. The Amiga build and its tests must stay green after the move.
 - **Cloud**: dropped for now. A nice-to-have later if a way is found (the 3DS's old TLS is the problem; perhaps a small proxy or a local wifi transfer).
 - **Toolchain**: devkitARM + libctru + citro2d, in the `devkitpro/devkitarm` Docker image behind `make`, as on the Amiga. Output a `.3dsx` for the Homebrew Launcher (a `.cia` maybe later). `EDITION=free|pro`.
+- **Free and Pro**: as `docs/release.md`, following the Amiga's column (no PNG export, no Aseprite, no Run on C64 or cloud until they exist). Free's 5-project limit counts the `.c64pad` files in the projects folder.
 - **Dev loop**: `3dslink` over wifi to the real consoles; the Azahar emulator for quick checks. CI builds the `.3dsx`.
+- **Exports and imports**: the Amiga's set from the shared core: raw `.bin`, KickAss (with `.bin` imports saved beside the `.asm`), SpritePad `.spd`, CharPad `.ctm`, Koala `.kla`; imports of `.ctm` and `.kla`. Byte-identical to the app's. PNG export and Aseprite import are dropped, as on the Amiga.
+- **File fidelity**: as on the Amiga. Saves are byte-identical to the app's `exportProjectFile`, and only v5 opens: older files are refused with a "resave in the app first" message.
+- **Limits**: full parity on loading (bitmap charsets to 1024 tiles, maps to 1024×1024). New map and Resize stop at **256×256**, as on the Amiga. Memory-checked, with a clear "not enough memory" message and undo history trimmed first when low.
 - **Run on C64**: a nice-to-have left to the end, through VICE 3DS (the user has it installed). The `.prg` is built as the app does it: the prebuilt viewer stubs (`stubs/*.asm`, already assembled in `src/emulator/stubs/*.gen.ts`) with the asset's data patched in, so no assembler is needed on the 3DS.
 
 #### 3DS architecture
 
-- **`native/core/`**: portable C (model, v5 JSON, undo, exports, imports, tracing), host-tested against the app's fixtures.
+- **`native/core/`**: portable C (model, v5 JSON, undo, exports, imports, tracing), host-tested against the app's fixtures. Its tests, fixtures and generators (`gen-chargen.mjs`, `gen-palette.mjs`, `gen-fixtures.ts`) move with it, to `native/tests/` and `native/tools/`. File paths (prefs, tracings) come from the `os/` layer, not the core.
 - **`3ds/src/os/`**: the libctru/citro2d layer: both screens, drawing, touch, buttons, the swkbd keyboard, SD files. The Amiga's `os/` pages are the reference for what each page does.
 - **Screens**: bottom (320×240 touch, stylus) holds the grid, tool rail and pens; top (400×240) shows the preview/animation, char sheet, map Navigator, data bytes and status.
-- **Buttons**: d-pad/circle pad move a cursor or scroll, C-stick pans/zooms, A paints, B erases, X/Y undo/redo, L/R change pen, ZL/ZR zoom, Start opens the menu, Select swaps the views.
-- **Storage**: `.c64pad` v5 files in `sdmc:/3ds/C64-Pad/Projects/`, byte-identical to the app, moved by SD card or FTP (ftpd). Autosave as a setting, decided after a speed check.
+- **Buttons**: d-pad/circle pad move a cursor or scroll, C-stick pans/zooms, A paints, B erases, X/Y undo/redo, L/R change pen, ZL/ZR zoom, Start opens the menu, Select swaps the views. On the map page, Select brings the char sheet to the bottom screen to tap the brush char, then swaps back.
+- **Storage**: `.c64pad` v5 files in `sdmc:/3ds/C64-Pad/Projects/`, byte-identical to the app, moved by SD card or FTP (ftpd). Prefs in `sdmc:/3ds/C64-Pad/C64-Pad.prefs` and tracings in `sdmc:/3ds/C64-Pad/C64-Pad.traces` (one file keyed by asset id, as on the Amiga). Autosave as a setting, decided after a speed check.
 
 #### 3DS phases (each usable on its own)
 
+Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. "A big project" means Rainbow-Islands-CE (370KB).
+
 0. **Share the core** (move it, fix the Amiga Makefile, tests green; can be done before the hardware is ready). Then the `3ds/` skeleton: Docker build, a two-screen hello, the 3dslink loop, a CI job.
+   - Acceptance:
+     - `amiga/src/core/` is gone; the core, its tests, fixtures and generators are under `native/`. `make -C amiga test` passes and `make -C amiga lha` builds. The Amiga build runs in Amiberry and opens a project.
+     - `make fixtures` still regenerates the fixtures from the app's code, with no changes to them.
+     - `make -C 3ds` (Docker, nothing installed system-wide) builds `C64-Pad.3dsx`. It shows text on both screens on both consoles and in Azahar, and quits to the Homebrew Launcher with Start.
+     - `make -C 3ds deploy` sends it with `3dslink`.
+     - CI runs the core tests and builds both the Amiga and 3DS targets.
 1. **Shell**: project list, open/save, prefs, palette, memory checks.
+   - Acceptance:
+     - The project list shows the `.c64pad` files in the projects folder (name, program, date, asset counts), making the folder if it's missing.
+     - A project from the app opens, and saved with no changes it is byte-identical to the original. Pre-v5 files are refused with the "resave in the app first" message.
+     - New, rename (swkbd), save, save as and delete work. Closing, opening or quitting with changes asks to save.
+     - Prefs survive a restart. The 16 C64 colours match the app's palette.
+     - A project too big for memory gives the "not enough memory" message, not a crash.
+     - Free stops at 5 projects with the Pro message; Pro has no limit.
 2. **Sprite Worksheet**.
+   - Acceptance:
+     - Hires and MC sprites, shared MC1/MC2, overlays, X/Y expand and the animation preview on the top screen, all as the app.
+     - Drawing with the stylus and with the buttons (cursor, A/B, L/R pens). Undo/redo to 100 steps.
+     - Add, duplicate, rename and delete sprite sets and sprites; the animation editor.
+     - Saved, the project opens in the app with the edits and nothing else changed.
+     - Speed check: drawing stays smooth, and a big project opens and saves in an acceptable time. Decides whether autosave is on by default.
 3. **Character Worksheet**.
-4. **Screen Worksheet** (map limits decided after a speed check).
+   - Acceptance:
+     - Hires, MC, ECM and MC bitmap charsets (bitmap to 1024 tiles, Pro past 256), per-char colour and attributes, PETSCII starters, mode switching with the maps warning.
+     - The char sheet on the top screen, with Select swapping it to the bottom to tap a char.
+     - Add, duplicate, rename and delete charsets; copy, swap and rotate chars. Undo/redo.
+     - Saved, the project opens in the app with the edits and nothing else changed.
+4. **Screen Worksheet**.
+   - Acceptance:
+     - A big project's maps (to 1024×1024) open, scroll, zoom and edit. New map and Resize stop at 256×256.
+     - Paint, erase, fill, pick and select; block brushes; copy/paste of a region; drop rows; resize with the 9 anchors; bitmap cell colours; the Navigator on the top screen.
+     - The brush char is picked by tapping it after Select brings the char sheet to the bottom screen.
+     - One undo step per stroke.
+     - Saved, the project opens in the app with the edits and nothing else changed.
+     - Speed check: a 256×256 map scrolls and paints smoothly; a 1024×1024 one from the app is usable.
 5. **Exports and imports** UI.
+   - Acceptance:
+     - Every export the Amiga has (bin, KickAss with `.bin` imports, `.spd`, `.ctm`, `.kla`, with the same options) saves to the SD card. Files exported on the console are byte-identical to the app's for the fixture project.
+     - `.ctm` and `.kla` imports show what the file holds and what changes, then add the charset (and map) as the app does.
+     - Free has bin and KickAss; the rest show PRO and explain it.
 6. **Extras**: tracing from PNG/JPEG on the SD card (stb_image).
+   - Acceptance:
+     - Load a PNG or JPEG from the SD card on each worksheet. Show/hide, opacity, over or under the drawing, size, place, nudge, crop, and per-cell pins for chars, as the Amiga's Trace menu.
+     - Tracings survive a restart and follow map resizes and dropped rows (undo included).
+     - A big image (e.g. 320×2048) loads without running out of memory. Pro only.
 7. **Packaging**: icon and banner (smdh), README, itch upload with a `-3DS` suffix.
+   - Acceptance:
+     - The `.3dsx` shows its icon, name and author in the Homebrew Launcher.
+     - The README covers installing, the projects folder, moving files by SD card or FTP, the buttons, and New 3DS only.
+     - `scripts/release.sh` builds the Free and Pro 3DS zips and pushes them to itch with the other platforms (`docs/release.md` updated, with a 3DS column in the Free/Pro table).
+     - The user guide has a 3DS section.
 8. **Nice-to-haves, last**: Run on C64 in VICE 3DS (build the viewer `.prg` in the core, save it to the SD card, then start VICE with it if it can be launched with a file, else open it from VICE by hand). Cloud, if a way is found.
+   - Acceptance (Run on C64): the `.prg` built on the console is byte-identical to the app's for the fixture project and shows the asset in VICE 3DS. Pro only.
 
 #### 3DS open questions
 
 - Can C64-Pad start VICE 3DS with a `.prg` to autostart (Homebrew Launcher arguments or chainloading), or does the user open it from VICE?
 - Cloud later: how, if at all.
+- Is autosave on by default? Decided by the phase 2 speed check.
