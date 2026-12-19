@@ -1,0 +1,103 @@
+# C64-Pad for the New 3DS family (homebrew, .3dsx for the Homebrew Launcher).
+#
+#   make          build build/3ds/C64-Pad.3dsx (in the devkitARM Docker image)
+#   make deploy   build, then send it to the console with 3dslink
+#                 (Homebrew Launcher open, Y pressed; 3DS_IP=... if the
+#                 console isn't found by itself)
+#   make test     run the shared core's unit tests (../native)
+#   make clean    remove build/
+#
+#   EDITION=free or pro (default pro) picks the edition.
+
+# devkitARM with libctru, citro2d and citro3d, pinned for reproducible builds.
+IMAGE ?= devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+# The console's address for make deploy; empty lets 3dslink look for it.
+3DS_IP ?=
+
+# The portable core lives in ../native, shared with the Amiga port.
+NATIVE := ../native
+CORE_SRC := $(wildcard $(NATIVE)/core/*.c)
+CORE_H := $(wildcard $(NATIVE)/core/*.h)
+APP_SRC := $(wildcard src/*.c src/os/*.c)
+
+APP_TITLE := C64-Pad
+APP_DESCRIPTION := C64 sprite, charset and screen editor
+APP_AUTHOR := hayesmaker64
+
+OUT := build/3ds
+OBJ := $(patsubst src/%.c,$(OUT)/obj/%.o,$(APP_SRC)) \
+	$(patsubst $(NATIVE)/core/%.c,$(OUT)/obj/core/%.o,$(CORE_SRC))
+
+# The version is the app's (package.json, outside the Docker work dir's
+# subfolder but inside the mount; read on the host so it's checked early).
+EDITION ?= pro
+ifeq ($(IN_DOCKER),)
+VERSION := $(shell sed -n 's/^  "version": "\(.*\)",$$/\1/p' ../package.json)
+endif
+VERSION_H := $(OUT)/gen/version.h
+
+.PHONY: all 3ds version-h deploy test clean
+
+ifeq ($(IN_DOCKER),)
+all: version-h
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(abspath ..)":/work -w /work/3ds \
+		$(IMAGE) make IN_DOCKER=1 3ds
+else
+all: 3ds
+endif
+
+# Inside the image: $DEVKITPRO and $DEVKITARM are set by it.
+CTRULIB := $(DEVKITPRO)/libctru
+TOOLS := $(DEVKITPRO)/tools/bin
+CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
+ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS := -std=gnu99 -g -O2 -mword-relocations -ffunction-sections $(ARCH) -D__3DS__ \
+	-Wall -Wextra -Werror -Wno-unused-parameter \
+	-Isrc -I$(NATIVE) -I$(OUT)/gen -I$(CTRULIB)/include
+LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(OUT)/C64-Pad.map -L$(CTRULIB)/lib
+LIBS := -lcitro2d -lcitro3d -lctru -lm
+# The real icon and banner come with packaging (phase 7).
+ICON := $(CTRULIB)/default_icon.png
+
+3ds: $(OUT)/C64-Pad.3dsx
+
+$(OUT)/C64-Pad.3dsx: $(OUT)/C64-Pad.elf $(OUT)/C64-Pad.smdh
+	$(TOOLS)/3dsxtool $< $@ --smdh=$(OUT)/C64-Pad.smdh
+
+$(OUT)/C64-Pad.smdh: $(ICON) $(VERSION_H)
+	$(TOOLS)/smdhtool --create "$(APP_TITLE)" "$(APP_DESCRIPTION)" "$(APP_AUTHOR)" $(ICON) $@
+
+$(OUT)/C64-Pad.elf: $(OBJ)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+$(OUT)/obj/core/%.o: $(NATIVE)/core/%.c $(CORE_H) $(VERSION_H)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(OUT)/obj/%.o: src/%.c $(wildcard src/*.h src/os/*.h) $(CORE_H) $(VERSION_H)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+# $(OUT)/gen/version.h, rewritten only when it changes (so a rebuild compiles
+# only what includes it).
+version-h:
+	@test -n "$(VERSION)" || { echo "No version in ../package.json"; exit 1; }
+	@case "$(EDITION)" in free|pro) ;; *) echo "EDITION must be free or pro"; exit 1;; esac
+	@mkdir -p $(OUT)/gen
+	@printf '%s\n' '/* Written by the Makefile: do not edit. */' \
+		'#define APP_VERSION "$(VERSION)"' \
+		'#define APP_EDITION "$(if $(filter free,$(EDITION)),Free,Pro)"' \
+		'#define EDITION_PRO $(if $(filter free,$(EDITION)),0,1)' > $(VERSION_H).new
+	@if cmp -s $(VERSION_H).new $(VERSION_H); then rm -f $(VERSION_H).new; \
+		else mv $(VERSION_H).new $(VERSION_H); echo "$(VERSION_H): C64-Pad $(EDITION) $(VERSION)"; fi
+
+# 3dslink from the same image; host networking so it can find the console.
+deploy: all
+	docker run --rm -u $$(id -u):$$(id -g) --network host -v "$(CURDIR)":/work -w /work \
+		$(IMAGE) sh -c '$$DEVKITPRO/tools/bin/3dslink $(if $(3DS_IP),-a $(3DS_IP)) $(OUT)/C64-Pad.3dsx'
+
+test:
+	$(MAKE) -C $(NATIVE) test
+
+clean:
+	rm -rf build

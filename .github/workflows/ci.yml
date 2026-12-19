@@ -74,3 +74,17 @@ jobs:
           name: C64-Pad-amiga
           path: amiga/build/amiga/C64-Pad
           retention-days: 14
+
+  3ds:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 3ds
+    steps:
+      - uses: actions/checkout@v7
+      - run: make
+      - uses: actions/upload-artifact@v7
+        with:
+          name: C64-Pad-3ds
+          path: 3ds/build/3ds/C64-Pad.3dsx
+          retention-days: 14

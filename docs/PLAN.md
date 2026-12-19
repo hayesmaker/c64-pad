@@ -269,6 +269,11 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - `make -C 3ds` (Docker, nothing installed system-wide) builds `C64-Pad.3dsx`. It shows text on both screens on both consoles and in Azahar, and quits to the Homebrew Launcher with Start.
      - `make -C 3ds deploy` sends it with `3dslink`.
      - CI runs the core tests and builds both the Amiga and 3DS targets.
+   - Done (2026-12-19), waiting for the check on the consoles and in Azahar:
+     - The core, its tests, fixtures, generators and `check-files.ts` are in `native/` with its own Makefile; `amiga/` compiles `../native/core` and passes `test`, `gen`, `fixtures` and `check-files` to it. The Amiga binary was byte-identical to the pre-move build.
+     - The core on ARM (devkitARM's GCC 16, `-Werror`) needed three fixes, all also built for the Amiga and tested on the host: an enum range check (ARM's enums are unsigned), and `strncpy` cuts replaced by `c64_copy_cut` in `text.c`.
+     - `3ds/`: `make` builds `build/3ds/C64-Pad.3dsx` in the pinned `devkitpro/devkitarm` image; `make deploy` runs 3dslink from the same image (`3DS_IP=` if needed). The hello shows the version, the model and free memory on top, and the core's default palette and a touch readout below; Start quits.
+     - CI: a `native` job (generated files, core tests), and `amiga` and `3ds` build jobs that upload their builds.
 1. **Shell**: project list, open/save, prefs, palette, memory checks.
    - Acceptance:
      - The project list shows the `.c64pad` files in the projects folder (name, program, date, asset counts), making the folder if it's missing.
