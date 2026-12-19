@@ -54,6 +54,9 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
   brush) puts the charset on the bottom screen to tap the brush char.
   Selections (use as a block brush, clear, drop rows), resize and the
   other screen actions are in the menu.
+- Export... in each worksheet's menu saves to 3ds/C64-Pad/Exports on the
+  SD card. Imports (the project menu) read .ctm, .kla and .koa files from
+  3ds/C64-Pad/Imports (or Exports).
 - Start (or Menu) opens the menu: save, save a copy, rename, delete, close,
   new, settings (autosave, dark theme), quit.
 - Closing from the HOME menu saves any changes without asking.

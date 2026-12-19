@@ -500,9 +500,9 @@ void settings_dialog(void) {
 }
 
 void main_menu(void) {
-  enum { M_NEW, M_SAVE, M_SAVE_AS, M_RENAME, M_DELETE, M_CLOSE, M_NEW_SET, M_NEW_CHARSET, M_NEW_MAP, M_SETTINGS, M_ABOUT, M_QUIT };
-  const char *items[12];
-  int ids[12], n = 0, pick;
+  enum { M_NEW, M_SAVE, M_SAVE_AS, M_RENAME, M_DELETE, M_CLOSE, M_NEW_SET, M_NEW_CHARSET, M_NEW_MAP, M_IMPORT_CTM, M_IMPORT_KOALA, M_SETTINGS, M_ABOUT, M_QUIT };
+  const char *items[16];
+  int ids[16], n = 0, pick;
   char about[300];
   if (app.project && app.page == PAGE_PROJECT) {
     items[n] = "New sprite set";
@@ -511,6 +511,10 @@ void main_menu(void) {
     ids[n++] = M_NEW_CHARSET;
     items[n] = "New screen...";
     ids[n++] = M_NEW_MAP;
+    items[n] = "Import CharPad project...";
+    ids[n++] = M_IMPORT_CTM;
+    items[n] = "Import Koala picture...";
+    ids[n++] = M_IMPORT_KOALA;
   }
   if (app.project) {
     items[n] = "Save";
@@ -539,6 +543,8 @@ void main_menu(void) {
     case M_NEW_SET: sprite_new_set(); break;
     case M_NEW_CHARSET: char_new_charset(); break;
     case M_NEW_MAP: map_new_map(); break;
+    case M_IMPORT_CTM: import_file(0); break;
+    case M_IMPORT_KOALA: import_file(1); break;
     case M_SAVE: project_save_now(); break;
     case M_SAVE_AS: project_save_as(); break;
     case M_RENAME: project_rename(); break;

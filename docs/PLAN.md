@@ -337,6 +337,11 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Every export the Amiga has (bin, KickAss with `.bin` imports, `.spd`, `.ctm`, `.kla`, with the same options) saves to the SD card. Files exported on the console are byte-identical to the app's for the fixture project.
      - `.ctm` and `.kla` imports show what the file holds and what changes, then add the charset (and map) as the app does.
      - Free has bin and KickAss; the rest show PRO and explain it.
+   - Written (2026-12-19), waiting for a test on the consoles (`3ds/src/os/export_ui.c`).
+     - Export... in each worksheet's menu, for its sprite set, charset or screen: a form on the bottom screen (format; file name; sprite range and the 64th byte; KickAss raw bytes or .bin imports, and saving the .bins too; the screen's colour RAM, attributes and charset; the Koala start column and row, from the view as the app does), the format's description on the top. X or Save writes it. The formats, options and texts are the Amiga's; the files come from `core/export.c`.
+     - No file requester: exports go to `sdmc:/3ds/C64-Pad/Exports` (made when needed), named project-asset plus the format's ending, which the File row changes (FAT's forbidden characters become -). Replacing a file asks first.
+     - Import CharPad project... / Import Koala picture... (the project page's menu; CharPad also in the char page's): a list of the matching files in `3ds/C64-Pad/Imports` and `Exports`, then what the file holds and what changes on the top screen, and Charset + screen, Charset only or Cancel. The new charset or screen opens.
+     - Free: SpritePad, Koala and CharPad exports and both imports show (Pro) and explain it.
 6. **Extras**: tracing from PNG/JPEG on the SD card (stb_image).
    - Acceptance:
      - Load a PNG or JPEG from the SD card on each worksheet. Show/hide, opacity, over or under the drawing, size, place, nudge, crop, and per-cell pins for chars, as the Amiga's Trace menu.

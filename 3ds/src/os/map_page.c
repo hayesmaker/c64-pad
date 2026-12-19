@@ -161,6 +161,19 @@ static void clamp_selection(void) {
   clamp_view();
 }
 
+/* runStart: how far through its scroll range the view is, as a 40x25 screen. */
+static long run_start(long first, long shown, long cells, long screen) {
+  long range = cells - shown, span = cells - screen;
+  if (range <= 0 || span <= 0) return 0;
+  if (first > range) first = range;
+  return (first * span * 2 + range) / (range * 2);
+}
+
+void map_view_start(long *x, long *y) {
+  *x = run_start(MV.vx, view_cols(), map_w(), 40);
+  *y = run_start(MV.vy, view_rows(), map_h(), 25);
+}
+
 void map_view_reset(void) {
   free(MV.blk);
   memset(&app.mv, 0, sizeof app.mv);
@@ -756,6 +769,7 @@ static void map_menu(void) {
     M_COLOUR,
     M_GRID,
     M_SCREEN,
+    M_EXPORT,
     M_SAVE,
     M_SETTINGS
   };
@@ -775,6 +789,7 @@ static void map_menu(void) {
   ITEM(M_BLANK, "Use the brush as the blank char");
   if (is_bitmap()) ITEM(M_COLOUR, "Colour tool: choose colour...");
   ITEM(M_GRID, MV.grid ? "Hide the grid" : "Show the grid");
+  ITEM(M_EXPORT, "Export...");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
   ITEM(M_BACK, "Back to the project");
@@ -794,6 +809,7 @@ static void map_menu(void) {
     case M_COLOUR: choose_cell_colour(); break;
     case M_GRID: MV.grid = !MV.grid; break;
     case M_SCREEN: screen_menu(); break;
+    case M_EXPORT: export_dialog(); break;
     case M_SAVE: project_save_now(); break;
     case M_SETTINGS: settings_dialog(); break;
   }

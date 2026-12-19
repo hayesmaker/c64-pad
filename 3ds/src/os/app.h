@@ -183,6 +183,12 @@ void map_page_draw_top(void);
 void map_view_reset(void);
 void open_map(int i);
 void map_new_map(void);
+/* the view's start, as a 40x25 screen's (for a Koala export) */
+void map_view_start(long *x, long *y);
+
+/* export_ui.c */
+void export_dialog(void);
+void import_file(int koala);
 
 /* pages */
 void list_page_frame(void);

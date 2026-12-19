@@ -766,6 +766,7 @@ static void sprite_menu(void) {
     M_RENAME_SET,
     M_DELETE_SET,
     M_HEX,
+    M_EXPORT,
     M_SAVE,
     M_SETTINGS
   };
@@ -801,6 +802,7 @@ static void sprite_menu(void) {
   ITEM(M_RENAME_SET, "Rename sprite set...");
   ITEM(M_DELETE_SET, "Delete sprite set...");
   ITEM(M_HEX, SV.hex ? "Data bytes in decimal" : "Data bytes in hex");
+  ITEM(M_EXPORT, "Export...");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
 #undef ITEM
@@ -840,6 +842,7 @@ static void sprite_menu(void) {
     case M_RENAME_SET: rename_text(cur_set(), 0, "Sprite set name", 64); break;
     case M_DELETE_SET: delete_set(); break;
     case M_HEX: SV.hex = !SV.hex; break;
+    case M_EXPORT: export_dialog(); break;
     case M_SAVE: project_save_now(); break;
     case M_SETTINGS: settings_dialog(); break;
   }
