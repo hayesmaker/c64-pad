@@ -226,6 +226,7 @@ my open source web based emulator: "c64-ready".
    - AmigaVision: dropped from the installer. Tested in Amiberry: it wrote `C64-Pad.run`/`.txt` beside the main menu's own entries in `AGS:`, but the launcher (now AVS, with `.avs` menus and `AVS.conf.base`) didn't list it. The user will ask AmigaVision's maintainers whether they'd bundle C64-Pad themselves.
 
 #### Amiga open questions
+
 - ~~Default undo depth per asset on a 4 MB machine~~: decided in phase 2. 100 steps per asset (as the app), within a memory budget of 1/8 of free memory clamped to 64KB–1MB, oldest steps dropped first. A step keeps only the changed part (about 200 bytes for a pen stroke).
 
 ### 3DS Port:
@@ -280,6 +281,13 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Prefs survive a restart. The 16 C64 colours match the app's palette.
      - A project too big for memory gives the "not enough memory" message, not a crash.
      - Free stops at 5 projects with the Pro message; Pro has no limit.
+   - Written (2026-12-19), waiting for a test on the consoles:
+     - `os/ui.c` (immediate-mode drawing and touch on both screens, the worksheet colours, light and dark), `os/dialog.c` (ask, message, list chooser, swkbd), `os/files.c` (stdio on `sdmc:`, safe saves via `.tmp` as on the Amiga, the folder scan with the core's summaries), `os/project.c` (as the Amiga's `pages.c`), `os/pages.c`.
+     - Projects page: the list on the bottom screen (tap to choose, tap again or A to open, drag to scroll), the chosen project's details on top. New, Delete, Menu.
+     - Project page: name, program, date designed (checked as YYYY-MM-DD), notes (multi-line keyboard) and palette (a list) as rows to tap; on top the name, dates, the palette's 16 colours and the asset lists. X saves, B closes.
+     - Start menu: save, save a copy (asks a name, carries on with the copy), rename, delete, close, new, settings (autosave, dark theme), about, quit. Closing from the HOME menu saves without asking.
+     - The files are named after the project, as on the Amiga (renaming renames the file at the next save), up to 64 bytes, numbered when taken.
+     - Saving stamps `updatedAt` as the app does, so a save with no changes differs from the original in that field only. Check files saved on the console with `make -C native check-files FILES_DIR=...`.
 2. **Sprite Worksheet**.
    - Acceptance:
      - Hires and MC sprites, shared MC1/MC2, overlays, X/Y expand and the animation preview on the top screen, all as the app.

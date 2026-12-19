@@ -27,12 +27,27 @@ make test     # the shared core's unit tests (../native)
 - **In Azahar**: open `build/3ds/C64-Pad.3dsx` (File > Load File). Set the
   system to a New 3DS in its settings.
 
-Start quits back to the Homebrew Launcher.
+### Using it
+
+Projects are `.c64pad` files in `sdmc:/3ds/C64-Pad/Projects/` (made on first
+run), the same files as the app's: copy them there by SD card reader or FTP.
+Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
+
+- Projects page: tap a project to choose it, tap again (or A) to open. Up and
+  Down choose, Y starts a new one.
+- Project page: tap a row (or A) to change the name, program, date designed,
+  notes or palette. X saves, B closes the project.
+- Start (or Menu) opens the menu: save, save a copy, rename, delete, close,
+  new, settings (autosave, dark theme), quit.
+- Closing from the HOME menu saves any changes without asking.
 
 ## Layout
 
 - `../native/core/`: the portable C core, shared with the Amiga port. Compiled
   into the 3DS build; its tests are in `../native/`.
 - `src/main.c`: startup and the main loop.
-- `src/os/`: the libctru/citro2d layer (screens, drawing, touch, buttons,
-  keyboard, SD files), from phase 1.
+- `src/os/ui.c`: drawing and input on both screens (immediate-mode: a widget
+  returns 1 on the frame it is tapped). `dialog.c`: messages, lists and the
+  system keyboard. `files.c`: the SD card, settings and the projects folder.
+  `project.c`: new, open, save, rename, delete, close. `pages.c`: the
+  projects and project pages, settings and the menu.

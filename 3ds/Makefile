@@ -53,6 +53,7 @@ CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS := -std=gnu99 -g -O2 -mword-relocations -ffunction-sections $(ARCH) -D__3DS__ \
 	-Wall -Wextra -Werror -Wno-unused-parameter \
+	-DDEFAULT_PROJECTS_DIR='"sdmc:/3ds/C64-Pad/Projects"' \
 	-Isrc -I$(NATIVE) -I$(OUT)/gen -I$(CTRULIB)/include
 LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(OUT)/C64-Pad.map -L$(CTRULIB)/lib
 LIBS := -lcitro2d -lcitro3d -lctru -lm
