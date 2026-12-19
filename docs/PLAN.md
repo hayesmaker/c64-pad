@@ -229,3 +229,41 @@ my open source web based emulator: "c64-ready".
 
 - How AmigaVision builds its launcher menu: a `.run` and `.txt` in `AGS:` didn't show up in its AVS launcher, so the installer doesn't try. Left to AmigaVision's maintainers.
 - ~~Default undo depth per asset on a 4 MB machine~~: decided in phase 2. 100 steps per asset (as the app), within a memory budget of 1/8 of free memory clamped to 64KB–1MB, oldest steps dropped first. A step keeps only the changed part (about 200 bytes for a pen stroke).
+
+### 3DS Port:
+
+- Port C64-Pad to the Nintendo 3DS as homebrew, reusing the Amiga port's portable C core. Brainstormed 2026-12-19 on branch `feature/3ds-port`.
+
+#### 3DS decisions (agreed 2026-12-19)
+
+- **Hardware**: softmodded New 2DS XL and New 3DS XL. Min spec is the New 3DS family (804 MHz, about 124 MB for apps in extended memory mode, C-stick, ZL/ZR). The old 3DS isn't a target.
+- **Shared core from the start**: `amiga/src/core/` moves to `native/core/`, built by both `amiga/` and `3ds/`. The Amiga build and its tests must stay green after the move.
+- **Cloud**: dropped for now. A nice-to-have later if a way is found (the 3DS's old TLS is the problem; perhaps a small proxy or a local wifi transfer).
+- **Toolchain**: devkitARM + libctru + citro2d, in the `devkitpro/devkitarm` Docker image behind `make`, as on the Amiga. Output a `.3dsx` for the Homebrew Launcher (a `.cia` maybe later). `EDITION=free|pro`.
+- **Dev loop**: `3dslink` over wifi to the real consoles; the Azahar emulator for quick checks. CI builds the `.3dsx`.
+- **Run on C64**: a nice-to-have left to the end, through VICE 3DS (the user has it installed). The `.prg` is built as the app does it: the prebuilt viewer stubs (`stubs/*.asm`, already assembled in `src/emulator/stubs/*.gen.ts`) with the asset's data patched in, so no assembler is needed on the 3DS.
+
+#### 3DS architecture
+
+- **`native/core/`**: portable C (model, v5 JSON, undo, exports, imports, tracing), host-tested against the app's fixtures.
+- **`3ds/src/os/`**: the libctru/citro2d layer: both screens, drawing, touch, buttons, the swkbd keyboard, SD files. The Amiga's `os/` pages are the reference for what each page does.
+- **Screens**: bottom (320×240 touch, stylus) holds the grid, tool rail and pens; top (400×240) shows the preview/animation, char sheet, map Navigator, data bytes and status.
+- **Buttons**: d-pad/circle pad move a cursor or scroll, C-stick pans/zooms, A paints, B erases, X/Y undo/redo, L/R change pen, ZL/ZR zoom, Start opens the menu, Select swaps the views.
+- **Storage**: `.c64pad` v5 files in `sdmc:/3ds/C64-Pad/Projects/`, byte-identical to the app, moved by SD card or FTP (ftpd). Autosave as a setting, decided after a speed check.
+
+#### 3DS phases (each usable on its own)
+
+0. **Share the core** (move it, fix the Amiga Makefile, tests green; can be done before the hardware is ready). Then the `3ds/` skeleton: Docker build, a two-screen hello, the 3dslink loop, a CI job.
+1. **Shell**: project list, open/save, prefs, palette, memory checks.
+2. **Sprite Worksheet**.
+3. **Character Worksheet**.
+4. **Screen Worksheet** (map limits decided after a speed check).
+5. **Exports and imports** UI.
+6. **Extras**: tracing from PNG/JPEG on the SD card (stb_image).
+7. **Packaging**: icon and banner (smdh), README, itch upload with a `-3DS` suffix.
+8. **Nice-to-haves, last**: Run on C64 in VICE 3DS (build the viewer `.prg` in the core, save it to the SD card, then start VICE with it if it can be launched with a file, else open it from VICE by hand). Cloud, if a way is found.
+
+#### 3DS open questions
+
+- Can C64-Pad start VICE 3DS with a `.prg` to autostart (Homebrew Launcher arguments or chainloading), or does the user open it from VICE?
+- Cloud later: how, if at all.
