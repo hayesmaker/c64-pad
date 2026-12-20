@@ -26,6 +26,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/tex.h"
+#include "os/trace.h"
 
 #define CV (app.cv)
 
@@ -103,6 +104,8 @@ static const struct {
 static int sheet_mode;  /* the charset on the bottom screen */
 static int swapping;    /* the next char picked swaps with the selected one */
 static int show_attrs;  /* attribute digits on the sheets */
+/* The selected char's cells on traced screens (worked out when it changes). */
+static CharTrace char_trace = {.ch = -1};
 
 static JNode *cur_cs(void) {
   JNode *list = j_get(app.project, "charsets");
@@ -164,6 +167,7 @@ void open_charset(int i) {
   CV.cs = i;
   swapping = 0;
   clamp_selection();
+  trace_char_stale(&char_trace); /* the screens may have changed */
   app.page = PAGE_CHARS;
 }
 
@@ -670,6 +674,7 @@ static void char_menu(void) {
     M_RENAME,
     M_DELETE,
     M_HEX,
+    M_TRACE,
     M_EXPORT,
     M_IMPORT_CTM,
     M_SAVE,
@@ -699,6 +704,7 @@ static void char_menu(void) {
   ITEM(M_RENAME, "Rename charset...");
   ITEM(M_DELETE, "Delete charset...");
   ITEM(M_HEX, CV.hex ? "Data bytes in decimal" : "Data bytes in hex");
+  ITEM(M_TRACE, "Tracing...");
   ITEM(M_EXPORT, "Export...");
   ITEM(M_IMPORT_CTM, "Import CharPad project...");
   ITEM(M_SAVE, "Save project");
@@ -738,6 +744,10 @@ static void char_menu(void) {
     case M_RENAME: rename_charset(); break;
     case M_DELETE: delete_charset(); break;
     case M_HEX: CV.hex = !CV.hex; break;
+    case M_TRACE:
+      trace_char_update(&char_trace, cur_cs(), CV.sel, cur_mode() == CS_ECM);
+      trace_char_menu(&char_trace, cur_cs(), CV.sel);
+      break;
     case M_EXPORT: export_dialog(); break;
     case M_IMPORT_CTM: import_file(0); break;
     case M_SAVE: project_save_now(); break;
@@ -852,7 +862,13 @@ void char_page_draw_top(void) {
       }
     }
   }
-  if (app.status[0]) ui_text(16, SCREEN_H - 40, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
+  if (app.status[0]) {
+    ui_text(16, SCREEN_H - 40, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
+  } else {
+    char d[160];
+    trace_char_status(&char_trace, d, sizeof d);
+    if (d[0]) ui_text(16, SCREEN_H - 40, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, d);
+  }
   if (sheet_mode) {
     ui_hints("Tap a char  D-pad move  A/B/Select back  L/R page  X undo  Y redo  Start menu");
   } else {
@@ -983,6 +999,16 @@ static void draw_bottom(int *act, int *arg) {
   /* the grid: the char as the C64 draws it, then the lines */
   tex_char(tex_get(TEX_GRID), cs, (size_t)CV.sel, ecm_bg(), pal);
   tex_draw(tex_get(TEX_GRID), GX, GY, CELL, CELL);
+  /* tracing paper from a traced screen's cell holding this char; "under"
+     shows on the background's pixels */
+  trace_char_update(&char_trace, cs, CV.sel, m == CS_ECM);
+  if (char_trace.n) {
+    uint8_t px[64], mask[64];
+    int bg = (int)c64_int(cs, "background", 0), k;
+    c64_render_char(cs, (size_t)CV.sel, ecm_bg(), px);
+    for (k = 0; k < 64; k++) mask[k] = (px[k] & 15) == bg;
+    trace_char_draw(&char_trace, cs, GX, GY, CELL, mask);
+  }
   for (i = 0; i <= 8; i += mc ? 2 : 1) ui_rect(GX + i * CELL, GY, 1, GW, i % 8 == 0 ? UI_RULE : UI_RULE_SOFT);
   for (i = 0; i <= 8; i++) ui_rect(GX, GY + i * CELL, GW + 1, 1, i % 8 == 0 ? UI_RULE : UI_RULE_SOFT);
   if (CV.cursor_shown) {

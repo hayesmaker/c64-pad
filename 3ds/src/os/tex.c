@@ -52,14 +52,7 @@ void tex_exit(void) {
 PicTex *tex_get(int i) { return made && i >= 0 && i < TEX_POOL ? &pool[i] : NULL; }
 PicTex *tex_big(int i) { return made && i >= 0 && i < TEX_BIG ? &big[i] : NULL; }
 
-/* Where pixel (x, y), counted from the top left, goes in the GPU's tiled
-   layout: 8x8 tiles, Z-order inside each. */
-static inline unsigned tiled(unsigned x, unsigned y, unsigned tw) {
-  unsigned tile = ((y >> 3) * (tw >> 3) + (x >> 3)) << 6;
-  unsigned z = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) |
-               ((y & 4) << 3);
-  return tile + z;
-}
+#define tiled tex_tiled
 
 static void set_sub(PicTex *t, int w, int h) {
   t->sub.width = (u16)w;

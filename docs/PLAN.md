@@ -337,7 +337,7 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Every export the Amiga has (bin, KickAss with `.bin` imports, `.spd`, `.ctm`, `.kla`, with the same options) saves to the SD card. Files exported on the console are byte-identical to the app's for the fixture project.
      - `.ctm` and `.kla` imports show what the file holds and what changes, then add the charset (and map) as the app does.
      - Free has bin and KickAss; the rest show PRO and explain it.
-   - Written (2026-12-19), waiting for a test on the consoles (`3ds/src/os/export_ui.c`).
+   - Exports tested (2026-12-20) on the New 2DS XL: KickAss with .bins from each worksheet (a sprite set, two charsets, a screen with colours, attributes and its charset), SpritePad .spd and CharPad .ctm, fetched by FTP (ftpd), byte-identical to the app's code run on the same project; the .asm files assemble, and the app's CharPad importer reads the .ctm. Imports are parked, to test later (`3ds/src/os/export_ui.c`).
      - Export... in each worksheet's menu, for its sprite set, charset or screen: a form on the bottom screen (format; file name; sprite range and the 64th byte; KickAss raw bytes or .bin imports, and saving the .bins too; the screen's colour RAM, attributes and charset; the Koala start column and row, from the view as the app does), the format's description on the top. X or Save writes it. The formats, options and texts are the Amiga's; the files come from `core/export.c`.
      - No file requester: exports go to `sdmc:/3ds/C64-Pad/Exports` (made when needed), named project-asset plus the format's ending, which the File row changes (FAT's forbidden characters become -). Replacing a file asks first.
      - Import CharPad project... / Import Koala picture... (the project page's menu; CharPad also in the char page's): a list of the matching files in `3ds/C64-Pad/Imports` and `Exports`, then what the file holds and what changes on the top screen, and Charset + screen, Charset only or Cancel. The new charset or screen opens.
@@ -347,6 +347,12 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Load a PNG or JPEG from the SD card on each worksheet. Show/hide, opacity, over or under the drawing, size, place, nudge, crop, and per-cell pins for chars, as the Amiga's Trace menu.
      - Tracings survive a restart and follow map resizes and dropped rows (undo included).
      - A big image (e.g. 320×2048) loads without running out of memory. Pro only.
+   - Written (2026-12-20), waiting for a test on the consoles (`3ds/src/os/trace.c`).
+     - Pictures come from `sdmc:/3ds/C64-Pad/Pictures` (PNG, JPEG, BMP, GIF; a list of the folder, as there's no file requester), loaded with stb_image (vendored in `3ds/third_party/`, built without `-Werror`). Kept in colour (the Amiga keeps grey for its palette), 4 bytes a pixel, shrunk a whole number of times past 2 megapixels or 4096 on a side; files past 16 megapixels are refused. Two pictures are kept loaded.
+     - Drawn as a texture with alpha (the opacity), sampled a screen pixel at a time with the core's placement sums, as the Amiga; rebuilt only when the placement, view or "under" mask changes. Sprite: under means behind the sprite's pixels. Char: under means on the background's pixels. Screen: under means on cells holding the blank char. The navigator shows it too.
+     - Menu > Tracing... on the sprite and screen pages: load (Pro), show/hide, over/under, opacity 25-100%, size (the Amiga's six, custom in percent), place (9 anchors), nudge, crop (four numbers on the keyboard), reset, remove. Nudge is a mode: drag the picture with the stylus or move it with the d-pad (R held: 8), A when done; the top screen says where it is.
+     - Char page: Menu > Tracing... (show, under, opacity, next/previous cell, pin/unpin); the top screen says which cell it is traced from. The screen page's menu pins a selection's chars.
+     - The tracings file is `sdmc:/3ds/C64-Pad/C64-Pad.traces`, the Amiga's format. Resizes and dropped rows move the picture and the pins, through undo and redo (the Amiga's shift log).
 7. **Packaging**: icon and banner (smdh), README, itch upload with a `-3DS` suffix.
    - Acceptance:
      - The `.3dsx` shows its icon, name and author in the Homebrew Launcher.

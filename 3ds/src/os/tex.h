@@ -13,8 +13,11 @@
 
 /* Textures in the pool: the grid, the preview and a strip of thumbnails. */
 #define TEX_POOL 32
-/* Big textures (512x256) for char sheets. */
-#define TEX_BIG 2
+/* Big textures (512x256): 0 and 1 for the pages' sheets and views, then
+   tracing paper over a grid or view, and over the map's navigator. */
+#define TEX_BIG 4
+#define TEX_BIG_TRACE 2
+#define TEX_BIG_TRACE_NAV 3
 
 typedef struct PicTex {
   C3D_Tex tex; /* RGBA8, tw x th */
@@ -50,6 +53,15 @@ void tex_clear(PicTex *t, int h);
 void tex_block8(PicTex *t, int x, int y, const uint8_t px[64], const uint32_t rgb[16]);
 void tex_pixel(PicTex *t, int x, int y, uint32_t rgb);
 void tex_done(PicTex *t, int w, int h);
+/* For writing many pixels fast: the texture's RGBA8 words (0xRRGGBBAA),
+   pixel (x, y) at tex_tiled(x, y, t->tw). Then tex_done. */
+static inline unsigned tex_tiled(unsigned x, unsigned y, unsigned tw) {
+  unsigned tile = ((y >> 3) * (tw >> 3) + (x >> 3)) << 6;
+  unsigned z = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) |
+               ((y & 4) << 3);
+  return tile + z;
+}
+static inline uint32_t *tex_pixels(PicTex *t) { return (uint32_t *)t->tex.data; }
 /* Drawn at (x, y) with each pixel sx x sy screen pixels. */
 void tex_draw(const PicTex *t, float x, float y, float sx, float sy);
 /* The same, see-through: alpha 0 (invisible) to 1. */

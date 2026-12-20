@@ -10,6 +10,7 @@
 #include "core/model.h"
 #include "core/text.h"
 #include "os/app.h"
+#include "os/trace.h"
 #include "os/dialog.h"
 
 /* Autosave once editing has paused this long (frames, 60 a second). */
@@ -108,6 +109,7 @@ static void drop_project(void) {
   sprite_view_reset();
   char_view_reset();
   map_view_reset();
+  trace_flush();
   j_free(app.project);
   app.project = NULL;
   app.project_path[0] = 0;

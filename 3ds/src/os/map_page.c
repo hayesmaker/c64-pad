@@ -32,6 +32,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/tex.h"
+#include "os/trace.h"
 
 #define MV (app.mv)
 
@@ -121,6 +122,15 @@ static const char *id_of(const JNode *n) {
 
 static long map_w(void) { return c64_map_width(cur_map()); }
 static long map_h(void) { return c64_map_height(cur_map()); }
+
+/* The screen shown, for tracing paper (in C64 pixels). */
+static TraceTarget trace_target(void) {
+  TraceTarget t;
+  t.id = cur_map() ? id_of(cur_map()) : NULL;
+  t.w = map_w() * 8;
+  t.h = map_h() * 8;
+  return t;
+}
 static int code_count(void) { return cur_cs() ? (int)c64_code_count(cur_cs()) : 0; }
 static int is_bitmap(void) { return c64_charset_mode(cur_cs()) == CS_BITMAP; }
 static int is_ecm(void) { return c64_charset_mode(cur_cs()) == CS_ECM; }
@@ -269,13 +279,66 @@ static int edit_end(int began, const char *group) {
   return r != 0;
 }
 
+/* Resizes that moved the content and row drops, by undo step: tracing
+   paper and pins (kept outside the project) follow them through undo and
+   redo, as in the app (map-shift.ts) and on the Amiga. */
+#define SHIFT_LOG 32
+static struct {
+  unsigned long seq;
+  int drop;
+  long from_w, from_h, to_w, to_h, dx, dy; /* drop: dy = y, dx = count */
+} shift_log[SHIFT_LOG];
+static int shift_next;
+
+static void note_shift(const char *aid, unsigned long before, int drop, long from_w, long from_h, long to_w,
+                       long to_h, long dx, long dy) {
+  unsigned long seq = undo_step_seq(&app.undo, aid, 0);
+  if (!seq || seq == before) return;
+  shift_log[shift_next].seq = seq;
+  shift_log[shift_next].drop = drop;
+  shift_log[shift_next].from_w = from_w;
+  shift_log[shift_next].from_h = from_h;
+  shift_log[shift_next].to_w = to_w;
+  shift_log[shift_next].to_h = to_h;
+  shift_log[shift_next].dx = dx;
+  shift_log[shift_next].dy = dy;
+  shift_next = (shift_next + 1) % SHIFT_LOG;
+}
+
+static void follow_step(const char *aid, unsigned long seq, int redo) {
+  int i;
+  if (!seq) return;
+  for (i = 0; i < SHIFT_LOG; i++) {
+    if (shift_log[i].seq != seq) continue;
+    if (shift_log[i].drop) {
+      trace_map_rows_dropped(aid, shift_log[i].dy, shift_log[i].dx, !redo);
+    } else if (redo) {
+      trace_map_resized(aid, shift_log[i].from_w, shift_log[i].from_h, shift_log[i].to_w, shift_log[i].to_h,
+                        shift_log[i].dx, shift_log[i].dy);
+      MV.vx += (int)shift_log[i].dx;
+      MV.vy += (int)shift_log[i].dy;
+    } else {
+      trace_map_resized(aid, shift_log[i].to_w, shift_log[i].to_h, shift_log[i].from_w, shift_log[i].from_h,
+                        -shift_log[i].dx, -shift_log[i].dy);
+      MV.vx -= (int)shift_log[i].dx;
+      MV.vy -= (int)shift_log[i].dy;
+    }
+    MV.has_sel = 0;
+    clamp_view();
+    return;
+  }
+}
+
 static void do_undo(int redo) {
   char aid[64];
+  unsigned long seq;
   c64_copy_cut(aid, sizeof aid, id_of(cur_map()));
   undo_cancel(&app.undo);
   MV.stroking = 0;
   MV.dragging = 0;
+  seq = undo_step_seq(&app.undo, aid, redo);
   if (redo ? undo_redo(&app.undo, app.project, aid) : undo_undo(&app.undo, app.project, aid)) {
+    follow_step(aid, seq, redo);
     project_changed();
     clamp_selection();
   } else {
@@ -477,17 +540,34 @@ static void clear_selection(void) {
 
 static void drop_selected_rows(void) {
   int began, r;
-  char t[64];
+  char t[64], aid[64];
+  unsigned long before;
   if (!need_selection()) return;
   began = edit_begin();
+  c64_copy_cut(aid, sizeof aid, id_of(cur_map()));
+  before = undo_step_seq(&app.undo, aid, 0);
   r = c64_map_drop_rows(cur_map(), MV.sel_y, MV.sel_h);
   if (r == 0) set_status("Not enough memory.");
   MV.has_sel = 0;
   if (edit_end(began, NULL) && r > 0) {
+    trace_map_rows_dropped(aid, MV.sel_y, MV.sel_h, 0);
+    note_shift(aid, before, 1, 0, 0, 0, 0, MV.sel_h, MV.sel_y);
     snprintf(t, sizeof t, MV.sel_h == 1 ? "Dropped row %d." : "Dropped rows %d-%d.", MV.sel_y,
              MV.sel_y + MV.sel_h - 1);
     set_status(t);
   }
+}
+
+/* Each char in the selection traced from its cell there. */
+static void pin_selection(void) {
+  MapRegion r;
+  if (!need_selection()) return;
+  if (c64_map_copy_region(cur_map(), MV.sel_x, MV.sel_y, MV.sel_w, MV.sel_h, &r) <= 0) {
+    set_status("Not enough memory.");
+    return;
+  }
+  trace_pin_region(cur_map(), is_ecm(), r.width, r.height, r.cells, MV.sel_x, MV.sel_y);
+  c64_map_region_free(&r);
 }
 
 /* Paste: the brush at the selection's top-left, else at the cursor. */
@@ -651,7 +731,8 @@ static void resize_map(void) {
   JNode *map = cur_map();
   char size[32], init[32], t[96];
   /* a map from the app may be bigger already: it can shrink, not grow */
-  long w, h, ax, ay, max_w = map_w() > PORT_MAX_MAP ? map_w() : PORT_MAX_MAP;
+  long w, h, ax, ay, from_w, from_h, max_w = map_w() > PORT_MAX_MAP ? map_w() : PORT_MAX_MAP;
+  unsigned long before;
   long max_h = map_h() > PORT_MAX_MAP ? map_h() : PORT_MAX_MAP;
   int anchor, began, r;
   snprintf(init, sizeof init, "%ldx%ld", map_w(), map_h());
@@ -666,7 +747,10 @@ static void resize_map(void) {
   anchor = choose("The content stays at", anchors, 9, 0);
   if (anchor < 0) return;
   c64_map_anchor_offset(anchor, map_w(), map_h(), w, h, &ax, &ay);
+  from_w = map_w();
+  from_h = map_h();
   began = edit_begin();
+  before = undo_step_seq(&app.undo, id_of(map), 0);
   r = c64_map_resize(map, w, h, ax, ay, c64_map_blank(map));
   if (r <= 0) {
     undo_cancel(&app.undo);
@@ -674,6 +758,9 @@ static void resize_map(void) {
     return;
   }
   if (!edit_end(began, NULL)) return;
+  map = cur_map();
+  trace_map_resized(id_of(map), from_w, from_h, w, h, ax, ay);
+  note_shift(id_of(map), before, 0, from_w, from_h, w, h, ax, ay);
   MV.has_sel = 0;
   MV.vx += (int)ax;
   MV.vy += (int)ay;
@@ -764,6 +851,8 @@ static void map_menu(void) {
     M_SEL_CLEAR,
     M_SEL_DROP,
     M_SEL_NONE,
+    M_SEL_PIN,
+    M_TRACE,
     M_PASTE,
     M_BLANK,
     M_COLOUR,
@@ -781,6 +870,7 @@ static void map_menu(void) {
     ITEM(M_SEL_COPY, "Selection: copy as the brush, keep it");
     ITEM(M_SEL_CLEAR, "Selection: clear to the blank char");
     ITEM(M_SEL_DROP, "Selection: drop its rows");
+    ITEM(M_SEL_PIN, "Selection: pin its chars for tracing");
     ITEM(M_SEL_NONE, "Selection: deselect");
   }
   ITEM(M_SCREEN, "Screen: resize, rename, new, delete...");
@@ -789,6 +879,7 @@ static void map_menu(void) {
   ITEM(M_BLANK, "Use the brush as the blank char");
   if (is_bitmap()) ITEM(M_COLOUR, "Colour tool: choose colour...");
   ITEM(M_GRID, MV.grid ? "Hide the grid" : "Show the grid");
+  ITEM(M_TRACE, "Tracing...");
   ITEM(M_EXPORT, "Export...");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
@@ -804,6 +895,12 @@ static void map_menu(void) {
     case M_SEL_CLEAR: clear_selection(); break;
     case M_SEL_DROP: drop_selected_rows(); break;
     case M_SEL_NONE: MV.has_sel = 0; break;
+    case M_SEL_PIN: pin_selection(); break;
+    case M_TRACE: {
+      TraceTarget t = trace_target();
+      trace_menu(&t);
+      break;
+    }
     case M_PASTE: paste_brush(); break;
     case M_BLANK: use_brush_as_blank(); break;
     case M_COLOUR: choose_cell_colour(); break;
@@ -936,6 +1033,10 @@ void map_page_draw_top(void) {
     ui_frame(ox - 1, oy - 1, s * nw + 2, s * nh + 2, UI_RULE);
     tex_draw(tex_big(BIG_NAV), ox, oy, s, s);
     {
+      TraceTarget tt = trace_target();
+      trace_draw_map_nav(&tt, ox, oy, nw, nh, step, s);
+    }
+    {
       float fx = ox + s * MV.vx / step, fy = oy + s * MV.vy / step;
       float fw = s * view_cols() / step, fh = s * view_rows() / step;
       if (fw > s * nw) fw = s * nw;
@@ -944,8 +1045,15 @@ void map_page_draw_top(void) {
       ui_frame(fx - 2, fy - 2, fw + 4, fh + 4, UI_ON_PRIMARY);
     }
   }
-  if (app.status[0]) ui_text(16, SCREEN_H - 38, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
-  if (MV.sheet) ui_hints("Tap the brush char  D-pad move  A pick  B back  L/R page  Start menu");
+  if (app.status[0]) {
+    ui_text(16, SCREEN_H - 38, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
+  } else {
+    TraceTarget tt = trace_target();
+    trace_describe(&tt, t, sizeof t);
+    if (t[0]) ui_text(16, SCREEN_H - 38, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, t);
+  }
+  if (trace_nudging()) ui_hints("Drag or d-pad: move the picture  R held: 8 at a time  A done");
+  else if (MV.sheet) ui_hints("Tap the brush char  D-pad move  A pick  B back  L/R page  Start menu");
   else ui_hints("A tool  B erase  Pad scroll  L/R zoom  ZL/ZR brush  X undo  Y redo  Select chars");
 }
 
@@ -984,6 +1092,16 @@ static void draw_view(void) {
   if (MV.grid && MV.zoom >= 2) {
     for (i = 1; i < cols; i++) ui_rect(i * px, 0, 1, rows * px, UI_RULE_SOFT);
     for (i = 1; i < rows; i++) ui_rect(0, i * px, cols * px, 1, UI_RULE_SOFT);
+  }
+  /* tracing paper; "under" shows only on cells holding the blank char */
+  {
+    static uint8_t blank_mask[64 * 32];
+    TraceTarget tt = trace_target();
+    int blank = c64_map_blank(map);
+    for (y = 0; y < rows; y++) {
+      for (x = 0; x < cols; x++) blank_mask[y * cols + x] = cells[(MV.vy + y) * mw + MV.vx + x] == blank;
+    }
+    trace_draw_map_view(&tt, MV.vx, MV.vy, MV.zoom, cols, rows, blank_mask);
   }
   /* the map's edge, when it ends inside the view */
   if (cols * px < BOTTOM_W) ui_rect(cols * px, 0, 1, rows * px, UI_RULE);
@@ -1217,6 +1335,21 @@ void map_page_frame(void) {
     return;
   }
   frame_stamp++;
+  if (trace_nudging()) {
+    TraceTarget tt = trace_target();
+    MV.sheet = 0;
+    if (trace_nudge_frame(&tt, MV.zoom)) {
+      ui_begin();
+      ui_top();
+      map_page_draw_top();
+      ui_bottom();
+      ui_sheet(BOTTOM_W);
+      draw_view();
+      draw_bar(&act, &arg);
+      ui_end();
+      return;
+    }
+  }
   if (ui_in.down & KEY_START && !MV.stroking && !MV.dragging) {
     map_menu();
     return;

@@ -23,6 +23,7 @@
 #include "os/app.h"
 #include "os/dialog.h"
 #include "os/tex.h"
+#include "os/trace.h"
 
 #define SV (app.sv)
 
@@ -123,6 +124,15 @@ static JNode *cur_sprite(void) { return c64_sprite_at(cur_set(), (size_t)SV.spri
 static const char *id_of(const JNode *n) {
   const JNode *id = j_get(n, "id");
   return id && id->type == J_STRING ? id->u.text.s : "";
+}
+
+/* The sprite shown, for tracing paper. */
+static TraceTarget trace_target(void) {
+  TraceTarget t;
+  t.id = cur_sprite() ? id_of(cur_sprite()) : NULL;
+  t.w = SPRITE_WIDTH;
+  t.h = SPRITE_HEIGHT;
+  return t;
 }
 
 static int cur_mc(void) { return c64_sprite_mc(cur_sprite()); }
@@ -766,6 +776,7 @@ static void sprite_menu(void) {
     M_RENAME_SET,
     M_DELETE_SET,
     M_HEX,
+    M_TRACE,
     M_EXPORT,
     M_SAVE,
     M_SETTINGS
@@ -802,6 +813,7 @@ static void sprite_menu(void) {
   ITEM(M_RENAME_SET, "Rename sprite set...");
   ITEM(M_DELETE_SET, "Delete sprite set...");
   ITEM(M_HEX, SV.hex ? "Data bytes in decimal" : "Data bytes in hex");
+  ITEM(M_TRACE, "Tracing...");
   ITEM(M_EXPORT, "Export...");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
@@ -842,6 +854,11 @@ static void sprite_menu(void) {
     case M_RENAME_SET: rename_text(cur_set(), 0, "Sprite set name", 64); break;
     case M_DELETE_SET: delete_set(); break;
     case M_HEX: SV.hex = !SV.hex; break;
+    case M_TRACE: {
+      TraceTarget t = trace_target();
+      trace_menu(&t);
+      break;
+    }
     case M_EXPORT: export_dialog(); break;
     case M_SAVE: project_save_now(); break;
     case M_SETTINGS: settings_dialog(); break;
@@ -952,8 +969,17 @@ void sprite_page_draw_top(void) {
     }
     if (line[0]) ui_text(16, SCREEN_H - 60, TS_SMALL, UI_TEXT, UI_LEFT, TOP_W - 32, line);
   }
-  if (app.status[0]) ui_text(16, SCREEN_H - 44, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
-  if (SV.anim_edit) {
+  if (app.status[0]) {
+    ui_text(16, SCREEN_H - 44, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, app.status);
+  } else {
+    TraceTarget t = trace_target();
+    char d[128];
+    trace_describe(&t, d, sizeof d);
+    if (d[0]) ui_text(16, SCREEN_H - 44, TS_SMALL, UI_MUTED, UI_LEFT, TOP_W - 32, d);
+  }
+  if (trace_nudging()) {
+    ui_hints("Drag or d-pad: move the picture  R held: 8 at a time  A done");
+  } else if (SV.anim_edit) {
     ui_hints("A add sprite  B done  Left/Right frame  L/R move it  Up/Down speed  X undo  Y redo");
   } else {
     ui_hints("A draw  B erase  L/R pen  X undo  Y redo  ZL/ZR sprite  Select data  Start menu");
@@ -1118,12 +1144,15 @@ static void draw_bottom(int *act, int *arg) {
   {
     int on_top = 0;
     JNode *other = pair_other(&on_top);
+    TraceTarget tt = trace_target();
+    trace_draw_grid(&tt, GX, GY, CELL, TRACE_UNDER, NULL);
     if (other) tex_sprite(tex_get(TEX_PARTNER), cur_set(), other, 0, pal);
     float alpha = app.prefs.overlay_strength / 100.0f;
     if (other && !on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, alpha);
     tex_sprite(tex_get(TEX_GRID), cur_set(), s, 0, pal);
     tex_draw(tex_get(TEX_GRID), GX, GY, CELL, CELL);
     if (other && on_top) tex_draw_alpha(tex_get(TEX_PARTNER), GX, GY, CELL, CELL, alpha);
+    trace_draw_grid(&tt, GX, GY, CELL, TRACE_OVER, NULL);
   }
   for (i = 0; i <= SPRITE_WIDTH; i += mc ? 2 : 1) {
     ui_rect(GX + i * CELL, GY, 1, GH, i % 8 == 0 ? UI_RULE : UI_RULE_SOFT);
@@ -1266,6 +1295,18 @@ void sprite_page_frame(void) {
     return;
   }
   anim_tick();
+  if (trace_nudging()) {
+    TraceTarget t = trace_target();
+    if (trace_nudge_frame(&t, CELL)) {
+      ui_begin();
+      ui_top();
+      sprite_page_draw_top();
+      ui_bottom();
+      draw_bottom(&act, &arg);
+      ui_end();
+      return;
+    }
+  }
   if (ui_in.down & KEY_START && !SV.stroking) {
     sprite_menu();
     return;

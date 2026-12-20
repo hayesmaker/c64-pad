@@ -19,6 +19,8 @@ NATIVE := ../native
 CORE_SRC := $(wildcard $(NATIVE)/core/*.c)
 CORE_H := $(wildcard $(NATIVE)/core/*.h)
 APP_SRC := $(wildcard src/*.c src/os/*.c)
+# Third-party code, built without -Werror (stb_image for tracing pictures).
+THIRD_SRC := $(wildcard third_party/*.c)
 
 APP_TITLE := C64-Pad
 APP_DESCRIPTION := C64 sprite, charset and screen editor
@@ -26,7 +28,8 @@ APP_AUTHOR := hayesmaker64
 
 OUT := build/3ds
 OBJ := $(patsubst src/%.c,$(OUT)/obj/%.o,$(APP_SRC)) \
-	$(patsubst $(NATIVE)/core/%.c,$(OUT)/obj/core/%.o,$(CORE_SRC))
+	$(patsubst $(NATIVE)/core/%.c,$(OUT)/obj/core/%.o,$(CORE_SRC)) \
+	$(patsubst third_party/%.c,$(OUT)/obj/third_party/%.o,$(THIRD_SRC))
 
 # The version is the app's (package.json, outside the Docker work dir's
 # subfolder but inside the mount; read on the host so it's checked early).
@@ -54,7 +57,7 @@ ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS := -std=gnu99 -g -O2 -mword-relocations -ffunction-sections $(ARCH) -D__3DS__ \
 	-Wall -Wextra -Werror -Wno-unused-parameter \
 	-DDEFAULT_PROJECTS_DIR='"sdmc:/3ds/C64-Pad/Projects"' \
-	-Isrc -I$(NATIVE) -I$(OUT)/gen -I$(CTRULIB)/include
+	-Isrc -I$(NATIVE) -Ithird_party -I$(OUT)/gen -I$(CTRULIB)/include
 LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(OUT)/C64-Pad.map -L$(CTRULIB)/lib
 LIBS := -lcitro2d -lcitro3d -lctru -lm
 # The real icon and banner come with packaging (phase 7).
@@ -74,6 +77,10 @@ $(OUT)/C64-Pad.elf: $(OBJ)
 $(OUT)/obj/core/%.o: $(NATIVE)/core/%.c $(CORE_H) $(VERSION_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(OUT)/obj/third_party/%.o: third_party/%.c $(wildcard third_party/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(filter-out -Wall -Wextra -Werror,$(CFLAGS)) -w -c -o $@ $<
 
 $(OUT)/obj/%.o: src/%.c $(wildcard src/*.h src/os/*.h) $(CORE_H) $(VERSION_H)
 	@mkdir -p $(dir $@)
