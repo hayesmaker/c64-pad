@@ -3,9 +3,10 @@
 [User guide](README.md) › Installing, and Free or Pro
 
 C64-Pad comes from [itch.io](https://hayesmaker64.itch.io/c64-pad), for
-Android, Windows, macOS, Linux and the Amiga. This guide covers the Android
-and desktop apps; [C64-Pad on the Amiga](11-amiga.md) covers what's
-different on the Amiga, including how to install it.
+Android, Windows, macOS, Linux, the Amiga and the New 3DS. This guide
+covers the Android and desktop apps; [C64-Pad on the Amiga](11-amiga.md)
+and [C64-Pad on the 3DS](12-3ds.md) cover what's different on those,
+including how to install them.
 
 ## What you need
 

@@ -14,6 +14,7 @@ for the core's tests, a host C compiler and Node.js.
 cd 3ds
 make          # builds build/3ds/C64-Pad.3dsx (EDITION=free or pro)
 make deploy   # builds, then sends it to the console with 3dslink
+make zip      # build/C64-Pad-<Edition>-<version>-3DS.zip, the release download
 make test     # the shared core's unit tests (../native)
 ```
 
@@ -26,6 +27,14 @@ make test     # the shared core's unit tests (../native)
   it from the Homebrew Launcher.
 - **In Azahar**: open `build/3ds/C64-Pad.3dsx` (File > Load File). Set the
   system to a New 3DS in its settings.
+
+The release download (`make zip`, or `scripts/release.sh 3ds` for both
+editions) holds `3ds/C64-Pad/C64-Pad.3dsx`, empty Projects, Pictures and
+Imports folders, and `ReadMe-C64-Pad-3DS.txt` (from `dist/ReadMe.txt`): it's
+unzipped at the SD card's root. The Homebrew Launcher shows the icon
+(`assets/icon.png`, 48 px from `electron/icon.png`), the name, the edition
+and version, and the author. Players' instructions are in the ReadMe and the
+user guide's [3DS chapter](../docs/userguide/12-3ds.md).
 
 ### Using it
 

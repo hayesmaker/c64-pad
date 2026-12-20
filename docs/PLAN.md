@@ -347,7 +347,7 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - Load a PNG or JPEG from the SD card on each worksheet. Show/hide, opacity, over or under the drawing, size, place, nudge, crop, and per-cell pins for chars, as the Amiga's Trace menu.
      - Tracings survive a restart and follow map resizes and dropped rows (undo included).
      - A big image (e.g. 320×2048) loads without running out of memory. Pro only.
-   - Written (2026-12-20), waiting for a test on the consoles (`3ds/src/os/trace.c`).
+   - Done (2026-12-20), tested on the New 2DS XL (`3ds/src/os/trace.c`).
      - Pictures come from `sdmc:/3ds/C64-Pad/Pictures` (PNG, JPEG, BMP, GIF; a list of the folder, as there's no file requester), loaded with stb_image (vendored in `3ds/third_party/`, built without `-Werror`). Kept in colour (the Amiga keeps grey for its palette), 4 bytes a pixel, shrunk a whole number of times past 2 megapixels or 4096 on a side; files past 16 megapixels are refused. Two pictures are kept loaded.
      - Drawn as a texture with alpha (the opacity), sampled a screen pixel at a time with the core's placement sums, as the Amiga; rebuilt only when the placement, view or "under" mask changes. Sprite: under means behind the sprite's pixels. Char: under means on the background's pixels. Screen: under means on cells holding the blank char. The navigator shows it too.
      - Menu > Tracing... on the sprite and screen pages: load (Pro), show/hide, over/under, opacity 25-100%, size (the Amiga's six, custom in percent), place (9 anchors), nudge, crop (four numbers on the keyboard), reset, remove. Nudge is a mode: drag the picture with the stylus or move it with the d-pad (R held: 8), A when done; the top screen says where it is.
@@ -359,6 +359,11 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - The README covers installing, the projects folder, moving files by SD card or FTP, the buttons, and New 3DS only.
      - `scripts/release.sh` builds the Free and Pro 3DS zips and pushes them to itch with the other platforms (`docs/release.md` updated, with a 3DS column in the Free/Pro table).
      - The user guide has a 3DS section.
+   - Written (2026-12-20), waiting for a check on the console and of the zip.
+     - Icon: `3ds/assets/icon.png`, 48 px from `electron/icon.png`. The Homebrew Launcher shows "C64-Pad", "C64 sprite, charset and screen editor (Pro 1.0.0-rc.1)" and the author (the version and edition are passed into the Docker build). No banner: only a `.cia` shows one, and none is built.
+     - `make -C 3ds zip`: `build/C64-Pad-<Edition>-<version>-3DS.zip` with `3ds/C64-Pad/C64-Pad.3dsx`, empty Projects, Pictures and Imports folders, and `ReadMe-C64-Pad-3DS.txt` (`3ds/dist/ReadMe.txt`: requirements, installing, folders, FTP, controls, saving, exports, tracing, settings files, licence).
+     - `scripts/release.sh` builds the 3DS zips by default (`3ds` target); `scripts/itch-push.sh` pushes them to the `3ds-free` and `3ds-pro` channels. `docs/release.md` has the 3DS in the version notes, the Free/Pro table, building and channels.
+     - The user guide's chapter 12, [C64-Pad on the 3DS](userguide/12-3ds.md), linked from the contents, Installing and the Amiga chapter. The PDF wasn't rebuilt here (Playwright's Chromium isn't installed on this machine).
 8. **Nice-to-haves, last**: Run on C64 in VICE 3DS (build the viewer `.prg` in the core, save it to the SD card, then start VICE with it if it can be launched with a file, else open it from VICE by hand). Cloud, if a way is found.
    - Acceptance (Run on C64): the `.prg` built on the console is byte-identical to the app's for the fixture project and shows the asset in VICE 3DS. Pro only.
 

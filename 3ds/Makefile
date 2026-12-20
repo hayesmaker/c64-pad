@@ -5,6 +5,8 @@
 #                 (Homebrew Launcher open, Y pressed; 3DS_IP=... if the
 #                 console isn't found by itself)
 #   make test     run the shared core's unit tests (../native)
+#   make zip      build/C64-Pad-<Edition>-<version>-3DS.zip: the .3dsx in
+#                 3ds/C64-Pad/ (unzip to the SD card's root) and a ReadMe
 #   make clean    remove build/
 #
 #   EDITION=free or pro (default pro) picks the edition.
@@ -39,12 +41,12 @@ VERSION := $(shell sed -n 's/^  "version": "\(.*\)",$$/\1/p' ../package.json)
 endif
 VERSION_H := $(OUT)/gen/version.h
 
-.PHONY: all 3ds version-h deploy test clean
+.PHONY: all 3ds version-h deploy zip test clean
 
 ifeq ($(IN_DOCKER),)
 all: version-h
 	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(abspath ..)":/work -w /work/3ds \
-		$(IMAGE) make IN_DOCKER=1 3ds
+		$(IMAGE) make IN_DOCKER=1 VERSION="$(VERSION)" EDITION=$(EDITION) 3ds
 else
 all: 3ds
 endif
@@ -60,8 +62,10 @@ CFLAGS := -std=gnu99 -g -O2 -mword-relocations -ffunction-sections $(ARCH) -D__3
 	-Isrc -I$(NATIVE) -Ithird_party -I$(OUT)/gen -I$(CTRULIB)/include
 LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(OUT)/C64-Pad.map -L$(CTRULIB)/lib
 LIBS := -lcitro2d -lcitro3d -lctru -lm
-# The real icon and banner come with packaging (phase 7).
-ICON := $(CTRULIB)/default_icon.png
+# The Homebrew Launcher's icon (48 px, from electron/icon.png). A banner
+# only shows for a .cia, which isn't built.
+ICON := assets/icon.png
+EDITION_NAME := $(if $(filter free,$(EDITION)),Free,Pro)
 
 3ds: $(OUT)/C64-Pad.3dsx
 
@@ -69,7 +73,8 @@ $(OUT)/C64-Pad.3dsx: $(OUT)/C64-Pad.elf $(OUT)/C64-Pad.smdh
 	$(TOOLS)/3dsxtool $< $@ --smdh=$(OUT)/C64-Pad.smdh
 
 $(OUT)/C64-Pad.smdh: $(ICON) $(VERSION_H)
-	$(TOOLS)/smdhtool --create "$(APP_TITLE)" "$(APP_DESCRIPTION)" "$(APP_AUTHOR)" $(ICON) $@
+	$(TOOLS)/smdhtool --create "$(APP_TITLE)" "$(APP_DESCRIPTION) ($(EDITION_NAME) $(VERSION))" \
+		"$(APP_AUTHOR)" $(ICON) $@
 
 $(OUT)/C64-Pad.elf: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -103,6 +108,18 @@ version-h:
 deploy: all
 	docker run --rm -u $$(id -u):$$(id -g) --network host -v "$(CURDIR)":/work -w /work \
 		$(IMAGE) sh -c '$$DEVKITPRO/tools/bin/3dslink $(if $(3DS_IP),-a $(3DS_IP)) $(OUT)/C64-Pad.3dsx'
+
+# The download: unzipped at the SD card's root, the Homebrew Launcher finds
+# 3ds/C64-Pad/C64-Pad.3dsx, and the app keeps its folders beside it.
+ZIP := build/C64-Pad-$(EDITION_NAME)-$(VERSION)-3DS.zip
+DIST_SED := -e 's/@VERSION@/$(VERSION)/g' -e 's/@EDITION@/$(EDITION_NAME)/g'
+zip: all
+	rm -rf build/zip $(ZIP)
+	mkdir -p build/zip/3ds/C64-Pad/Projects build/zip/3ds/C64-Pad/Pictures build/zip/3ds/C64-Pad/Imports
+	cp $(OUT)/C64-Pad.3dsx build/zip/3ds/C64-Pad/C64-Pad.3dsx
+	sed $(DIST_SED) dist/ReadMe.txt > build/zip/ReadMe-C64-Pad-3DS.txt
+	cd build/zip && zip -qr ../$(notdir $(ZIP)) .
+	@echo "Archive: $(ZIP)"
 
 test:
 	$(MAKE) -C $(NATIVE) test

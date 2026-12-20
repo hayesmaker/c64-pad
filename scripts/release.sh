@@ -4,13 +4,14 @@
 #   release/<version>/C64-Pad-<Edition>-<version>-web.zip       itch.io HTML5
 #   release/<version>/C64-Pad-<Edition>-<version>-Android.apk   Android
 #   release/<version>/C64-Pad-<Edition>-<version>-Amiga.lha     Amiga
+#   release/<version>/C64-Pad-<Edition>-<version>-3DS.zip       New 3DS (homebrew)
 #   release/<version>/C64-Pad-<Edition>-<version>-win.zip       Windows
 #   release/<version>/C64-Pad-<Edition>-<version>-mac-*.zip     macOS (x64, arm64)
 #   release/<version>/C64-Pad-<Edition>-<version>-linux.tar.gz  Linux
 #   release/<version>/C64-Pad-<version>-User-Guide.pdf          both editions
 #
-# Usage: scripts/release.sh [android] [amiga] [desktop] [guide] [web]
-#   (default: android, amiga, desktop and guide; the web zip isn't on itch.io: a
+# Usage: scripts/release.sh [android] [amiga] [3ds] [desktop] [guide] [web]
+#   (default: android, amiga, 3ds, desktop and guide; the web zip isn't on itch.io: a
 #   paid page can't keep browser play to buyers)
 #
 #   VITE_RUN_ON_C64=0   leave Run on C64 (and the emulator's C64 ROMs) out
@@ -27,7 +28,7 @@ cd "$(dirname "$0")/.."
 version=$(node -p "require('./package.json').version")
 out="release/$version"
 targets=("$@")
-[[ ${#targets[@]} -eq 0 ]] && targets=(android amiga desktop guide)
+[[ ${#targets[@]} -eq 0 ]] && targets=(android amiga 3ds desktop guide)
 mkdir -p "$out"
 
 edition_name() { [[ $1 == free ]] && echo Free || echo Pro; }
@@ -69,6 +70,15 @@ build_amiga() {
   echo "   $out/C64-Pad-$name-$version-Amiga.lha"
 }
 
+build_3ds() {
+  local edition=$1 name
+  name=$(edition_name "$edition")
+  echo "== 3DS $name"
+  make -C 3ds --no-print-directory EDITION="$edition" zip >/dev/null
+  cp "3ds/build/C64-Pad-$name-$version-3DS.zip" "$out/"
+  echo "   $out/C64-Pad-$name-$version-3DS.zip"
+}
+
 build_desktop() {
   local edition=$1 name
   name=$(edition_name "$edition")
@@ -97,20 +107,23 @@ for target in "${targets[@]}"; do
     guide)
       build_guide
       ;;
-    web | android | amiga | desktop)
+    web | android | amiga | 3ds | desktop)
       for edition in free pro; do "build_$target" "$edition"; done
       ;;
     *)
-      echo "Unknown target: $target (android, amiga, desktop, guide or web)" >&2
+      echo "Unknown target: $target (android, amiga, 3ds, desktop, guide or web)" >&2
       exit 1
       ;;
   esac
 done
 
-# Development builds are Pro again afterwards (Amiga's version.h follows
-# the last EDITION it was built with).
+# Development builds are Pro again afterwards (the Amiga's and 3DS's
+# version.h follow the last EDITION they were built with).
 if [[ " ${targets[*]} " == *" amiga "* ]]; then
   make -C amiga --no-print-directory EDITION=pro >/dev/null
+fi
+if [[ " ${targets[*]} " == *" 3ds "* ]]; then
+  make -C 3ds --no-print-directory EDITION=pro >/dev/null
 fi
 
 echo "Release files for $version are in $out/"
