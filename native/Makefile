@@ -32,8 +32,9 @@ test: build/host/tests tests/fixtures/index.txt
 gen:
 	node tools/gen-palette.mjs
 	node tools/gen-chargen.mjs
+	node tools/gen-stubs.mjs
 
-FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/editor/tracing/*.ts ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts* ../src/editor/map/map-shift.ts ../src/export/*.ts ../src/import/charpad/*.ts ../src/import/koala/*.ts)
+FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/editor/tracing/*.ts ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts* ../src/editor/map/map-shift.ts ../src/export/*.ts ../src/import/charpad/*.ts ../src/import/koala/*.ts ../src/emulator/*.ts ../src/emulator/stubs/*.ts)
 
 fixtures: tests/fixtures/index.txt
 

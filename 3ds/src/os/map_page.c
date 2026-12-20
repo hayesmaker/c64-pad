@@ -859,6 +859,7 @@ static void map_menu(void) {
     M_GRID,
     M_SCREEN,
     M_EXPORT,
+    M_RUN_C64,
     M_SAVE,
     M_SETTINGS
   };
@@ -881,6 +882,7 @@ static void map_menu(void) {
   ITEM(M_GRID, MV.grid ? "Hide the grid" : "Show the grid");
   ITEM(M_TRACE, "Tracing...");
   ITEM(M_EXPORT, "Export...");
+  ITEM(M_RUN_C64, "Run on C64");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
   ITEM(M_BACK, "Back to the project");
@@ -907,6 +909,7 @@ static void map_menu(void) {
     case M_GRID: MV.grid = !MV.grid; break;
     case M_SCREEN: screen_menu(); break;
     case M_EXPORT: export_dialog(); break;
+    case M_RUN_C64: run_on_c64(); break;
     case M_SAVE: project_save_now(); break;
     case M_SETTINGS: settings_dialog(); break;
   }

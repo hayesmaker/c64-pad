@@ -186,6 +186,14 @@ void map_new_map(void);
 /* the view's start, as a 40x25 screen's (for a Koala export) */
 void map_view_start(long *x, long *y);
 
+/* run_c64.c: Run on C64 in VICE 3DS. run_on_c64 builds the viewer .prg
+   for the current worksheet and may set app.quit to start VICE; main calls
+   run_c64_launch on the way out, and run_c64_cleanup at startup to take
+   back the autostart file left for VICE. */
+void run_on_c64(void);
+void run_c64_launch(void);
+void run_c64_cleanup(void);
+
 /* export_ui.c */
 void export_dialog(void);
 void import_file(int koala);

@@ -9,6 +9,7 @@
 
 #include "../core/export.h"
 #include "../core/model.h"
+#include "../core/run.h"
 #include "../core/sprites.h"
 #include "test.h"
 
@@ -93,7 +94,34 @@ void test_export(void) {
     if (!proj) continue;
     asset = atol(f[2]);
 #define CMD(s) (strcmp(f[1], s) == 0)
-    if (strncmp(f[1], "sprites-", 8) == 0) {
+    if (strncmp(f[1], "run-", 4) == 0) {
+      /* Run on C64: "-err" cases are ones the app refuses */
+      int want_err = strstr(f[1], "-err") != NULL;
+      if (strncmp(f[1], "run-sprites", 11) == 0) {
+        r = c64_run_sprites(item(proj, "spriteSets", asset), atol(f[3]), atol(f[4]), atoi(f[5]), &out);
+      } else if (strncmp(f[1], "run-charset", 11) == 0) {
+        r = c64_run_charset(item(proj, "charsets", asset), &out);
+      } else {
+        const JNode *m = item(proj, "maps", asset);
+        long rows = -1, first = -1;
+        r = c64_run_map(m, c64_map_charset(proj, m), atoi(f[3]), atol(f[4]), atol(f[5]), &out, &rows, &first);
+        if (r == 1) {
+          char tail[48];
+          int n = snprintf(tail, sizeof tail, "|%ld|%ld", rows, first);
+          export_buf_put(&out, tail, (size_t)n);
+        }
+      }
+      if (want_err) {
+        if (r != -1) {
+          test_failures++;
+          fprintf(stderr, "export %s %s: returned %d, want -1\n", f[1], file, r);
+        }
+        test_checks++;
+        export_buf_free(&out);
+        count++;
+        continue;
+      }
+    } else if (strncmp(f[1], "sprites-", 8) == 0) {
       a = item(proj, "spriteSets", asset);
       if (CMD("sprites-bin")) r = c64_export_sprites_bin(a, atol(f[3]), atol(f[4]), strcmp(f[5], "attributes") == 0, &out);
       if (CMD("sprites-asm"))

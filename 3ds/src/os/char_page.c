@@ -676,6 +676,7 @@ static void char_menu(void) {
     M_HEX,
     M_TRACE,
     M_EXPORT,
+    M_RUN_C64,
     M_IMPORT_CTM,
     M_SAVE,
     M_SETTINGS
@@ -706,6 +707,7 @@ static void char_menu(void) {
   ITEM(M_HEX, CV.hex ? "Data bytes in decimal" : "Data bytes in hex");
   ITEM(M_TRACE, "Tracing...");
   ITEM(M_EXPORT, "Export...");
+  ITEM(M_RUN_C64, "Run on C64");
   ITEM(M_IMPORT_CTM, "Import CharPad project...");
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
@@ -749,6 +751,7 @@ static void char_menu(void) {
       trace_char_menu(&char_trace, cur_cs(), CV.sel);
       break;
     case M_EXPORT: export_dialog(); break;
+    case M_RUN_C64: run_on_c64(); break;
     case M_IMPORT_CTM: import_file(0); break;
     case M_SAVE: project_save_now(); break;
     case M_SETTINGS: settings_dialog(); break;

@@ -23,6 +23,7 @@ int main(void) {
   map_view_reset();
   c64_seed_ids(random_seed());
   prefs_load();
+  run_c64_cleanup();
   ui_set_dark(app.prefs.dark);
   show_list();
 
@@ -50,5 +51,7 @@ int main(void) {
   j_free(app.project);
   tex_exit();
   ui_exit();
+  /* Run on C64: VICE starts when C64-Pad has gone */
+  run_c64_launch();
   return 0;
 }

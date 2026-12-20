@@ -1760,6 +1760,72 @@ cell 1 0 0 0
       out(file, 'ctm', i, [], ctm.bytes, ctm.warnings)
     })
   }
+  // Run on C64: the viewer programs. A case the app refuses (it throws) is
+  // written as <command>-err with no bytes: the C must return -1.
+  {
+    const sv = await import('@/emulator/sprite-viewer')
+    const cv = await import('@/emulator/charmap-viewer')
+    const run = (
+      file: string,
+      cmd: string,
+      asset: number,
+      args: Array<string | number>,
+      make: () => Uint8Array,
+    ) => {
+      let bytes: Uint8Array | null = null
+      try {
+        bytes = make()
+      } catch {
+        bytes = null
+      }
+      if (bytes) out(file, cmd, asset, args, bytes)
+      else out(file, `${cmd}-err`, asset, args, '')
+    }
+    for (const [file, p] of projects) {
+      p.spriteSets.forEach((set, i) => {
+        const picks = [...new Set([0, 1, set.sprites.length - 1, 200])]
+        for (const sel of picks) {
+          for (let a = -1; a < set.animations.length; a++) {
+            for (const bg of [6, 1]) {
+              run(file, 'run-sprites', i, [sel, a, bg], () =>
+                sv.buildViewerPrg(
+                  sv.spriteSetShowcase(set, {
+                    selectedId: set.sprites[sel]?.id ?? 'none',
+                    animationId: a >= 0 ? set.animations[a].id : null,
+                    background: bg,
+                  }),
+                ),
+              )
+            }
+          }
+        }
+      })
+      p.charsets.forEach((cs, i) => {
+        run(file, 'run-charset', i, [], () => cv.charsetViewerPrg(cs).prg)
+      })
+      p.maps.forEach((map, i) => {
+        const cs = p.charsets.find((c) => c.id === map.charsetId)!
+        const starts: Array<[number, number, number]> = [
+          [0, 0, 0],
+          [1, 0, 0],
+          [1, 5, 3],
+          [1, 100, 100],
+          [1, -3, 2],
+        ]
+        for (const [has, x, y] of starts) {
+          run(file, 'run-map', i, [has, x, y], () => {
+            const r = cv.mapViewerPrg(map, cs, has ? { x, y } : undefined)
+            // rows and firstRow ride along at the end, after the program
+            const tail = new TextEncoder().encode(`|${r.rows}|${r.firstRow}`)
+            const all = new Uint8Array(r.prg.length + tail.length)
+            all.set(r.prg)
+            all.set(tail, r.prg.length)
+            return all
+          })
+        }
+      })
+    }
+  }
   writeFileSync(join(outDir, 'export-index.txt'), lines.join('\n') + '\n')
 }
 

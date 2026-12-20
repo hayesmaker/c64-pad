@@ -359,16 +359,21 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - The README covers installing, the projects folder, moving files by SD card or FTP, the buttons, and New 3DS only.
      - `scripts/release.sh` builds the Free and Pro 3DS zips and pushes them to itch with the other platforms (`docs/release.md` updated, with a 3DS column in the Free/Pro table).
      - The user guide has a 3DS section.
-   - Written (2026-12-20), waiting for a check on the console and of the zip.
+   - Done (2026-12-20). Tested: the Pro zip, unpacked to the SD card's root over FTP, starts from the Homebrew Launcher on the New 2DS XL.
      - Icon: `3ds/assets/icon.png`, 48 px from `electron/icon.png`. The Homebrew Launcher shows "C64-Pad", "C64 sprite, charset and screen editor (Pro 1.0.0-rc.1)" and the author (the version and edition are passed into the Docker build). No banner: only a `.cia` shows one, and none is built.
      - `make -C 3ds zip`: `build/C64-Pad-<Edition>-<version>-3DS.zip` with `3ds/C64-Pad/C64-Pad.3dsx`, empty Projects, Pictures and Imports folders, and `ReadMe-C64-Pad-3DS.txt` (`3ds/dist/ReadMe.txt`: requirements, installing, folders, FTP, controls, saving, exports, tracing, settings files, licence).
      - `scripts/release.sh` builds the 3DS zips by default (`3ds` target); `scripts/itch-push.sh` pushes them to the `3ds-free` and `3ds-pro` channels. `docs/release.md` has the 3DS in the version notes, the Free/Pro table, building and channels.
      - The user guide's chapter 12, [C64-Pad on the 3DS](userguide/12-3ds.md), linked from the contents, Installing and the Amiga chapter. The PDF wasn't rebuilt here (Playwright's Chromium isn't installed on this machine).
 8. **Nice-to-haves, last**: Run on C64 in VICE 3DS (build the viewer `.prg` in the core, save it to the SD card, then start VICE with it if it can be launched with a file, else open it from VICE by hand). Cloud, if a way is found.
    - Acceptance (Run on C64): the `.prg` built on the console is byte-identical to the app's for the fixture project and shows the asset in VICE 3DS. Pro only.
+   - Run on C64 written (2026-12-20), waiting for a check on the console with VICE 3DS.
+     - Core: `native/core/run.c` ports the app's three viewer builders (sprites with the showcase, text charsets and maps, bitmap charsets and maps). The prebuilt stubs come from `src/emulator/stubs/*.gen.ts` as `core/stubs_data.c` (`tools/gen-stubs.mjs`, in `make gen`). `tools/gen-fixtures.ts` runs the app's builders on both fixture projects (103 cases: each sprite set with several selections, every animation and two backgrounds; each charset; each map from several starts, with rows and first row; cases the app refuses must return -1), and `tests/test_export.c` compares bytes.
+     - 3DS (`3ds/src/os/run_c64.c`): Run on C64 in each worksheet's menu (Pro). It builds the .prg for the sprite set (the selected sprite, or its pair's base, with the chosen animation and background), the charset, or the screen from the view's start (as the app), and saves a copy in Exports.
+     - VICE 3DS reads no command line, but at startup it autostarts the first `autostart.*` in `sdmc:/3ds/vice3DS-C64/default`, so the .prg is written there as `autostart.prg`. Then, if the user agrees, C64-Pad saves the project, exits and starts VICE: `3ds/vice3DS-C64/vice3DS-C64.3dsx` (or `3ds/vice3DS-C64.3dsx`) through Luma's homebrew loader (`hb:ldr`, as the Homebrew Launcher does), else the installed .cia (title 000400000FF4BA00) through the chainloader. With neither, it says where the .prg is.
+     - VICE would autostart the file each time it starts, so C64-Pad leaves a note (`C64-Pad/vice-autostart`) and deletes its autostart.prg the next time C64-Pad starts. Another `autostart.*` of the user's own in VICE's folder is pointed out, as VICE may pick it.
 
 #### 3DS open questions
 
-- Can C64-Pad start VICE 3DS with a `.prg` to autostart (Homebrew Launcher arguments or chainloading), or does the user open it from VICE?
+- Can C64-Pad start VICE 3DS with a `.prg` to autostart? Answered: VICE ignores arguments but autostarts `autostart.*` from its folder; C64-Pad writes that and starts VICE through hb:ldr or the chainloader (phase 8).
 - Cloud later: how, if at all.
 - Is autosave on by default? Decided by the phase 2 speed check.
