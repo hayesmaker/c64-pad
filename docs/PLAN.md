@@ -376,6 +376,8 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
 
 - Insert rows (2026-12-22), in the app, the 3DS and the Amiga: the reverse of Drop rows. As many blank rows as are selected come in at the selection; the selected rows and those above move up. Greyed out unless that many rows at the top hold only the blank char. Pins follow, through undo and redo. To test on the 2DS and in Amiberry.
 
+- Place sprites (2026-12-22), in the app: a tool on the Screen Worksheet that puts the project's sprites on a map, by char x, y, e.g. for enemy spawn positions. Kept with the map (`sprites`: id, setId, spriteId, x, y; no key when none, so still format 5) and moved by Drop rows, Insert rows and Resize. The shared C core keeps and moves them too, so the Amiga and 3DS don't lose them, but neither shows them yet. Not done: behaviours or other data per placed sprite, exports, Run on C64.
+
 #### 3DS open questions
 
 - Can C64-Pad start VICE 3DS with a `.prg` to autostart? Answered: VICE ignores arguments but autostarts `autostart.*` from its folder; C64-Pad writes that and starts VICE through hb:ldr or the chainloader (phase 8).

@@ -40,10 +40,12 @@ void c64_map_region_free(MapRegion *r);
 /* pasteRegion: top-left at (x, y); parts outside the map are dropped. */
 int c64_map_paste_region(JNode *map, const MapRegion *r, long x, long y);
 /* dropRows: rows y..y+count-1 out, the rows above move down, blank rows
-   come in at the top. */
+   come in at the top. Sprites placed on the map move with their rows (as in
+   insertRows and resize), or go with them. */
 int c64_map_drop_rows(JNode *map, long y, long count);
 /* canInsertRows: there are rows above y to push up, and the top `count`
-   rows, pushed off the map, hold only the blank char. */
+   rows, pushed off the map, hold only the blank char and
+   no placed sprites. */
 int c64_map_can_insert_rows(const JNode *map, long y, long count);
 /* insertRows, the reverse of dropRows: blank rows come in at y..y+count-1,
    the rows there and above move up. -1 when there's no room. */

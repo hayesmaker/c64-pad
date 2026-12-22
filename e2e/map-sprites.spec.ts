@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test'
+import { createProject, waitForAutosave } from './helpers'
+
+test('Place sprites puts sprites on the map, moves and removes them', async ({
+  page,
+}) => {
+  await createProject(page, 'Enemies')
+  await page.getByRole('link', { name: 'Map 1' }).click()
+
+  const map = page.getByRole('img', { name: 'Map Map 1, 40 by 25 characters' })
+  await expect(map).toBeVisible()
+  const box = (await map.boundingBox())!
+  const spot = (x: number, y: number) =>
+    [
+      box.x + ((x + 0.5) * box.width) / 40,
+      box.y + ((y + 0.5) * box.height) / 25,
+    ] as const
+  const click = (x: number, y: number) => page.mouse.click(...spot(x, y))
+  const bar = page.getByRole('toolbar', { name: 'Placed sprite' })
+
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  await expect(
+    page.getByRole('button', { name: 'Place Sprite 0' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('No sprites on this map yet.')).toBeVisible()
+
+  // Tap free cells: a sprite each, the last one selected.
+  await click(4, 6)
+  await expect(bar).toContainText('x 4, y 6')
+  await click(20, 12)
+  await expect(bar).toContainText('x 20, y 12')
+  await expect(page.getByText(/^2 on this map/)).toBeVisible()
+
+  // Any cell it covers selects it, and drags it by that cell.
+  await page.mouse.move(...spot(6, 8))
+  await page.mouse.down()
+  await expect(page.getByText(/^2 on this map/)).toBeVisible()
+  await page.mouse.move(...spot(11, 9), { steps: 5 })
+  await page.mouse.up()
+  await expect(bar).toContainText('x 9, y 7')
+
+  // The whole drag is one undo step.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(bar).toContainText('x 4, y 6')
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+
+  // It follows a dropped row under it.
+  await page.getByRole('button', { name: /^Select an area/ }).click()
+  await expect(bar).toBeHidden()
+  await click(30, 10)
+  await page.getByRole('button', { name: 'Drop row', exact: true }).click()
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  await click(9, 8)
+  await expect(bar).toContainText('x 9, y 8')
+
+  await page.keyboard.press('Delete')
+  await expect(page.getByText(/^1 on this map/)).toBeVisible()
+  await expect(bar).toBeHidden()
+
+  // Saved with the project.
+  await waitForAutosave(page)
+  await page.reload()
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  await expect(page.getByText(/^1 on this map/)).toBeVisible()
+  await click(21, 13)
+  await expect(bar).toContainText('x 20, y 12')
+  await bar.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByText('No sprites on this map yet.')).toBeVisible()
+})

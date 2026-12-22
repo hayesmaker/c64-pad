@@ -167,11 +167,55 @@ int c64_map_paste_region(JNode *map, const MapRegion *r, long x, long y) {
   return 1;
 }
 
+/* ---- sprites placed on the map (src/c64/map-sprites.ts): kept, and moved
+   with the cells they're on. */
+
+static JNode *map_sprites(const JNode *map) {
+  JNode *l = j_get(map, "sprites");
+  return l && l->type == J_ARRAY ? l : NULL;
+}
+
+static int sprite_cell(const JNode *s, long *x, long *y) {
+  return s->type == J_OBJECT && j_as_int(j_get(s, "x"), x) && j_as_int(j_get(s, "y"), y);
+}
+
+/* Rows from..to - 1 move by (dx, dy); then those outside w x h go. Returns 0
+   when out of memory. */
+static int move_sprites(JNode *map, long from, long to, long dx, long dy, long w, long h) {
+  JNode *l = map_sprites(map);
+  size_t i = 0;
+  if (!l) return 1;
+  while (i < l->u.arr.n) {
+    JNode *s = l->u.arr.items[i];
+    long x, y;
+    if (!sprite_cell(s, &x, &y)) {
+      i++;
+      continue;
+    }
+    if (y >= from && y < to) {
+      x += dx;
+      y += dy;
+      if (dx && !j_set(s, "x", j_int(x))) return 0;
+      if (dy && !j_set(s, "y", j_int(y))) return 0;
+    }
+    if (x < 0 || y < 0 || x >= w || y >= h) {
+      j_free(j_take_at(l, i));
+    } else {
+      i++;
+    }
+  }
+  if (l->u.arr.n == 0) j_remove(map, "sprites");
+  return 1;
+}
+
 int c64_map_drop_rows(JNode *map, long y, long count) {
   long w = c64_map_width(map), h = c64_map_height(map), i;
   uint16_t *cells = c64_map_cells(map), blank = (uint16_t)c64_map_blank(map);
   uint8_t *cc = c64_map_cell_colors(map);
   if (count < 1 || y < 0 || y + count > h) return -1;
+  /* the dropped rows' sprites go off the map, then the rows above move down */
+  if (!move_sprites(map, y, y + count, 0, h, w, h)) return 0;
+  if (!move_sprites(map, 0, y, 0, count, w, h)) return 0;
   memmove(cells + count * w, cells, (size_t)(y * w) * sizeof(uint16_t));
   for (i = 0; i < count * w; i++) cells[i] = blank;
   if (cc) {
@@ -184,9 +228,15 @@ int c64_map_drop_rows(JNode *map, long y, long count) {
 int c64_map_can_insert_rows(const JNode *map, long y, long count) {
   long w = c64_map_width(map), h = c64_map_height(map), blank = c64_map_blank(map), i;
   const uint16_t *cells = c64_map_cells(map);
+  const JNode *l = map_sprites(map);
+  size_t k;
   if (!cells || count < 1 || y < 1 || count > h || y > h - count) return 0;
   for (i = 0; i < count * w; i++) {
     if (cells[i] != blank) return 0;
+  }
+  for (k = 0; l && k < l->u.arr.n; k++) {
+    long sx, sy;
+    if (sprite_cell(l->u.arr.items[k], &sx, &sy) && sy < count) return 0;
   }
   return 1;
 }
@@ -196,6 +246,7 @@ int c64_map_insert_rows(JNode *map, long y, long count) {
   uint16_t *cells = c64_map_cells(map), blank = (uint16_t)c64_map_blank(map);
   uint8_t *cc = c64_map_cell_colors(map);
   if (!c64_map_can_insert_rows(map, y, count)) return -1;
+  if (!move_sprites(map, 0, y + count, 0, -count, w, c64_map_height(map))) return 0;
   memmove(cells, cells + count * w, (size_t)(y * w) * sizeof(uint16_t));
   for (i = y * w; i < (y + count) * w; i++) cells[i] = blank;
   if (cc) {
@@ -242,6 +293,13 @@ int c64_map_resize(JNode *map, long width, long height, long at_x, long at_y, lo
     long from = sy * ow, to = (sy + at_y) * width + at_x;
     memcpy(cells->u.words.p + to + sx0, old + from + sx0, (size_t)(sx1 - sx0) * sizeof(uint16_t));
     if (cc) memcpy(cc->u.bytes.p + (to + sx0) * 3, occ + (from + sx0) * 3, (size_t)(sx1 - sx0) * 3);
+  }
+  if (!move_sprites(map, 0, oh, at_x, at_y, width, height)) {
+    j_free(cells);
+    j_free(cc);
+    j_free(wn);
+    j_free(hn);
+    return 0;
   }
   /* all the allocations are done: the sets below replace existing keys */
   j_set(map, "width", wn);

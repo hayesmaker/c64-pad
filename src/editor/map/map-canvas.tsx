@@ -14,6 +14,7 @@ import type { GridView, ViewBounds } from '../view'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
 import type { Rgb } from '@/c64/palette'
+import type { PlacedImage } from './use-map-sprites'
 
 /** One C64 screen, for the heavy screen-boundary lines. */
 const SCREEN_W = 40
@@ -122,6 +123,8 @@ function ownColoursCache(charset: Charset, rgb: ReadonlyArray<Rgb>) {
   }
 }
 
+const NO_SPRITES: ReadonlyArray<PlacedImage> = []
+
 /**
  * The map on a canvas, drawn with its charset. Only visible cells are drawn,
  * so large maps (up to 1024 × 1024) stay fast. One pointer uses the tool; two
@@ -139,6 +142,9 @@ export function MapCanvas({
   hover,
   selection,
   tracing,
+  sprites = NO_SPRITES,
+  outlineSprites = false,
+  selectedSprite = null,
   pan = false,
   ...handlers
 }: {
@@ -158,6 +164,12 @@ export function MapCanvas({
   selection: CellRect | null
   /** Reference image over the map, or under its blank cells. */
   tracing?: GridTracing | null
+  /** Sprites placed on the map, drawn over it. */
+  sprites?: ReadonlyArray<PlacedImage>
+  /** Box every placed sprite, so dark ones show on a dark map. */
+  outlineSprites?: boolean
+  /** Id of the selected placed sprite. */
+  selectedSprite?: string | null
   /** Hand tool: one finger or the mouse drags the map. */
   pan?: boolean
 } & StrokeHandlers) {
@@ -299,6 +311,40 @@ export function MapCanvas({
     for (let y = Math.max(SCREEN_H, y0); y < y1; y++)
       if (y % SCREEN_H === 0) hline(y, '#706deb', 2)
 
+    // Placed sprites, whole pixels of the map scaled like its chars.
+    for (const s of sprites) {
+      const left = px(s.x, view.x)
+      const top = px(s.y, view.y)
+      const w = px(s.x + s.width / 8, view.x) - left
+      const h = px(s.y + s.height / 8, view.y) - top
+      if (left > frameW || top > frameH || left + w < 0 || top + h < 0) continue
+      if (s.image) ctx.drawImage(s.image, left, top, w, h)
+      const isSelected = s.id === selectedSprite
+      if (isSelected || outlineSprites || !s.image) {
+        ctx.strokeStyle = isSelected ? '#edf171' : 'rgba(255,255,255,0.55)'
+        ctx.lineWidth = isSelected ? 2 : 1
+        ctx.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1)
+      }
+      if (!s.image) {
+        ctx.beginPath()
+        ctx.moveTo(left, top)
+        ctx.lineTo(left + w, top + h)
+        ctx.moveTo(left + w, top)
+        ctx.lineTo(left, top + h)
+        ctx.stroke()
+      }
+      if (isSelected) {
+        // The cell its x, y is.
+        ctx.fillStyle = 'rgba(237,241,113,0.35)'
+        ctx.fillRect(
+          left,
+          top,
+          px(s.x + 1, view.x) - left,
+          px(s.y + 1, view.y) - top,
+        )
+      }
+    }
+
     const rect = (r: CellRect) =>
       [
         px(r.x, view.x),
@@ -338,6 +384,9 @@ export function MapCanvas({
     hover,
     selection,
     tracing,
+    sprites,
+    outlineSprites,
+    selectedSprite,
     charset.background,
     charset.mode,
     charset.attributes,

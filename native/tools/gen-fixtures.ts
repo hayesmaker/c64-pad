@@ -116,6 +116,14 @@ function fullProject() {
     screenColors: noise(1024, 10),
     attributes: noise(1024, 11, 16),
   })
+  // Sprites placed on two maps, one of them of a deleted sprite.
+  const placed = (id: string, spriteId: string, x: number, y: number) => ({
+    id,
+    setId: set.id,
+    spriteId,
+    x,
+    y,
+  })
   const textMap = createCharmap({
     name: 'Level 1',
     charsetId: text.id,
@@ -123,6 +131,13 @@ function fullProject() {
     height: 30,
     blank: 32,
     cells: Uint16Array.from(noise(48 * 30, 12)),
+    sprites: [
+      placed('place-1', base.id, 5, 9),
+      placed('place-2', walk[0].id, 6, 11),
+      placed('place-3', walk[1].id, 47, 27),
+      placed('place-4', 'deleted', 0, 29),
+      placed('place-5', walk[2].id, 20, 15),
+    ],
   })
   const ecmMap = createCharmap({
     name: 'ECM map',
@@ -138,6 +153,10 @@ function fullProject() {
     height: 20,
     cells: Uint16Array.from({ length: 64 * 20 }, (_, i) => (i * 7) % 1024),
     cellColors,
+    sprites: [
+      placed('place-6', walk[0].id, 63, 19),
+      placed('place-7', walk[0].id, 1, 3),
+    ],
   })
   const wide = createCharmap({
     name: 'Widest',

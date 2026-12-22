@@ -1,5 +1,7 @@
 import { MAX_BITMAP_TILES } from './charset'
 import { newId } from './ids'
+import { checkMapSprites, mapSprites, moveMapSprites } from './map-sprites'
+import type { MapSprite } from './map-sprites'
 
 export const MAX_MAP_SIZE = 1024
 /** Visible text screen. */
@@ -29,6 +31,8 @@ export interface Charmap {
    * Null until a cell is recoloured.
    */
   readonly cellColors: Uint8Array | null
+  /** Sprites placed on the map (see map-sprites.ts); no key when none. */
+  readonly sprites?: ReadonlyArray<MapSprite>
 }
 
 /** No colour set on the cell: the char's own shows. */
@@ -64,12 +68,14 @@ export function createCharmap(
   const width = init.width ?? SCREEN_WIDTH
   const height = init.height ?? SCREEN_HEIGHT
   checkSize(width, height)
+  const { sprites, ...rest } = init
+  const placed = checkMapSprites(sprites, { width, height })
   const map: Charmap = {
     id: newId(),
     name: 'Map',
     notes: '',
     blank: 0,
-    ...init,
+    ...(placed.length > 0 ? { ...init, sprites: placed } : rest),
     cells: toCells(init.cells, width * height, init.blank ?? 0),
     // Maps from before bitmap mode (format 3) have none.
     cellColors: init.cellColors ?? null,
@@ -138,7 +144,8 @@ export function setCell(
 /**
  * Rows y..y + count - 1 taken out: the rows above move down to fill the gap
  * and `count` new rows at the top get the blank char and no cell colours.
- * The map keeps its size.
+ * The map keeps its size. Placed sprites move with their row, and those whose
+ * top row is taken out go with it.
  */
 export function dropRows(map: Charmap, y: number, count = 1): Charmap {
   if (
@@ -165,13 +172,19 @@ export function dropRows(map: Charmap, y: number, count = 1): Charmap {
       (y + count) * w * 3,
     )
   }
-  return { ...map, cells, cellColors }
+  return moveMapSprites({ ...map, cells, cellColors }, map, (sx, sy) =>
+    sy < y
+      ? { x: sx, y: sy + count }
+      : sy < y + count
+        ? null
+        : { x: sx, y: sy },
+  )
 }
 
 /**
  * Whether `count` rows can be inserted at row y: there are rows above to
  * push up, and the top `count` rows, which are pushed off the map, hold only
- * the blank char.
+ * the blank char and no placed sprites.
  */
 export function canInsertRows(map: Charmap, y: number, count = 1): boolean {
   if (
@@ -183,7 +196,10 @@ export function canInsertRows(map: Charmap, y: number, count = 1): boolean {
   ) {
     return false
   }
-  return map.cells.subarray(0, count * map.width).every((c) => c === map.blank)
+  return (
+    map.cells.subarray(0, count * map.width).every((c) => c === map.blank) &&
+    mapSprites(map).every((s) => s.y >= count)
+  )
 }
 
 /**
@@ -207,13 +223,17 @@ export function insertRows(map: Charmap, y: number, count = 1): Charmap {
     cellColors.copyWithin(0, count * w * 3, end * 3)
     cellColors.fill(CELL_COLOR_NONE, y * w * 3, end * 3)
   }
-  return { ...map, cells, cellColors }
+  return moveMapSprites({ ...map, cells, cellColors }, map, (sx, sy) => ({
+    x: sx,
+    y: sy < y + count ? sy - count : sy,
+  }))
 }
 
 /**
  * Resize with the old content's top-left cell landing at `at` in the new map
  * (negative cuts columns or rows off the start). New cells get `fill` (the
- * blank char) and no cell colours. Default: content stays at the top left.
+ * blank char) and no cell colours. Placed sprites move with the content;
+ * those cut off are gone. Default: content stays at the top left.
  */
 export function resizeCharmap(
   map: Charmap,
@@ -247,7 +267,11 @@ export function resizeCharmap(
       (to + sx0) * 3,
     )
   }
-  return { ...map, width, height, cells, cellColors }
+  return moveMapSprites(
+    { ...map, width, height, cells, cellColors },
+    map,
+    (x, y) => ({ x: x + at.x, y: y + at.y }),
+  )
 }
 
 /** Which of a bitmap cell's colours: 1 (01), 2 (10) or 3 (11, colour RAM). */

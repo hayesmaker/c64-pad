@@ -2,6 +2,7 @@ import {
   BoxSelect,
   Ellipsis,
   Eraser,
+  Ghost,
   Grid3x3,
   Hand,
   PaintBucket,
@@ -37,6 +38,11 @@ const TOOLS = [
   ['colour', 'Colour cells (bitmap): set a cell’s own colours', Palette],
   ['pick', 'Pick a char from the map', Pipette],
   ['select', 'Select an area', BoxSelect],
+  [
+    'sprite',
+    'Place sprites: tap to put a sprite on the map, drag to move it',
+    Ghost,
+  ],
   ['pan', 'Hand: drag to move around the map', Hand],
   [
     'pin',
@@ -46,7 +52,7 @@ const TOOLS = [
 ] as const
 
 /** Small screens: these fold into the rail's "More" menu so the rail fits. */
-const FOLDED: ReadonlyArray<MapTool> = ['pan', 'pin']
+const FOLDED: ReadonlyArray<MapTool> = ['sprite', 'pan', 'pin']
 
 /** The Screen Worksheet's vertical tool bar. */
 export function MapToolRail({

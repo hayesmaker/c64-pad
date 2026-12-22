@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useStoredFlag } from './stored-flag'
 
 /**
  * Char attributes drawn over chars (charset sheet, Screen worksheet): a
@@ -49,23 +49,5 @@ export function drawAttribute(
 export function useShowAttributes(
   where: 'chars' | 'map',
 ): [boolean, (show: boolean) => void] {
-  const key = `c64pad:show-attributes:${where}`
-  const [show, setShow] = useState(() => {
-    try {
-      return localStorage.getItem(key) === '1'
-    } catch {
-      return false
-    }
-  })
-  return [
-    show,
-    (next: boolean) => {
-      setShow(next)
-      try {
-        localStorage.setItem(key, next ? '1' : '0')
-      } catch {
-        // Remembered for this page only.
-      }
-    },
-  ]
+  return useStoredFlag(`c64pad:show-attributes:${where}`, false)
 }

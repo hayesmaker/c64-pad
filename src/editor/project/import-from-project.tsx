@@ -3,6 +3,7 @@ import {
   importAssets,
   importCandidates,
   requiredCharsets,
+  requiredSpriteSets,
 } from '@/c64/import-assets'
 import { useCloud } from '@/cloud/use-cloud'
 import { IS_PRO } from '@/edition'
@@ -131,10 +132,20 @@ function ImportFromProject({
   const picks: Array<AssetPick> = candidates
     .filter((c) => picked.has(keyOf(c)))
     .map(({ kind, id }) => ({ kind, id }))
-  const needed = other ? requiredCharsets(project, other, picks) : new Set()
-  const count =
-    picks.filter((p) => !(p.kind === 'charsets' && needed.has(p.id))).length +
-    needed.size
+  /** What the ticked screens can't come without, by keyOf. */
+  const needed = new Set<string>(
+    other
+      ? [
+          ...[...requiredCharsets(project, other, picks)].map((id) =>
+            keyOf({ kind: 'charsets', id }),
+          ),
+          ...[...requiredSpriteSets(project, other, picks)].map((id) =>
+            keyOf({ kind: 'spriteSets', id }),
+          ),
+        ]
+      : [],
+  )
+  const count = picks.filter((p) => !needed.has(keyOf(p))).length + needed.size
 
   if (!source) {
     const cloudOnly = (cloud.summaries ?? []).filter((s) => s.id !== project.id)
@@ -195,7 +206,7 @@ function ImportFromProject({
               {KIND_LABEL[kind]}
             </legend>
             {items.map((c) => {
-              const auto = kind === 'charsets' && needed.has(c.id)
+              const auto = needed.has(keyOf(c))
               const checked = auto || picked.has(keyOf(c))
               return (
                 <label
