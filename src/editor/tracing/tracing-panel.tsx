@@ -187,10 +187,10 @@ function TracingSettingsView({
       </p>
 
       <Section label="Crop the image (px)">
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
           {(['top', 'bottom', 'left', 'right'] as const).map((edge) => (
-            <div key={edge} className="flex items-center gap-1.5">
-              <span className="w-11 text-[11px] text-muted-foreground capitalize">
+            <div key={edge} className="flex min-w-0 flex-col">
+              <span className="text-[11px] text-muted-foreground capitalize">
                 {edge}
               </span>
               <Stepper
@@ -251,7 +251,7 @@ function TracingSettingsView({
           <div
             role="group"
             aria-label="Anchor"
-            className="grid grid-cols-3 gap-[3px]"
+            className="grid grid-cols-[repeat(3,1.5rem)] gap-[3px]"
           >
             {ANCHORS.map((name, i) => (
               <button

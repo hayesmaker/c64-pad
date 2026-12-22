@@ -102,7 +102,9 @@ of its rows, so it **stands on the row below them**: put its box right on top of
 a platform and its feet touch it. (Expanded, it's 6 rows, in the same way.)
 
 If your game lines its sprites up differently, set **Sprite offset** in the
-left panel: pixels to the right (x) and down (y), from -32 to 32. It moves the
+left panel: pixels to the right (x) and down (y), from -32 to 32. Tap **−** or
+**+**, or hold it to keep going. To type a number, click it, or on a touch
+screen hold it and let go. The offset moves the
 picture of every placed sprite, on all the project's maps and in Run on C64.
 Their x, y in chars and their boxes stay the same. At 0, 0 they stand on the
 row below.
