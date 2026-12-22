@@ -29,6 +29,8 @@
 .const BMPAT    = CONFIG + 20       // word: bitmap address of the window
 .const MAPAT    = CONFIG + 22       // word: where the map's arrays start
 .const HIOFF    = CONFIG + 24       // word: high bytes array - MAPAT (0: none)
+.const HASSPR   = CONFIG + 26       // 1: with placed sprites
+.const SPRITES  = $1000             // map-sprites.asm: init, update
 .const TILES    = $4000             // up to 8 KB: 8 bytes per tile
 .const SCREEN   = $0400             // screen RAM; $d018 = $18
 .const BITMAP   = $2000
@@ -89,7 +91,10 @@ start:
         sta sy + 1
         lda #0
         sta delay
-        jsr draw
+        lda HASSPR
+        beq !+
+        jsr SPRITES
+!:      jsr draw
 
 mainloop:
 !:      lda $d012                   // once per frame
@@ -166,7 +171,8 @@ right:  lda sx + 1
 
 // Draw the window at (sx, sy): each cell's tile into the bitmap, its
 // colours into screen and colour RAM.
-draw:   lda #0                      // prod = sy * MAPW (16 bit)
+draw:   jsr sprites
+        lda #0                      // prod = sy * MAPW (16 bit)
         sta prod
         sta prod + 1
         lda sy
@@ -346,6 +352,22 @@ nextrow:
         lda hi + 1
         adc MAPW + 1
         sta hi + 1
+!:      rts
+
+// The sprites placed on the map (map-sprites.asm), if it has any: for this
+// scroll position, from the next frame on.
+sprites:
+        lda HASSPR
+        beq !+
+        lda sx
+        sta $02
+        lda sx + 1
+        sta $03
+        lda sy
+        sta $04
+        lda sy + 1
+        sta $05
+        jmp SPRITES + 3
 !:      rts
 
 sx:     .word 0

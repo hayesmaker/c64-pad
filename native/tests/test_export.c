@@ -1,6 +1,6 @@
 /*
  * Exports against the app: tools/gen-fixtures.ts runs the app's exporters
- * (src/export) on two projects and lists each output in export-index.txt;
+ * (src/export) on a few projects and lists each output in export-index.txt;
  * the C exporters must write the same bytes, and the same warnings.
  */
 #include <stdio.h>
@@ -15,12 +15,13 @@
 
 #define FIXTURES "tests/fixtures/"
 
-static JNode *projects[2];
-static const char *project_files[2] = {"full.out.c64pad", "exports.c64pad"};
+#define PROJECTS 3
+static JNode *projects[PROJECTS];
+static const char *project_files[PROJECTS] = {"full.out.c64pad", "exports.c64pad", "crowded.c64pad"};
 
 static JNode *project(const char *file) {
   int i;
-  for (i = 0; i < 2; i++) {
+  for (i = 0; i < PROJECTS; i++) {
     if (strcmp(file, project_files[i]) == 0) {
       if (!projects[i]) {
         char path[128], err[200];
@@ -91,6 +92,7 @@ void test_export(void) {
     strncpy(file, f[nf - 1], sizeof file - 1);
     file[sizeof file - 1] = 0;
     proj = project(f[0]);
+    CHECK(proj != NULL); /* a project this test doesn't know */
     if (!proj) continue;
     asset = atol(f[2]);
 #define CMD(s) (strcmp(f[1], s) == 0)
@@ -103,11 +105,12 @@ void test_export(void) {
         r = c64_run_charset(item(proj, "charsets", asset), &out);
       } else {
         const JNode *m = item(proj, "maps", asset);
-        long rows = -1, first = -1;
-        r = c64_run_map(m, c64_map_charset(proj, m), atoi(f[3]), atol(f[4]), atol(f[5]), &out, &rows, &first);
+        long rows = -1, first = -1, left = -1;
+        r = c64_run_map(m, c64_map_charset(proj, m), j_get(proj, "spriteSets"), atoi(f[3]), atol(f[4]),
+                        atol(f[5]), &out, &rows, &first, &left);
         if (r == 1) {
-          char tail[48];
-          int n = snprintf(tail, sizeof tail, "|%ld|%ld", rows, first);
+          char tail[64];
+          int n = snprintf(tail, sizeof tail, "|%ld|%ld|%ld", rows, first, left);
           export_buf_put(&out, tail, (size_t)n);
         }
       }
@@ -178,7 +181,11 @@ void test_export(void) {
   }
   CHECK(count > 150);
   free(index);
-  j_free(projects[0]);
-  j_free(projects[1]);
-  projects[0] = projects[1] = NULL;
+  {
+    int i;
+    for (i = 0; i < PROJECTS; i++) {
+      j_free(projects[i]);
+      projects[i] = NULL;
+    }
+  }
 }

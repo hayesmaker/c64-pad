@@ -109,9 +109,9 @@ that would push a sprite off the top.
 
 Turn off **Show with the other tools too** to hide them while you draw the map.
 
-Positions are saved in the project file. Run on C64 and the exports don't
-include placed sprites yet. The Amiga and 3DS versions keep them, but don't
-show them.
+Positions are saved in the project file. [Run on C64](08-run-and-export.md#run-on-c64)
+shows them on the map; the exports don't include them yet. The Amiga and 3DS
+versions keep them, but don't show them on their Screen Worksheets.
 
 ## The readout
 

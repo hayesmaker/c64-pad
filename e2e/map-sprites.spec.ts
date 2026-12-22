@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { createProject, waitForAutosave } from './helpers'
 
@@ -92,4 +93,21 @@ test('the tool rail folds what does not fit, and never runs off', async ({
   await expect(
     rail.getByRole('button', { name: 'Grid lines' }),
   ).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('Run on C64 brings the placed sprites along', async ({ page }) => {
+  await createProject(page, 'Run sprites')
+  await page.getByRole('link', { name: 'Map 1' }).click()
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  await page.getByRole('img', { name: /^Map Map 1/ }).click()
+  await expect(page.getByText(/^1 on this map/)).toBeVisible()
+  await page.getByRole('button', { name: 'Run & export' }).click()
+  await expect(page.getByText(/With its placed sprites/)).toBeVisible()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Save \.prg/ }).click()
+  const prg = await readFile(await (await download).path())
+  const at = (address: number) => prg[2 + address - 0x0801]
+  expect(at(0x0c00 + 26)).toBe(1) // the viewer shows sprites
+  expect(at(0x17c0)).toBe(1) // one of them
 })

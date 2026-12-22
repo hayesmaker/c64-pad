@@ -106,6 +106,8 @@ On a screen a cell can have colours of its own over its tile's (`cellColors`: th
 
 Run builds the bitmap in the viewer stub (`stubs/bitmap-viewer.asm`): tiles at $4000, then tile, screen RAM and colour RAM per cell from $4800; it redraws the window tile by tile (a few frames per step) when the joystick scrolls.
 
+Sprites placed on a map are shown by a third stub, `stubs/map-sprites.asm`, that both map viewers call when there are any: a raster multiplexer over the 8 hardware sprites, at $1000-$1fff, where the VIC can't see. The images go where it can: from $2800 with the map after them (text), or $0c40-$0fff (bitmap).
+
 ## Components (`src/components/worksheet/`)
 
 - `WorksheetLayout`: desk, sheet, header (breadcrumbs, title, actions), optional tabs

@@ -557,17 +557,27 @@ export function MapDesigner({
       {runExport && (
         <RunExportDialog
           title={map.name}
-          runSummary={
+          runSummary={[
             map.width <= 40 && map.height <= 25
               ? `Shows “${map.name}” on the C64 screen.`
-              : `Shows the screen of “${map.name}” (${map.width} × ${map.height}) in view on the worksheet; scroll with the arrow keys or the on-screen arrows (joystick port 2).`
-          }
+              : `Shows the screen of “${map.name}” (${map.width} × ${map.height}) in view on the worksheet; scroll with the arrow keys or the on-screen arrows (joystick port 2).`,
+            placed.images.some((s) => s.image)
+              ? 'With its placed sprites, up to 8 side by side.'
+              : '',
+          ]
+            .join(' ')
+            .trim()}
           onRun={() => {
-            const { prg, rows, firstRow } = mapViewerPrg(
+            const { prg, rows, firstRow, leftOut } = mapViewerPrg(
               map,
               charset,
               viewStart,
+              project.spriteSets,
             )
+            if (leftOut > 0)
+              showToast(
+                `${leftOut} placed sprite${leftOut === 1 ? '' : 's'} left out: too many for the C64 viewer’s memory`,
+              )
             setRunning({
               prg,
               title:

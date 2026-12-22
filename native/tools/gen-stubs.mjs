@@ -15,6 +15,7 @@ for (const [file, ident] of [
   ['sprite-viewer', 'c64_sprite_viewer_stub'],
   ['charmap-viewer', 'c64_charmap_viewer_stub'],
   ['bitmap-viewer', 'c64_bitmap_viewer_stub'],
+  ['map-sprites', 'c64_map_sprites_stub'],
 ]) {
   const ts = readFileSync(join(stubs, `${file}.gen.ts`), 'utf8')
   const b64 = /'([A-Za-z0-9+/=]+)'/.exec(ts)[1]

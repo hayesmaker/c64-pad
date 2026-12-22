@@ -31,6 +31,20 @@ In the emulator window:
 - **Restart** runs it again from the start.
 - **Close** (or **Esc**) goes back to the worksheet.
 
+Sprites [placed on the map](06-screens.md#placing-sprites) are shown too, as
+real C64 sprites, and scroll with it. That brings the C64's own limits:
+
+- **8 side by side.** The program uses the 8 hardware sprites again further
+  down the screen, but no more than 8 fit on the same rows. The rest are left
+  out. A sprite with an overlay counts as two.
+- **Two shared multicolours.** All sprites on the screen share them. If you
+  placed sprites from several sets, they all get the multicolours of the set
+  with the most sprites placed.
+- **Memory.** There's room for 128 placed sprites around the part you're
+  looking at, and for 96 different ones on a text map or 15 on a bitmap map.
+  C64-Pad tells you if some had to be left out. On a very big map, their
+  pictures also leave a little less room for the map itself.
+
 The emulator uses its own colour palette, so colours may look a little
 different from your project's [palette](02-projects.md#colour-palette).
 
