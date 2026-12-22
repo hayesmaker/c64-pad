@@ -91,11 +91,15 @@ enemy of a level starts.
 
 1. Choose the tool (a ghost, or in **More tools** on small screens). The left
    panel shows the project's sprites, a set at a time.
-2. Tap a sprite, then tap the map. The sprite's **top-left corner** goes on
-   the cell you tap. Keep your finger down to drag it into place.
+2. Tap a sprite, then tap the map. The cell you tap is the **top-left** of the ones
+   the sprite covers. Keep your finger down to drag it into place.
 3. Tap a placed sprite to select it, or drag it to move it. The bar at the
    bottom-left shows its name and its **x, y** in chars, from the map's
    top-left cell. **Remove** (or the Delete key) takes it off the map.
+
+A sprite is 21 pixels tall, a little less than 3 rows. It's drawn at the bottom
+of its rows, so it **stands on the row below them**: put its box right on top of
+a platform and its feet touch it. (Expanded, it's 6 rows, in the same way.)
 
 To put two sprites closer together than their own size, place the second one
 on free cells, then drag it over the first.

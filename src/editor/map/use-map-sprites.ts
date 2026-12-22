@@ -35,9 +35,10 @@ export interface PlacedImage {
   id: string
   x: number
   y: number
-  /** Its size in map pixels. */
+  /** Its size in map pixels, and how far down its cells it starts. */
   width: number
   height: number
+  top: number
   /** Null: the sprite was deleted. */
   image: HTMLCanvasElement | null
 }
@@ -126,9 +127,9 @@ export function useMapSprites(
       const key = `${s.setId}:${s.spriteId}`
       if (found && !drawn.has(key))
         drawn.set(key, spriteImage(found.set, found.sprite, rgb))
-      const { width, height } = spriteFootprint(found?.sprite ?? null)
+      const { width, height, top } = spriteFootprint(found?.sprite ?? null)
       const { id, x, y } = s
-      return { id, x, y, width, height, image: drawn.get(key) ?? null }
+      return { id, x, y, width, height, top, image: drawn.get(key) ?? null }
     })
   }, [placed, spriteSets, rgb])
 

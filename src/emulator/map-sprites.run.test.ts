@@ -77,7 +77,7 @@ function drawn(
   for (const [{ id }, x, y] of placings) {
     const sprite = findSprite(set, id)!
     const image = renderSprite(set, sprite)
-    const { width, height } = spriteFootprint(sprite)
+    const { width, height, top } = spriteFootprint(sprite)
     for (let py = 0; py < height; py++) {
       for (let px = 0; px < width; px++) {
         const c =
@@ -85,7 +85,7 @@ function drawn(
             Math.floor((py * 21) / height) * 24 + Math.floor((px * 24) / width)
           ]
         const cx = (x - sx) * 8 + px
-        const cy = (y - sy) * 8 + py
+        const cy = (y - sy) * 8 + top + py
         if (c >= 0 && cx >= 0 && cy >= 0 && cx < 320 && cy < 200)
           pixels[cy * 320 + cx] = c
       }

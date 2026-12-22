@@ -176,12 +176,19 @@ alldone:
         jmp done
 ypos:   cpx #25
         bcs alldone
-yok:    txa                         // y = row * 8 + 50 (over the top: 10-)
+yok:    lda FLG, y                  // y = row * 8 + 50, and down to the
+        and #4                      // bottom of its rows, to stand on the
+        beq !+                      // next: 3 lines, or 6 expanded
+        lda #3
+!:      clc
+        adc #53
+        sta scry
+        txa
         asl
         asl
         asl
         clc
-        adc #50
+        adc scry
         sta scry
 
         sec                         // column on screen: -5 to 39

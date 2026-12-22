@@ -84,6 +84,11 @@ describe('sprites placed on a map', () => {
       height: 21,
       cols: 6,
       rows: 3,
+      top: 3,
+    })
+    expect(spriteFootprint({ expandX: false, expandY: true })).toMatchObject({
+      rows: 6,
+      top: 6,
     })
     expect(mapSpriteAt(project, map, 4, 4)?.id).toBe('small')
     expect(mapSpriteAt(project, map, 7, 4)?.id).toBe('wide')

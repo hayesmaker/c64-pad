@@ -17,7 +17,10 @@ export interface MapSprite {
   readonly id: string
   readonly setId: string
   readonly spriteId: string
-  /** The map cell the sprite's top-left corner is on. */
+  /**
+   * The top-left map cell of those it covers. It stands on the row under
+   * them: see spriteFootprint's `top`.
+   */
   readonly x: number
   readonly y: number
 }
@@ -94,7 +97,7 @@ export function checkMapSprites(
   })
 }
 
-/** Place a sprite with its top-left corner on cell (x, y), on top. */
+/** Place a sprite with its top-left cell at (x, y), on top. */
 export function addMapSprite(
   map: Charmap,
   init: Omit<MapSprite, 'id'> & { id?: string },
@@ -139,17 +142,29 @@ export function placedSprite(
   return sprite ? { set, sprite } : null
 }
 
-/** A sprite's size on the map, in pixels and in (part) covered cells. */
+/**
+ * A sprite's size on the map, in pixels and in cells covered. Its height isn't
+ * whole cells: it goes at the bottom of them, `top` pixels down, so its feet
+ * are on the ground.
+ */
 export function spriteFootprint(
   sprite: Pick<Sprite, 'expandX' | 'expandY'> | null,
-): { width: number; height: number; cols: number; rows: number } {
+): {
+  width: number
+  height: number
+  cols: number
+  rows: number
+  top: number
+} {
   const width = SPRITE_RENDER_WIDTH * (sprite?.expandX ? 2 : 1)
   const height = SPRITE_HEIGHT * (sprite?.expandY ? 2 : 1)
+  const rows = Math.ceil(height / 8)
   return {
     width,
     height,
     cols: Math.ceil(width / 8),
-    rows: Math.ceil(height / 8),
+    rows,
+    top: rows * 8 - height,
   }
 }
 
