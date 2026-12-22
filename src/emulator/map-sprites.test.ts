@@ -25,8 +25,10 @@ const mapWith = (placed: Array<[ReturnType<typeof setOf>, number, number]>) =>
 describe('placed sprites for the C64 viewer', () => {
   it('are none when every one was deleted', () => {
     const set = setOf(1, 2)
-    expect(placedForViewer(mapWith([]), [set], 0, 9)).toBeNull()
-    expect(placedForViewer(mapWith([[set, 5, 0]]), [set], 0, 9)).toBeNull()
+    expect(placedForViewer(mapWith([]), { spriteSets: [set] }, 0, 9)).toBeNull()
+    expect(
+      placedForViewer(mapWith([[set, 5, 0]]), { spriteSets: [set] }, 0, 9),
+    ).toBeNull()
   })
 
   it('go by row, each picture once, in the colours most of them use', () => {
@@ -36,7 +38,7 @@ describe('placed sprites for the C64 viewer', () => {
       [a, 1, 2],
       [b, 0, 5],
     ])
-    const v = placedForViewer(map, [a, b], 0, 9)!
+    const v = placedForViewer(map, { spriteSets: [a, b] }, 0, 9)!
     expect(v.placed.map((p) => [p.y, p.base.image])).toEqual([
       [2, 0],
       [5, 1],
@@ -56,7 +58,7 @@ describe('placed sprites for the C64 viewer', () => {
         y,
       ]),
     )
-    const v = placedForViewer(map, [set], 100, 9)!
+    const v = placedForViewer(map, { spriteSets: [set] }, 100, 9)!
     expect([v.placed[0].y, v.placed.at(-1)!.y, v.leftOut]).toEqual([
       36, 163, 72,
     ])
@@ -66,7 +68,7 @@ describe('placed sprites for the C64 viewer', () => {
       [set, 2, 2],
       [set, 0, 3],
     ])
-    const two = placedForViewer(three, [set], 0, 2)!
+    const two = placedForViewer(three, { spriteSets: [set] }, 0, 2)!
     expect(two.placed.map((p) => p.y)).toEqual([0, 1, 3])
     expect(two.leftOut).toBe(1)
   })

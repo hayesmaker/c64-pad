@@ -3,6 +3,8 @@ import { mapSprites, placedSprite } from '@/c64/map-sprites'
 import { SPRITE_BYTES, SPRITE_STRIDE } from '@/c64/sprite'
 import { findSprite } from '@/c64/sprite-set'
 import { mapSpritesPrg } from './stubs/map-sprites.gen'
+import { NO_OFFSET } from '@/c64/project'
+import type { Project, SpriteOffset } from '@/c64/project'
 import type { Charmap } from '@/c64/charmap'
 import type { Sprite } from '@/c64/sprite'
 import type { SpriteSet } from '@/c64/sprite-set'
@@ -15,6 +17,9 @@ export const MAP_SPRITES = {
   /** Bytes per table: one per placed sprite. */
   MAX_PLACED: 128,
 } as const
+
+/** What the viewers need of the project. */
+export type SpriteSource = Pick<Project, 'spriteSets' | 'spriteOffset'>
 
 /** The tables, in order. */
 const TABLE = {
@@ -51,6 +56,8 @@ export interface ViewerSprites {
   /** The multicolours, which all hardware sprites share. */
   multicolor1: number
   multicolor2: number
+  /** Pixels to move them all by. */
+  offset: SpriteOffset
   /** Placed sprites that don't fit the viewer's memory. */
   leftOut: number
 }
@@ -63,7 +70,7 @@ export interface ViewerSprites {
  */
 export function placedForViewer(
   map: Charmap,
-  spriteSets: ReadonlyArray<SpriteSet>,
+  { spriteSets, spriteOffset = NO_OFFSET }: SpriteSource,
   startY: number,
   maxImages: number,
 ): ViewerSprites | null {
@@ -116,6 +123,7 @@ export function placedForViewer(
     placed,
     multicolor1: colours?.multicolor1 ?? 0,
     multicolor2: colours?.multicolor2 ?? 0,
+    offset: spriteOffset,
     leftOut: all.length - placed.length,
   }
 }
@@ -135,9 +143,25 @@ export function writeMapSprites(
   const shown = sprites.placed.filter(
     (s) => s.y >= firstRow && s.y < firstRow + rows,
   )
+  // The offset, as whole cells and up to 7 pixels right and down.
+  const cellsX = Math.floor(sprites.offset.x / 8)
+  const cellsY = Math.floor(sprites.offset.y / 8)
+  const right = sprites.offset.x - cellsX * 8
+  const down = sprites.offset.y - cellsY * 8
   prg.set(base64ToBytes(mapSpritesPrg).subarray(2), at(MAP_SPRITES.LOAD))
   prg.set(
-    [shown.length, sprites.multicolor1, sprites.multicolor2],
+    [
+      shown.length,
+      sprites.multicolor1,
+      sprites.multicolor2,
+      24 + right,
+      53 + down,
+      // First columns and rows that reach into the screen: normal, expanded.
+      right ? -3 : -2,
+      right ? -6 : -5,
+      down ? -3 : -2,
+      down ? -6 : -5,
+    ],
     at(MAP_SPRITES.CONFIG),
   )
   shown.forEach(({ x, y, base, overlay }, i) => {
@@ -145,9 +169,11 @@ export function writeMapSprites(
       prg[at(MAP_SPRITES.TABLES + TABLE[table] * MAP_SPRITES.MAX_PLACED + i)] =
         value
     }
-    const row = y - firstRow
-    put('xLo', x & 0xff)
-    put('xHi', x >> 8)
+    // May be negative: 16-bit two's complement.
+    const column = x + cellsX
+    const row = y - firstRow + cellsY
+    put('xLo', column & 0xff)
+    put('xHi', column >> 8)
     put('yLo', row & 0xff)
     put('yHi', row >> 8)
     put('pointer', imagesAt / 64 + base.image)

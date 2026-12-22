@@ -174,6 +174,7 @@ function fullProject() {
       spriteSets: [set, empty],
       charsets: [text, mc, ecm, bitmap],
       maps: [textMap, ecmMap, bitmapMap, wide],
+      spriteOffset: { x: 3, y: -8 },
     },
     NOW,
   )
@@ -273,6 +274,7 @@ ok('bom-crlf', '﻿' + fullText.replace(/\n/g, '\r\n'))
   r.project.spriteSets[0].animations[0].extraAnim = { nested: { a: 1 } }
   r.project.charsets[0].extraCharset = 'kept'
   r.project.maps[0].extraMap = { $words: 'AQACAA==' }
+  r.project.spriteOffset = { x: 33, y: 0 } // too far: dropped
   ok('extras', pretty(r))
 }
 
@@ -1864,6 +1866,7 @@ cell 1 0 0 0
       return createProject(
         {
           name: 'Crowded',
+          spriteOffset: { x: -11, y: 5 },
           spriteSets: sets,
           charsets: [text, tiles],
           maps: [
@@ -1912,12 +1915,7 @@ cell 1 0 0 0
         ]
         for (const [has, x, y] of starts) {
           run(file, 'run-map', i, [has, x, y], () => {
-            const r = cv.mapViewerPrg(
-              map,
-              cs,
-              has ? { x, y } : undefined,
-              p.spriteSets,
-            )
+            const r = cv.mapViewerPrg(map, cs, has ? { x, y } : undefined, p)
             // rows, firstRow and leftOut ride along at the end, after the program
             const tail = new TextEncoder().encode(
               `|${r.rows}|${r.firstRow}|${r.leftOut}`,

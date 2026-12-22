@@ -4,8 +4,7 @@ import { charsetRegisters, exportCharColors } from '@/export/chars'
 import { charmapViewerPrg } from './stubs/charmap-viewer.gen'
 import { bitmapCharsetViewerPrg, bitmapMapViewerPrg } from './bitmap-viewer'
 import { placedForViewer, writeMapSprites } from './map-sprites'
-import type { ViewerSprites } from './map-sprites'
-import type { SpriteSet } from '@/c64/sprite-set'
+import type { SpriteSource, ViewerSprites } from './map-sprites'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
 import type { C64Color } from '@/c64/palette'
@@ -161,13 +160,12 @@ export function mapViewerPrg(
   map: Charmap,
   cs: Charset,
   start?: { x: number; y: number },
-  spriteSets: ReadonlyArray<SpriteSet> = [],
+  project: SpriteSource = { spriteSets: [] },
 ): { prg: Uint8Array; rows: number; firstRow: number; leftOut: number } {
-  if (cs.mode === 'bitmap')
-    return bitmapMapViewerPrg(map, cs, start, spriteSets)
+  if (cs.mode === 'bitmap') return bitmapMapViewerPrg(map, cs, start, project)
   const sprites = placedForViewer(
     map,
-    spriteSets,
+    project,
     start?.y ?? 0,
     CHARMAP_VIEWER.MAX_IMAGES,
   )

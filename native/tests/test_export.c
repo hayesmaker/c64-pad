@@ -106,7 +106,7 @@ void test_export(void) {
       } else {
         const JNode *m = item(proj, "maps", asset);
         long rows = -1, first = -1, left = -1;
-        r = c64_run_map(m, c64_map_charset(proj, m), j_get(proj, "spriteSets"), atoi(f[3]), atol(f[4]),
+        r = c64_run_map(m, c64_map_charset(proj, m), proj, atoi(f[3]), atol(f[4]),
                         atol(f[5]), &out, &rows, &first, &left);
         if (r == 1) {
           char tail[64];

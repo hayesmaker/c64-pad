@@ -169,7 +169,7 @@ void run_on_c64(void) {
     if (asset) {
       map_view_start(&x, &y);
       height = c64_map_height(asset);
-      r = c64_run_map(asset, c64_map_charset(app.project, asset), j_get(app.project, "spriteSets"), 1, x, y, &prg,
+      r = c64_run_map(asset, c64_map_charset(app.project, asset), app.project, 1, x, y, &prg,
                       &rows, &first, &left_out);
     }
   }

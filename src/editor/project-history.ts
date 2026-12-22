@@ -32,7 +32,8 @@ const notify = () => {
 export function sameProject(a: Project, b: Project): boolean {
   return (
     a === b ||
-    (Object.keys(a) as Array<keyof Project>).every(
+    // Both ways round: some fields are only there when set.
+    (Object.keys({ ...a, ...b }) as Array<keyof Project>).every(
       (k) => k === 'updatedAt' || a[k] === b[k],
     )
   )

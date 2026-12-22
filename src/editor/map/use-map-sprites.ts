@@ -19,7 +19,8 @@ import { usePalette } from '@/components/c64/palette-context'
 import type { Charmap } from '@/c64/charmap'
 import type { MapSprite } from '@/c64/map-sprites'
 import type { Rgb } from '@/c64/palette'
-import type { Project } from '@/c64/project'
+import { NO_OFFSET } from '@/c64/project'
+import type { Project, SpriteOffset } from '@/c64/project'
 import type { Sprite } from '@/c64/sprite'
 import type { SpriteSet } from '@/c64/sprite-set'
 import type { MapHistory } from './use-map-strokes'
@@ -39,6 +40,8 @@ export interface PlacedImage {
   width: number
   height: number
   top: number
+  /** The project's offset: moves the picture only, not its cells. */
+  offset: SpriteOffset
   /** Null: the sprite was deleted. */
   image: HTMLCanvasElement | null
 }
@@ -119,7 +122,7 @@ export function useMapSprites(
 
   const { rgb } = usePalette()
   const placed = map.sprites
-  const { spriteSets } = project
+  const { spriteSets, spriteOffset: offset = NO_OFFSET } = project
   const images = useMemo<Array<PlacedImage>>(() => {
     const drawn = new Map<string, HTMLCanvasElement>()
     return (placed ?? []).map((s) => {
@@ -129,9 +132,10 @@ export function useMapSprites(
         drawn.set(key, spriteImage(found.set, found.sprite, rgb))
       const { width, height, top } = spriteFootprint(found?.sprite ?? null)
       const { id, x, y } = s
-      return { id, x, y, width, height, top, image: drawn.get(key) ?? null }
+      const image = drawn.get(key) ?? null
+      return { id, x, y, width, height, top, offset, image }
     })
-  }, [placed, spriteSets, rgb])
+  }, [placed, spriteSets, offset, rgb])
 
   return {
     choice,

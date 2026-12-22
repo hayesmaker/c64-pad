@@ -37,10 +37,10 @@ int c64_run_charset(const JNode *cs, ExportBuf *out);
 
 /* mapViewerPrg: the map from (start_x, start_y) (its top-left cell; with
    has_start 0, the top-left screen), scrolling with joystick port 2, with the
-   sprites placed on it (from sprite_sets, the project's; NULL for none).
+   sprites placed on it (from the project's sets and spriteOffset; NULL for none).
    *rows and *first_row say which rows fit in the C64's memory, *left_out how
    many placed sprites don't (each may be NULL). */
-int c64_run_map(const JNode *map, const JNode *cs, const JNode *sprite_sets, int has_start, long start_x,
+int c64_run_map(const JNode *map, const JNode *cs, const JNode *project, int has_start, long start_x,
                 long start_y, ExportBuf *out, long *rows, long *first_row, long *left_out);
 
 #endif

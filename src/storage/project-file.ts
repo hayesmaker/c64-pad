@@ -1,6 +1,11 @@
 import { createCharmap } from '@/c64/charmap'
 import { createCharset } from '@/c64/charset'
-import { PROJECT_VERSION, checkIntegrity, checkMapCodes } from '@/c64/project'
+import {
+  PROJECT_VERSION,
+  checkIntegrity,
+  checkMapCodes,
+  readSpriteOffset,
+} from '@/c64/project'
 import { createSprite } from '@/c64/sprite'
 import { createSpriteSet } from '@/c64/sprite-set'
 import { LEGACY_PALETTE_ID, isPaletteId } from '@/c64/palette'
@@ -118,6 +123,7 @@ function validateProject(
   p: Partial<Project> & Pick<Project, 'spriteSets' | 'charsets' | 'maps'>,
 ): Project {
   try {
+    const spriteOffset = readSpriteOffset(p.spriteOffset)
     const project: Project = {
       version: PROJECT_VERSION,
       id: String(p.id),
@@ -137,6 +143,7 @@ function validateProject(
       ),
       charsets: p.charsets.map((cs) => createCharset(cs)),
       maps: p.maps.map((m) => createCharmap(m)),
+      ...(spriteOffset && { spriteOffset }),
     }
     checkIntegrity(project)
     checkMapCodes(project)

@@ -14,6 +14,7 @@ import {
   renameAsset,
   setMapCharset,
   setProjectPalette,
+  setSpriteOffset,
   touchProject,
   updateAsset,
 } from './project'
@@ -37,6 +38,20 @@ describe('project', () => {
     expect(setProjectPalette(p, 'pepto').palette).toBe('pepto')
     expect(setProjectPalette(p, 'c64hq')).toBe(p)
     expect(() => setProjectPalette(p, 'nope' as 'pepto')).toThrow(ModelError)
+  })
+
+  it('moves placed sprites by an offset, with no key when 0, 0', () => {
+    const p = createProject()
+    expect(setSpriteOffset(p, { x: 0, y: 0 })).toBe(p)
+    const moved = setSpriteOffset(p, { x: -4, y: 3 })
+    expect(moved.spriteOffset).toEqual({ x: -4, y: 3 })
+    expect(setSpriteOffset(moved, { x: -4, y: 3 })).toBe(moved)
+    expect(setSpriteOffset(p, { x: 99, y: -99 }).spriteOffset).toEqual({
+      x: 32,
+      y: -32,
+    })
+    expect(setSpriteOffset(moved, { x: 0, y: 0 })).toEqual(p)
+    expect('spriteOffset' in setSpriteOffset(moved, { x: 0, y: 0 })).toBe(false)
   })
 
   it('rejects maps pointing at missing charsets', () => {

@@ -12,5 +12,8 @@ describe('sameProject', () => {
     expect(sameProject(p, saved)).toBe(true)
     expect(sameProject(p, { ...p, name: 'Renamed' })).toBe(false)
     expect(sameProject(p, { ...p, maps: [] })).toBe(false)
+    const moved = { ...p, spriteOffset: { x: 1, y: 0 } }
+    expect(sameProject(p, moved)).toBe(false)
+    expect(sameProject(moved, p)).toBe(false)
   })
 })

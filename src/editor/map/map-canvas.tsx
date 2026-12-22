@@ -318,9 +318,17 @@ export function MapCanvas({
       const w = px(s.x + s.width / 8, view.x) - left
       // The box is its cells; the sprite is at the bottom of them.
       const h = px(s.y + (s.top + s.height) / 8, view.y) - top
-      const imageTop = px(s.y + s.top / 8, view.y)
-      if (left > frameW || top > frameH || left + w < 0 || top + h < 0) continue
-      if (s.image) ctx.drawImage(s.image, left, imageTop, w, top + h - imageTop)
+      if (s.image) {
+        const [ox, oy] = [s.x + s.offset.x / 8, s.y + (s.top + s.offset.y) / 8]
+        const [ix, iy] = [px(ox, view.x), px(oy, view.y)]
+        ctx.drawImage(
+          s.image,
+          ix,
+          iy,
+          px(ox + s.width / 8, view.x) - ix,
+          px(oy + s.height / 8, view.y) - iy,
+        )
+      }
       const isSelected = s.id === selectedSprite
       if (isSelected || outlineSprites || !s.image) {
         ctx.strokeStyle = isSelected ? '#edf171' : 'rgba(255,255,255,0.55)'

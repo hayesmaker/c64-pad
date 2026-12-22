@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Trash2, X } from 'lucide-react'
 import { mapSprites, placedSprite } from '@/c64/map-sprites'
+import { NO_OFFSET } from '@/c64/project'
 import { frameSprites } from '@/c64/sprite-set'
 import { Note } from '@/components/report'
 import { Field } from '@/components/worksheet/field'
@@ -13,10 +14,11 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { Stepper } from '../stepper'
 import { Thumb } from '../sprite/sprite-strip'
 import type { Charmap } from '@/c64/charmap'
 import type { MapSprite } from '@/c64/map-sprites'
-import type { Project } from '@/c64/project'
+import type { Project, SpriteOffset } from '@/c64/project'
 import type { SpriteChoice } from './use-map-sprites'
 
 /** The sprites to place on the map, a set at a time. */
@@ -25,6 +27,7 @@ export function SpritePicker({
   map,
   choice,
   onChoose,
+  onOffset,
   showAlways,
   onShowAlways,
 }: {
@@ -33,6 +36,8 @@ export function SpritePicker({
   /** Null: the project has no sprites. */
   choice: SpriteChoice | null
   onChoose: (choice: SpriteChoice) => void
+  /** Change the project's offset for placed sprites. */
+  onOffset: (offset: SpriteOffset) => void
   /** Show placed sprites with the other tools too. */
   showAlways: boolean
   onShowAlways: (show: boolean) => void
@@ -44,6 +49,7 @@ export function SpritePicker({
     project.spriteSets.find((s) => s.id === choice?.setId) ??
     project.spriteSets.at(0)
   const placed = mapSprites(map)
+  const offset = project.spriteOffset ?? NO_OFFSET
   const missing = placed.filter((s) => !placedSprite(project, s)).length
   return (
     <>
@@ -116,6 +122,28 @@ export function SpritePicker({
           from the project: shown as a crossed box.
         </Note>
       )}
+      <div
+        className="flex flex-col gap-1"
+        title="Moves the picture of every placed sprite, on all the project's maps, to line them up as your game does. Their x, y stay the same. 0, 0: feet on the row under them."
+      >
+        <span className="text-xs text-muted-foreground">
+          Sprite offset (px) · all maps
+        </span>
+        <div className="grid grid-cols-[auto_1fr_auto_1fr] items-center gap-1.5">
+          <span className="text-[11px] text-muted-foreground">x</span>
+          <Stepper
+            label="Sprite offset x"
+            value={offset.x}
+            onChange={(x) => onOffset({ ...offset, x })}
+          />
+          <span className="text-[11px] text-muted-foreground">y</span>
+          <Stepper
+            label="Sprite offset y"
+            value={offset.y}
+            onChange={(y) => onOffset({ ...offset, y })}
+          />
+        </div>
+      </div>
       <label className="flex items-center gap-2 text-xs">
         <input
           type="checkbox"

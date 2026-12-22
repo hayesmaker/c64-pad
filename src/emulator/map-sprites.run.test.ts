@@ -70,6 +70,7 @@ function drawn(
   sx: number,
   sy: number,
   placings: Array<Placing>,
+  offset = { x: 0, y: 0 },
 ) {
   const pixels = Array.from(
     renderCharmap(map, cs, { x: sx, y: sy, width: 40, height: 25 }).pixels,
@@ -84,8 +85,8 @@ function drawn(
           image[
             Math.floor((py * 21) / height) * 24 + Math.floor((px * 24) / width)
           ]
-        const cx = (x - sx) * 8 + px
-        const cy = (y - sy) * 8 + top + py
+        const cx = (x - sx) * 8 + offset.x + px
+        const cy = (y - sy) * 8 + offset.y + top + py
         if (c >= 0 && cx >= 0 && cy >= 0 && cx < 320 && cy < 200)
           pixels[cy * 320 + cx] = c
       }
@@ -141,7 +142,12 @@ describe('placed sprites on the emulator', () => {
     'look as in the app on a %s map',
     async (mode) => {
       const s = scene(80, 60, every, mode)
-      const { prg, leftOut } = mapViewerPrg(s.map, s.cs, { x: 4, y: 5 }, [set])
+      const { prg, leftOut } = mapViewerPrg(
+        s.map,
+        s.cs,
+        { x: 4, y: 5 },
+        { spriteSets: [set] },
+      )
       expect(leftOut).toBe(0)
       const c64 = await runPrg(prg)
       expect(differences(c64, drawn(s, 4, 5, every))).toEqual(NONE)
@@ -165,6 +171,40 @@ describe('placed sprites on the emulator', () => {
     60000,
   )
 
+  it.each([
+    { x: 3, y: 4 },
+    { x: -5, y: -3 },
+    { x: 32, y: -32 },
+    { x: -32, y: 31 },
+    { x: 0, y: 8 },
+  ])(
+    'moves them all by the project’s offset $x, $y',
+    async (offset) => {
+      // Some at the map's edges, where the offset takes them past it.
+      const more: Array<Placing> = [
+        ...every,
+        [plain, 0, 11],
+        [big, 0, 24],
+        [hires, 1, 0],
+      ]
+      const s = scene(80, 60, more)
+      for (const start of [
+        { x: 0, y: 0 },
+        { x: 4, y: 5 },
+      ]) {
+        const { prg } = mapViewerPrg(s.map, s.cs, start, {
+          spriteSets: [set],
+          spriteOffset: offset,
+        })
+        const c64 = await runPrg(prg)
+        expect(
+          differences(c64, drawn(s, start.x, start.y, more, offset)),
+        ).toEqual(NONE)
+      }
+    },
+    60000,
+  )
+
   it('uses the 8 hardware sprites again down the screen', async () => {
     const rows = [0, 6, 12, 18]
     const many = rows.flatMap((y, r) =>
@@ -175,7 +215,9 @@ describe('placed sprites on the emulator', () => {
       ]),
     )
     const s = scene(40, 25, many)
-    const c64 = await runPrg(mapViewerPrg(s.map, s.cs, undefined, [set]).prg)
+    const c64 = await runPrg(
+      mapViewerPrg(s.map, s.cs, undefined, { spriteSets: [set] }).prg,
+    )
     // Every frame, not just one: no flicker.
     for (let i = 0; i < 50; i++) {
       expect(differences(c64, drawn(s, 0, 0, many))).toEqual(NONE)
@@ -186,7 +228,9 @@ describe('placed sprites on the emulator', () => {
   it('leaves out what is more than 8 side by side', async () => {
     const row = Array.from({ length: 10 }, (_, i): Placing => [plain, i * 4, 8])
     const s = scene(40, 25, row)
-    const c64 = await runPrg(mapViewerPrg(s.map, s.cs, undefined, [set]).prg)
+    const c64 = await runPrg(
+      mapViewerPrg(s.map, s.cs, undefined, { spriteSets: [set] }).prg,
+    )
     expect(differences(c64, drawn(s, 0, 0, row.slice(0, 8)))).toEqual(NONE)
   }, 30000)
 })

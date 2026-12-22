@@ -101,6 +101,12 @@ A sprite is 21 pixels tall, a little less than 3 rows. It's drawn at the bottom
 of its rows, so it **stands on the row below them**: put its box right on top of
 a platform and its feet touch it. (Expanded, it's 6 rows, in the same way.)
 
+If your game lines its sprites up differently, set **Sprite offset** in the
+left panel: pixels to the right (x) and down (y), from -32 to 32. It moves the
+picture of every placed sprite, on all the project's maps and in Run on C64.
+Their x, y in chars and their boxes stay the same. At 0, 0 they stand on the
+row below.
+
 To put two sprites closer together than their own size, place the second one
 on free cells, then drag it over the first.
 

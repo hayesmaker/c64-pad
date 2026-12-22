@@ -37,6 +37,12 @@
 .const COUNT    = CONFIG + 0        // placed sprites, up to 128
 .const MC1      = CONFIG + 1        // $d025
 .const MC2      = CONFIG + 2        // $d026
+.const XADD     = CONFIG + 3        // x of column 0: 24, and up to 7 more
+.const YADD     = CONFIG + 4        // y of row 0: 53, and up to 7 more
+.const MINX     = CONFIG + 5        // first column that reaches in (-3 or -2)
+.const MINXE    = CONFIG + 6        // the same, expanded (-6 or -5)
+.const MINY     = CONFIG + 7        // and rows
+.const MINYE    = CONFIG + 8
 
 // Placed sprites, sorted by row: 128 bytes per table.
 .const XLO      = $1b00             // map column
@@ -153,7 +159,7 @@ next:   ldy idx
         lda FLG, y
         ora OFLG, y
         sta flags
-        sec                         // row on screen: -5 to 24 is in view
+        sec                         // row on screen: MINY to 24 is in view
         lda YLO, y
         sbc PSY
         tax
@@ -166,22 +172,22 @@ next:   ldy idx
         lda flags                   // above: its 21 or 42 lines reach in
         and #4
         beq !+
-        cpx #$fb
+        cpx MINYE
         bcc next
         bcs yok
-!:      cpx #$fe
+!:      cpx MINY
         bcc next
         bcs yok
 alldone:
         jmp done
 ypos:   cpx #25
         bcs alldone
-yok:    lda FLG, y                  // y = row * 8 + 50, and down to the
+yok:    lda FLG, y                  // y = row * 8 + YADD: 50, and down to the
         and #4                      // bottom of its rows, to stand on the
         beq !+                      // next: 3 lines, or 6 expanded
         lda #3
 !:      clc
-        adc #53
+        adc YADD
         sta scry
         txa
         asl
@@ -190,8 +196,10 @@ yok:    lda FLG, y                  // y = row * 8 + 50, and down to the
         clc
         adc scry
         sta scry
+        cmp #250                    // moved down past the screen
+        bcs jnext2
 
-        sec                         // column on screen: -5 to 39
+        sec                         // column on screen: MINX to 39
         lda XLO, y
         sbc PSX
         tax
@@ -203,17 +211,18 @@ yok:    lda FLG, y                  // y = row * 8 + 50, and down to the
         lda flags
         and #2
         beq !+
-        cpx #$fb
-        bcc next
+        cpx MINXE
+        bcc jnext2
         bcs xneg
-!:      cpx #$fe
-        bcc next
-xneg:   txa                         // x = column * 8 + 24
+!:      cpx MINX
+        bcs xneg
+jnext2: jmp next
+xneg:   txa                         // x = column * 8 + XADD
         asl
         asl
         asl
         clc
-        adc #24
+        adc XADD
         ldx #0
         bcs xset                    // 0 or more
         sbc #7                      // below 0: from 504 down (carry clear: 8)
@@ -231,7 +240,7 @@ xpos:   cpx #40
         asl
         asl
         clc
-        adc #24
+        adc XADD
         bcc xset
         inx
 xset:   sta scrx

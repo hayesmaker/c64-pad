@@ -3,6 +3,7 @@ import { RUN_ON_C64 } from '@/edition'
 import { Maximize2, MonitorPlay, PanelLeft, Redo2, Undo2 } from 'lucide-react'
 import { placedSprite, mapSpriteAt, spriteFootprint } from '@/c64/map-sprites'
 import { canInsertRows, copyRegion, fillRect, setMapBlank } from '@/c64/charmap'
+import { setSpriteOffset } from '@/c64/project'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
 import { Breadcrumbs } from '@/components/worksheet/breadcrumbs'
 import { EdgeTabs } from '@/components/worksheet/edge-tabs'
@@ -346,6 +347,7 @@ export function MapDesigner({
       map={map}
       choice={placed.choice}
       onChoose={placed.choose}
+      onOffset={(at) => session.update((p) => setSpriteOffset(p, at))}
       showAlways={showSprites}
       onShowAlways={setShowSprites}
     />
@@ -572,7 +574,7 @@ export function MapDesigner({
               map,
               charset,
               viewStart,
-              project.spriteSets,
+              project,
             )
             if (leftOut > 0)
               showToast(

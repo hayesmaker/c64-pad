@@ -111,3 +111,30 @@ test('Run on C64 brings the placed sprites along', async ({ page }) => {
   expect(at(0x0c00 + 26)).toBe(1) // the viewer shows sprites
   expect(at(0x17c0)).toBe(1) // one of them
 })
+
+test('the sprite offset is for the whole project and is saved', async ({
+  page,
+}) => {
+  await createProject(page, 'Offsets')
+  await page.getByRole('link', { name: 'Map 1' }).click()
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  await page.getByRole('img', { name: /^Map Map 1/ }).click()
+  const y = page.getByRole('textbox', { name: 'Sprite offset y' })
+  await expect(y).toHaveValue('0')
+  await page.getByRole('button', { name: 'Sprite offset y minus 1' }).click()
+  await expect(y).toHaveValue('-1')
+  await page.getByRole('textbox', { name: 'Sprite offset x' }).fill('5')
+  await waitForAutosave(page)
+  await page.reload()
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  await expect(y).toHaveValue('-1')
+
+  // And Run on C64 uses it: 5 right, and 1 up is a row up and 7 down.
+  await page.getByRole('button', { name: 'Run & export' }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Save \.prg/ }).click()
+  const prg = await readFile(await (await download).path())
+  const at = (address: number) => prg[2 + address - 0x0801]
+  expect([at(0x17c3), at(0x17c4)]).toEqual([24 + 5, 53 + 7])
+})

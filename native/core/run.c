@@ -379,6 +379,7 @@ typedef struct ViewerSprites {
   Placed placed[MS_MAX_PLACED]; /* sorted by row */
   int nplaced;
   int mc1, mc2;
+  long off_x, off_y; /* pixels to move them all by */
   long left_out;
 } ViewerSprites;
 
@@ -392,9 +393,11 @@ static int image_index(const ViewerSprites *v, const JNode *sprite) {
 
 /* placedForViewer: 1 with *out (to free), or NULL there for none; 0 when out
    of memory. */
-static int placed_for_viewer(const JNode *map, const JNode *sets, long start_y, int max_images,
+static int placed_for_viewer(const JNode *map, const JNode *project, long start_y, int max_images,
                              ViewerSprites **out) {
   const JNode *list = j_get(map, "sprites");
+  const JNode *sets = project ? j_get(project, "spriteSets") : NULL;
+  const JNode *offset = project ? j_get(project, "spriteOffset") : NULL;
   size_t i, k, nsets;
   long n = 0, above = 0, from, j;
   int most = 0;
@@ -452,6 +455,10 @@ static int placed_for_viewer(const JNode *map, const JNode *sets, long start_y, 
     v->placed[v->nplaced++] = p;
   }
   v->left_out = n - v->nplaced;
+  if (offset) {
+    v->off_x = c64_int(offset, "x", 0);
+    v->off_y = c64_int(offset, "y", 0);
+  }
   free(all);
   /* the multicolours of the set most of them are from */
   for (k = 0; k < nsets; k++) {
@@ -471,20 +478,26 @@ static int placed_for_viewer(const JNode *map, const JNode *sets, long start_y, 
   return 1;
 }
 
+/* Math.floor(n / 8) */
+static long cells_of(long n) { return n >= 0 ? n / 8 : -((-n + 7) / 8); }
+
 /* writeMapSprites */
 static void write_map_sprites(uint8_t *prg, const ViewerSprites *v, long images_at, long first_row, long rows) {
   int i, n = 0;
+  long cells_x = cells_of(v->off_x), cells_y = cells_of(v->off_y);
+  long right = v->off_x - cells_x * 8, down = v->off_y - cells_y * 8;
   memcpy(prg + AT(MS_LOAD), c64_map_sprites_stub + 2, c64_map_sprites_stub_len - 2);
   for (i = 0; i < v->nplaced; i++) {
     const Placed *p = &v->placed[i];
-    long row = p->y - first_row;
+    long row = p->y - first_row, column = p->x + cells_x;
     int layer;
     if (row < 0 || row >= rows) continue;
+    row += cells_y; /* may be negative: 16-bit two's complement */
 #define PUT(table, value) (prg[AT(MS_TABLES + (table) * MS_MAX_PLACED + n)] = (uint8_t)(value))
-    PUT(0, p->x & 0xff);
-    PUT(1, p->x >> 8);
+    PUT(0, column & 0xff);
+    PUT(1, column < 0 ? 0xff : column >> 8);
     PUT(2, row & 0xff);
-    PUT(3, row >> 8);
+    PUT(3, row < 0 ? 0xff : row >> 8);
     for (layer = 0; layer < (p->overlay ? 2 : 1); layer++) {
       VFrame f = frame_of(layer ? p->overlay_image : p->image, layer ? p->overlay : p->sprite);
       PUT(4 + layer * 3, images_at / 64 + f.sprite);
@@ -497,6 +510,12 @@ static void write_map_sprites(uint8_t *prg, const ViewerSprites *v, long images_
   prg[AT(MS_CONFIG)] = (uint8_t)n;
   prg[AT(MS_CONFIG + 1)] = (uint8_t)v->mc1;
   prg[AT(MS_CONFIG + 2)] = (uint8_t)v->mc2;
+  prg[AT(MS_CONFIG + 3)] = (uint8_t)(24 + right);
+  prg[AT(MS_CONFIG + 4)] = (uint8_t)(53 + down);
+  prg[AT(MS_CONFIG + 5)] = right ? 0xfd : 0xfe;
+  prg[AT(MS_CONFIG + 6)] = right ? 0xfa : 0xfb;
+  prg[AT(MS_CONFIG + 7)] = down ? 0xfd : 0xfe;
+  prg[AT(MS_CONFIG + 8)] = down ? 0xfa : 0xfb;
   for (i = 0; i < v->nimages; i++) {
     const uint8_t *d = c64_sprite_data(v->images[i]);
     if (d) memcpy(prg + AT(images_at + i * 64), d, 63);
@@ -735,14 +754,14 @@ int c64_run_charset(const JNode *cs, ExportBuf *out) {
   return build_charmap(cs, &v, out, NULL, NULL);
 }
 
-int c64_run_map(const JNode *map, const JNode *cs, const JNode *sprite_sets, int has_start, long start_x,
+int c64_run_map(const JNode *map, const JNode *cs, const JNode *project, int has_start, long start_x,
                 long start_y, ExportBuf *out, long *rows, long *first_row, long *left_out) {
   long w = c64_map_width(map), h = c64_map_height(map), i;
   const uint16_t *cells = c64_map_cells(map);
   int r;
   ViewerSprites *sprites;
   if (!cells || w < 1 || h < 1) return -1;
-  if (!placed_for_viewer(map, sprite_sets, has_start ? start_y : 0,
+  if (!placed_for_viewer(map, project, has_start ? start_y : 0,
                          c64_charset_mode(cs) == CS_BITMAP ? BM_MAX_IMAGES : CM_MAX_IMAGES, &sprites))
     return 0;
   if (left_out) *left_out = sprites ? sprites->left_out : 0;

@@ -37,6 +37,8 @@ real C64 sprites, and scroll with it. That brings the C64's own limits:
 - **8 side by side.** The program uses the 8 hardware sprites again further
   down the screen, but no more than 8 fit on the same rows. The rest are left
   out. A sprite with an overlay counts as two.
+- **Overlaps.** Where two sprites overlap, the one in front isn't always the
+  one in front on the worksheet.
 - **Two shared multicolours.** All sprites on the screen share them. If you
   placed sprites from several sets, they all get the multicolours of the set
   with the most sprites placed.
