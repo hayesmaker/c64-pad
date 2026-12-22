@@ -67,3 +67,29 @@ test('Place sprites puts sprites on the map, moves and removes them', async ({
   await bar.getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('No sprites on this map yet.')).toBeVisible()
 })
+
+test('the tool rail folds what does not fit, and never runs off', async ({
+  page,
+}) => {
+  await createProject(page, 'Rail')
+  await page.getByRole('link', { name: 'Map 1' }).click()
+  const rail = page.getByRole('toolbar', { name: 'Map tools' })
+  const more = rail.getByRole('button', { name: 'More tools' })
+  for (const height of [900, 720, 668, 640, 610]) {
+    await page.setViewportSize({ width: 1066, height })
+    await expect
+      .poll(async () => {
+        const last = (await rail.getByRole('button').last().boundingBox())!
+        const box = (await rail.boundingBox())!
+        return last.y + last.height <= box.y + box.height + 0.5
+      })
+      .toBe(true)
+  }
+  await more.click()
+  await page.getByRole('menuitemcheckbox', { name: 'Grid lines' }).click()
+  await page.setViewportSize({ width: 1066, height: 900 })
+  await expect(more).toBeHidden()
+  await expect(
+    rail.getByRole('button', { name: 'Grid lines' }),
+  ).toHaveAttribute('aria-pressed', 'false')
+})

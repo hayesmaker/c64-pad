@@ -26,6 +26,8 @@ import { useCompact } from '@/lib/compact'
 import { ToolButton, zoomLabel } from '../grid-parts'
 import { CharIcon } from './map-brush'
 import { hex } from '../hex'
+import { useElementSize } from '../use-element-size'
+import { foldRail } from './rail-fold'
 import { COL_HEADER_H } from './map-rulers'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
@@ -51,10 +53,10 @@ const TOOLS = [
   ],
 ] as const
 
-/** Small screens: these fold into the rail's "More" menu so the rail fits. */
-const FOLDED: ReadonlyArray<MapTool> = ['sprite', 'pan', 'pin']
-
-/** The Screen Worksheet's vertical tool bar. */
+/**
+ * The Screen Worksheet's vertical tool bar. Buttons that don't fit its
+ * height fold into a "More tools" menu.
+ */
 export function MapToolRail({
   tool,
   onTool,
@@ -83,114 +85,119 @@ export function MapToolRail({
   onZoom: () => void
 }) {
   const compact = useCompact()
+  const [railRef, rail] = useElementSize()
+  const top = COL_HEADER_H + 2
   const tools = TOOLS.filter(
     ([value]) => value !== 'colour' || charset.mode === 'bitmap',
   )
+  const folded: ReadonlySet<string> = foldRail(
+    tools.map(([value]) => value),
+    rail.height - top,
+    compact,
+  )
+  const foldedTools = tools.filter(([value]) => folded.has(value))
   const blankLabel = `Blank char: ${hex(map.blank)} (fills new cells; Erase writes it)`
-  if (compact) {
-    const folded = tools.filter(([value]) => FOLDED.includes(value))
-    return (
-      <div
-        role="toolbar"
-        aria-label="Map tools"
-        aria-orientation="vertical"
-        className="flex shrink-0 flex-col gap-1"
-        style={{ paddingTop: COL_HEADER_H + 2 }}
-      >
-        {tools
-          .filter(([value]) => !FOLDED.includes(value))
-          .map(([value, label, Icon]) => (
-            <ToolButton
-              key={value}
-              label={label}
-              pressed={tool === value}
-              onClick={() => onTool(value)}
-            >
-              <Icon />
-            </ToolButton>
-          ))}
+  const attributesLabel = 'Char attributes (shown over the map)'
+  return (
+    <div
+      ref={railRef}
+      role="toolbar"
+      aria-label="Map tools"
+      aria-orientation="vertical"
+      className="flex min-h-0 shrink-0 flex-col gap-1"
+      style={{ paddingTop: top }}
+    >
+      {tools
+        .filter(([value]) => !folded.has(value))
+        .map(([value, label, Icon]) => (
+          <ToolButton
+            key={value}
+            label={label}
+            pressed={tool === value}
+            onClick={() => onTool(value)}
+          >
+            <Icon />
+          </ToolButton>
+        ))}
+      {!folded.has('blank') && (
+        <ToolButton label={blankLabel} onClick={onBlank}>
+          <CharIcon charset={charset} code={map.blank} />
+        </ToolButton>
+      )}
+      {folded.size > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <ToolButton label="More tools" pressed={FOLDED.includes(tool)}>
+            <ToolButton label="More tools" pressed={folded.has(tool)}>
               <Ellipsis />
             </ToolButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="end" className="w-64">
-            <DropdownMenuRadioGroup
-              value={tool}
-              onValueChange={(v) => onTool(v as MapTool)}
-            >
-              {folded.map(([value, label, Icon]) => (
-                <DropdownMenuRadioItem key={value} value={value}>
-                  <Icon aria-hidden="true" /> {label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onBlank}>
-              <CharIcon charset={charset} code={map.blank} /> {blankLabel}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={showGrid}
-              onCheckedChange={onToggleGrid}
-            >
-              Grid lines
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={showAttributes}
-              onCheckedChange={onToggleAttributes}
-            >
-              Char attributes (shown over the map)
-            </DropdownMenuCheckboxItem>
+            {foldedTools.length > 0 && (
+              <>
+                <DropdownMenuRadioGroup
+                  value={tool}
+                  onValueChange={(v) => onTool(v as MapTool)}
+                >
+                  {foldedTools.map(([value, label, Icon]) => (
+                    <DropdownMenuRadioItem key={value} value={value}>
+                      <Icon aria-hidden="true" /> {label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {folded.has('blank') && (
+              <>
+                <DropdownMenuItem onSelect={onBlank}>
+                  <CharIcon charset={charset} code={map.blank} /> {blankLabel}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {folded.has('grid') && (
+              <DropdownMenuCheckboxItem
+                checked={showGrid}
+                onCheckedChange={onToggleGrid}
+              >
+                Grid lines
+              </DropdownMenuCheckboxItem>
+            )}
+            {folded.has('attributes') && (
+              <DropdownMenuCheckboxItem
+                checked={showAttributes}
+                onCheckedChange={onToggleAttributes}
+              >
+                {attributesLabel}
+              </DropdownMenuCheckboxItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+      {!(folded.has('grid') && folded.has('attributes')) && (
+        <div
+          aria-hidden="true"
+          className="mx-1.5 my-1 h-px shrink-0 bg-rule-soft"
+        />
+      )}
+      {!folded.has('grid') && (
         <ToolButton
-          label={
-            zoom !== 1 ? 'Reset zoom (pinch to zoom)' : 'Zoom in (or pinch)'
-          }
-          pressed={zoom !== 1}
-          onClick={onZoom}
+          label="Grid lines"
+          pressed={showGrid}
+          onClick={onToggleGrid}
         >
-          <span className="font-mono text-[11px] font-medium">
-            {zoomLabel(zoom)}
-          </span>
+          <Grid3x3 />
         </ToolButton>
-      </div>
-    )
-  }
-  return (
-    <div
-      role="toolbar"
-      aria-label="Map tools"
-      aria-orientation="vertical"
-      className="flex shrink-0 flex-col gap-1"
-      style={{ paddingTop: COL_HEADER_H + 2 }}
-    >
-      {tools.map(([value, label, Icon]) => (
+      )}
+      {!folded.has('attributes') && (
         <ToolButton
-          key={value}
-          label={label}
-          pressed={tool === value}
-          onClick={() => onTool(value)}
+          label={attributesLabel}
+          pressed={showAttributes}
+          onClick={onToggleAttributes}
         >
-          <Icon />
+          <Tags />
         </ToolButton>
-      ))}
-      <ToolButton label={blankLabel} onClick={onBlank}>
-        <CharIcon charset={charset} code={map.blank} />
-      </ToolButton>
-      <div aria-hidden="true" className="mx-1.5 my-1 h-px bg-rule-soft" />
-      <ToolButton label="Grid lines" pressed={showGrid} onClick={onToggleGrid}>
-        <Grid3x3 />
-      </ToolButton>
-      <ToolButton
-        label="Char attributes (shown over the map)"
-        pressed={showAttributes}
-        onClick={onToggleAttributes}
-      >
-        <Tags />
-      </ToolButton>
+      )}
       <ToolButton
         label={zoom !== 1 ? 'Reset zoom (pinch to zoom)' : 'Zoom in (or pinch)'}
         pressed={zoom !== 1}

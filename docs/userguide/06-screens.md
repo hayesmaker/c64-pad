@@ -40,8 +40,8 @@ between CHARS and SCREEN as you work.
 | `1×`                  | **Zoom**            | At 1× it zooms in to 2×; when zoomed, it goes back to 1×.                                              |
 
 Zoom and pan as on the other grids: pinch and two-finger drag, or the mouse
-wheel (Shift + wheel pans sideways, Alt + wheel up and down). On small
-screens some tools fold into **More tools**.
+wheel (Shift + wheel pans sideways, Alt + wheel up and down). Buttons that
+don't fit the height of the screen fold into **More tools** (**…**).
 
 ## The brush
 
@@ -89,7 +89,7 @@ To go back to a single char, tap one in the brush panel or use **Pick**.
 The **Place sprites** tool marks where sprites go on a map, such as where each
 enemy of a level starts.
 
-1. Choose the tool (a ghost; under **More tools** on small screens). The left
+1. Choose the tool (a ghost, or in **More tools** on small screens). The left
    panel shows the project's sprites, a set at a time.
 2. Tap a sprite, then tap the map. The sprite's **top-left corner** goes on
    the cell you tap. Keep your finger down to drag it into place.
