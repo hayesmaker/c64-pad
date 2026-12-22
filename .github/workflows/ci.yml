@@ -75,7 +75,7 @@ jobs:
           path: amiga/build/amiga/C64-Pad
           retention-days: 14
 
-  3ds:
+  n3ds: # job ids cannot start with a digit
     runs-on: ubuntu-latest
     defaults:
       run:

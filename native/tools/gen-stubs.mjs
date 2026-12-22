@@ -21,7 +21,12 @@ for (const [file, ident] of [
   const bytes = Buffer.from(b64, 'base64')
   const rows = []
   for (let i = 0; i < bytes.length; i += 16)
-    rows.push('  ' + [...bytes.subarray(i, i + 16)].map((b) => `0x${b.toString(16).padStart(2, '0')},`).join(' '))
+    rows.push(
+      '  ' +
+        [...bytes.subarray(i, i + 16)]
+          .map((b) => `0x${b.toString(16).padStart(2, '0')},`)
+          .join(' '),
+    )
   out += `
 const size_t ${ident}_len = ${bytes.length};
 const unsigned char ${ident}[${bytes.length}] = {
