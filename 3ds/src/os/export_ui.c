@@ -53,12 +53,6 @@ enum Format {
 #define MAX_FORMATS 9
 #define BASE_MAX 96
 
-#if EDITION_PRO
-#define PRO_LABEL(s) s
-#else
-#define PRO_LABEL(s) s " (Pro)"
-#endif
-
 typedef struct Ex {
   int kind;
   const JNode *asset, *cs; /* cs: the charset (a map's own) */

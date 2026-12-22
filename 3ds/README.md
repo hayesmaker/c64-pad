@@ -66,6 +66,11 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
 - Export... in each worksheet's menu saves to 3ds/C64-Pad/Exports on the
   SD card. Imports (the project menu) read .ctm, .kla and .koa files from
   3ds/C64-Pad/Imports (or Exports).
+- Run on C64 (Pro) in each worksheet's menu saves a viewer .prg to
+  3ds/C64-Pad/Exports, leaves it for VICE 3DS to autostart
+  (3ds/vice3DS-C64/default/autostart.prg), then closes C64-Pad and starts
+  VICE (3ds/vice3DS-C64/vice3DS-C64.3dsx, or the installed .cia). C64-Pad
+  deletes the autostart file the next time it starts.
 - Tracing paper (Pro): Menu > Tracing... on the sprite and screen pages
   loads a PNG, JPEG, BMP or GIF from 3ds/C64-Pad/Pictures and shows it on
   the grid or the screen (and its navigator): show/hide, over or under the
@@ -88,4 +93,5 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
   system keyboard. `files.c`: the SD card, settings and the projects folder.
   `project.c`: new, open, save, rename, delete, close. `pages.c`: the
   projects and project pages, settings and the menu. `trace.c`: tracing
-  paper (pictures by `third_party/stb_image.h`, public domain).
+  paper (pictures by `third_party/stb_image.h`, public domain). `run_c64.c`:
+  Run on C64 in VICE 3DS.

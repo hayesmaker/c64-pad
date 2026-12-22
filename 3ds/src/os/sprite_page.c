@@ -816,7 +816,7 @@ static void sprite_menu(void) {
   ITEM(M_HEX, SV.hex ? "Data bytes in decimal" : "Data bytes in hex");
   ITEM(M_TRACE, "Tracing...");
   ITEM(M_EXPORT, "Export...");
-  ITEM(M_RUN_C64, "Run on C64");
+  ITEM(M_RUN_C64, PRO_LABEL("Run on C64"));
   ITEM(M_SAVE, "Save project");
   ITEM(M_SETTINGS, "Settings");
 #undef ITEM

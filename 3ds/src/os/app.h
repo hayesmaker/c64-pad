@@ -32,6 +32,12 @@
 int free_limit_ok(int count, const char *what);
 /* 1 in Pro; in Free, says `feature` comes with Pro and returns 0. */
 int pro_gate(const char *feature);
+/* A Pro feature's menu text: marked "(Pro)" in Free. */
+#if EDITION_PRO
+#define PRO_LABEL(s) s
+#else
+#define PRO_LABEL(s) s " (Pro)"
+#endif
 
 typedef enum PageId { PAGE_LIST, PAGE_PROJECT, PAGE_SPRITES, PAGE_CHARS, PAGE_MAP } PageId;
 

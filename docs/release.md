@@ -89,7 +89,7 @@ don't count. On the 3DS they're the `.c64pad` files in
 | SpritePad, CharPad, Koala, PNG exports                   | ✓   | ✓ (no PNG)         | ✓ (no PNG)         |
 | Aseprite, CharPad, Koala imports                         | ✓   | ✓ (CharPad, Koala) | ✓ (CharPad, Koala) |
 | Tracing paper                                            | ✓   | ✓                  | ✓                  |
-| Run on C64                                               | ✓   |                    |                    |
+| Run on C64                                               | ✓   |                    | ✓ (in VICE 3DS)    |
 | Bitmap charsets past 256 tiles (Add 256)                 | ✓   | ✓                  | ✓                  |
 | Merging charsets                                         | ✓   |                    |                    |
 | Cloud saving (Google Drive, Dropbox, DigitalOcean Space) | ✓   |                    |                    |
@@ -105,7 +105,7 @@ Chosen when building, so what is off is left out (`src/edition.ts`):
 | Setting    | Web / Android                                                         | Amiga and 3DS                                |
 | ---------- | --------------------------------------------------------------------- | -------------------------------------------- |
 | Edition    | `VITE_EDITION=free` or `pro` (default `pro`)                          | `make EDITION=free` or `pro` (default `pro`) |
-| Run on C64 | `VITE_RUN_ON_C64=0` leaves it out, with the emulator and its C64 ROMs | (no emulator)                                |
+| Run on C64 | `VITE_RUN_ON_C64=0` leaves it out, with the emulator and its C64 ROMs | (no built-in emulator)                       |
 
 Development builds (`npm run dev`, `npm run android:run`, `make deploy`) are
 Pro with everything on.
