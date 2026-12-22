@@ -13,9 +13,16 @@
 
 /*
  * Small screens: handhelds like the Retroid Pocket (about 640×456 CSS px) and
- * phones. Keep in step with COMPACT_QUERY in src/lib/compact.ts.
+ * phones. Keep in step with src/lib/compact.ts, which sets data-roomy while it's
+ * only the on-screen keyboard that makes the screen small.
  */
-@custom-variant compact (@media (max-height: 600px), (max-width: 700px));
+@custom-variant compact {
+  @media (max-height: 600px), (max-width: 700px) {
+    :where(html:not([data-roomy])) & {
+      @slot;
+    }
+  }
+}
 
 * {
   box-sizing: border-box;

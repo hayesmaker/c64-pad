@@ -80,3 +80,37 @@ test('with a mouse, click a number to type', async ({ page }) => {
     .press('Enter')
   await expect(y).toHaveValue('5')
 })
+
+test('the keyboard opening keeps the field being typed in', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1066, height: 668 })
+  await createProject(page, 'Keyboard')
+  await page.getByRole('link', { name: 'Map 1' }).click()
+  await page.getByRole('button', { name: /^Place sprites/ }).click()
+  const y = page.getByRole('textbox', { name: 'Sprite offset y' })
+  // Only in the full layout's panel.
+  const mapSize = page.getByText(/^Map size/)
+  await expect(mapSize).toBeVisible()
+  await y.focus()
+  // What Android does to the page: less height, the same width.
+  await page.setViewportSize({ width: 1066, height: 376 })
+  await expect(y).toBeFocused()
+  await expect(y).toBeInViewport({ ratio: 1 })
+  // The page itself stays put.
+  await expect(
+    page.getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeInViewport({ ratio: 1 })
+  await page.waitForTimeout(300)
+  await page.keyboard.type('-9')
+  await expect(y).toHaveValue('-9')
+  await expect(mapSize).toBeAttached()
+
+  // Closed with Back: done typing.
+  await page.setViewportSize({ width: 1066, height: 668 })
+  await expect(y).not.toBeFocused()
+
+  // Not typing: a window that small gets the compact layout.
+  await page.setViewportSize({ width: 1066, height: 376 })
+  await expect(mapSize).toBeHidden()
+})

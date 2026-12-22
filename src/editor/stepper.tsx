@@ -86,7 +86,7 @@ export function Stepper({
         <input
           ref={input}
           aria-label={label}
-          inputMode="text"
+          inputMode="numeric"
           value={draft ?? String(value)}
           onFocus={(e) => {
             setTyping(true)
