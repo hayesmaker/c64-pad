@@ -150,6 +150,7 @@ static struct NewMenu new_menus[] = {
     {NM_ITEM, (STRPTR) "Selection as brush (B)", NULL, 0, 0, (APTR)M_MAP_SEL_BRUSH},
     {NM_ITEM, (STRPTR) "Clear selection (Del)", NULL, 0, 0, (APTR)M_MAP_SEL_CLEAR},
     {NM_ITEM, (STRPTR) "Drop selected rows", NULL, 0, 0, (APTR)M_MAP_SEL_DROP},
+    {NM_ITEM, (STRPTR) "Insert rows at selection", NULL, 0, 0, (APTR)M_MAP_SEL_INSERT},
     {NM_ITEM, NM_BARLABEL, NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR) "Grid on/off (G)", NULL, 0, 0, (APTR)M_MAP_GRID},
     {NM_ITEM, (STRPTR) "Rulers on/off (R)", NULL, 0, 0, (APTR)M_MAP_RULERS},

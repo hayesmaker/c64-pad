@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { dropRows, resizeCharmap } from '@/c64/charmap'
+import { dropRows, insertRows, resizeCharmap } from '@/c64/charmap'
 import type { Charmap } from '@/c64/charmap'
 
 /**
@@ -36,32 +36,42 @@ export function shiftBetween(
   return null
 }
 
-/** Row drops, kept like `shifts` so pins can follow through undo and redo. */
+/**
+ * Row drops and inserts, kept like `shifts` so pins can follow through undo
+ * and redo.
+ */
 const drops = new WeakMap<
   Charmap,
-  { from: Charmap; y: number; count: number }
+  { from: Charmap; y: number; count: number; insert: boolean }
 >()
 
 export interface RowDrop {
   y: number
   count: number
-  /** Going back: the dropped rows' places are made again (undo). */
+  /** The other way: places are made for rows (a drop undone, or an insert). */
   undo: boolean
 }
 
 /** Drop rows y..y + count - 1; the rows above move down (see dropRows). */
 export function dropMapRows(map: Charmap, y: number, count: number): Charmap {
   const next = dropRows(map, y, count)
-  drops.set(next, { from: map, y, count })
+  drops.set(next, { from: map, y, count, insert: false })
   return next
 }
 
-/** The row drop going from `prev` to `next`, either way. */
+/** Insert blank rows y..y + count - 1; the rows move up (see insertRows). */
+export function insertMapRows(map: Charmap, y: number, count: number): Charmap {
+  const next = insertRows(map, y, count)
+  drops.set(next, { from: map, y, count, insert: true })
+  return next
+}
+
+/** The row drop (or insert) going from `prev` to `next`, either way. */
 export function rowDropBetween(prev: Charmap, next: Charmap): RowDrop | null {
   const forward = drops.get(next)
-  if (forward?.from === prev) return { ...pick(forward), undo: false }
+  if (forward?.from === prev) return { ...pick(forward), undo: forward.insert }
   const back = drops.get(prev)
-  if (back?.from === next) return { ...pick(back), undo: true }
+  if (back?.from === next) return { ...pick(back), undo: !back.insert }
   return null
 }
 
@@ -69,7 +79,7 @@ const pick = ({ y, count }: { y: number; count: number }) => ({ y, count })
 
 /**
  * Calls `onShift` when the shown map's content moves (resize, undo, redo),
- * and `onDrop` when rows are dropped (or that undone or redone).
+ * and `onDrop` when rows are dropped or inserted (or that undone or redone).
  */
 export function useMapShift(
   map: Charmap,

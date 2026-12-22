@@ -169,6 +169,48 @@ export function dropRows(map: Charmap, y: number, count = 1): Charmap {
 }
 
 /**
+ * Whether `count` rows can be inserted at row y: there are rows above to
+ * push up, and the top `count` rows, which are pushed off the map, hold only
+ * the blank char.
+ */
+export function canInsertRows(map: Charmap, y: number, count = 1): boolean {
+  if (
+    !Number.isInteger(y) ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    y < 1 ||
+    y + count > map.height
+  ) {
+    return false
+  }
+  return map.cells.subarray(0, count * map.width).every((c) => c === map.blank)
+}
+
+/**
+ * The reverse of dropRows: `count` new rows at y..y + count - 1, with the
+ * blank char and no cell colours. The rows that were there and those above
+ * move up by `count`, over blank rows at the top (see canInsertRows). The
+ * map keeps its size.
+ */
+export function insertRows(map: Charmap, y: number, count = 1): Charmap {
+  if (!canInsertRows(map, y, count)) {
+    throw new RangeError(`No room to insert ${count} rows at row ${y}`)
+  }
+  const w = map.width
+  const end = (y + count) * w
+  const cells = map.cells.slice()
+  cells.copyWithin(0, count * w, end)
+  cells.fill(map.blank, y * w, end)
+  let cellColors: Uint8Array | null = null
+  if (map.cellColors) {
+    cellColors = map.cellColors.slice()
+    cellColors.copyWithin(0, count * w * 3, end * 3)
+    cellColors.fill(CELL_COLOR_NONE, y * w * 3, end * 3)
+  }
+  return { ...map, cells, cellColors }
+}
+
+/**
  * Resize with the old content's top-left cell landing at `at` in the new map
  * (negative cuts columns or rows off the start). New cells get `fill` (the
  * blank char) and no cell colours. Default: content stays at the top left.

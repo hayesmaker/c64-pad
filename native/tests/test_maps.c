@@ -103,6 +103,9 @@ static char *run_command(JNode *project, const char *line) {
   } else if (strcmp(cmd, "drop") == 0) {
     NEED_MAP
     r = c64_map_drop_rows(map, n[1], n[2]);
+  } else if (strcmp(cmd, "insert") == 0) {
+    NEED_MAP
+    r = c64_map_insert_rows(map, n[1], n[2]);
   } else if (strcmp(cmd, "resize") == 0) {
     long ax, ay;
     NEED_MAP

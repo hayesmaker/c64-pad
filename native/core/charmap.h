@@ -42,6 +42,12 @@ int c64_map_paste_region(JNode *map, const MapRegion *r, long x, long y);
 /* dropRows: rows y..y+count-1 out, the rows above move down, blank rows
    come in at the top. */
 int c64_map_drop_rows(JNode *map, long y, long count);
+/* canInsertRows: there are rows above y to push up, and the top `count`
+   rows, pushed off the map, hold only the blank char. */
+int c64_map_can_insert_rows(const JNode *map, long y, long count);
+/* insertRows, the reverse of dropRows: blank rows come in at y..y+count-1,
+   the rows there and above move up. -1 when there's no room. */
+int c64_map_insert_rows(JNode *map, long y, long count);
 /* resizeCharmap: the old top-left cell lands at (at_x, at_y); new cells
    get `fill` and no cell colours. */
 int c64_map_resize(JNode *map, long width, long height, long at_x, long at_y, long fill);

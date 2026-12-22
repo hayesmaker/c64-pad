@@ -79,9 +79,10 @@ enum {
   H_REDO,
   H_VIEW,
   H_SET,
-  H_SEL_BRUSH, /* the brush row, with a selection: H_SEL_BRUSH..H_SEL_DROP */
+  H_SEL_BRUSH, /* the brush row, with a selection: H_SEL_BRUSH..H_SEL_INSERT */
   H_SEL_CLEAR,
   H_SEL_DROP,
+  H_SEL_INSERT,
   H_SLOT1, /* the Colour tool: H_SLOT1..H_OWN */
   H_SLOT2,
   H_SLOT3,
@@ -872,20 +873,41 @@ static int sel_actions_shown(void) { return MV.has_sel && MV.tool == TOOL_SELECT
 
 static const char *const slot_names[4] = {"", "screen colour 1", "screen colour 2", "colour RAM"};
 
+static int can_insert_rows(void) {
+  return MV.has_sel && c64_map_can_insert_rows(cur_map(), MV.sel_y, MV.sel_h);
+}
+
+/* Screen > Insert rows is off while a selection has no room above it. */
+static void insert_menu_update(void) {
+  if (!app.win || !app.menus || MV.dragging == 1) return;
+  if (!MV.has_sel || can_insert_rows()) OnMenu(app.win, FULLMENUNUM(MENU_MAP, ITEM_MAP_SEL_INSERT, NOSUB));
+  else OffMenu(app.win, FULLMENUNUM(MENU_MAP, ITEM_MAP_SEL_INSERT, NOSUB));
+}
+
+/* The width of the row's buttons with Insert rows: left out where they'd
+   leave no room for the brush (the menu has it). */
+static int insert_button_fits(const char *blank) {
+  return L.x1 - L.x0 >= text_width(blank) + text_width("Insert rows") + text_width("Drop rows") +
+                            text_width("Clear") + text_width("Use as brush") + 5 * 16 + 26 + 90;
+}
+
 static void draw_brush_row(void) {
   const JNode *cs = cur_cs();
   WORD x = L.x0, y = L.br_y, sx = wide(L.unit) > 0 ? wide(L.unit) : 1, bx, iy;
   char t[64], label[24];
   int ecm = is_ecm();
   remove_hits(H_BLANK, H_BLANK);
-  remove_hits(H_SEL_BRUSH, H_SEL_DROP);
+  remove_hits(H_SEL_BRUSH, H_SEL_INSERT);
+  insert_menu_update();
   if (!chars_shown() || !cs) return;
   draw_fill(L.x0, (WORD)(y - 2), L.x1, (WORD)(y + L.lh + 2), PEN_PAPER);
   snprintf(label, sizeof label, code_count() > 256 ? "Blank $%03X" : "Blank $%02X",
            c64_map_blank(cur_map()));
   bx = ws_button(L.x1, y, label, 0, 1, H_BLANK);
   if (sel_actions_shown()) {
-    bx = ws_button((WORD)(bx - 10), y, "Drop rows", 0, 1, H_SEL_DROP);
+    bx = (WORD)(bx - 6);
+    if (insert_button_fits(label)) bx = ws_button((WORD)(bx - 4), y, "Insert rows", 0, can_insert_rows(), H_SEL_INSERT);
+    bx = ws_button((WORD)(bx - 4), y, "Drop rows", 0, 1, H_SEL_DROP);
     bx = ws_button((WORD)(bx - 4), y, "Clear", 0, 1, H_SEL_CLEAR);
     bx = ws_button((WORD)(bx - 4), y, "Use as brush", 1, 1, H_SEL_BRUSH);
   }
@@ -1440,13 +1462,13 @@ static void stroke_end(void) {
   if (edit_end(app.undo.pending.active, NULL)) draw_title_row();
 }
 
-/* Resizes that moved the content and row drops, by undo step: tracing
-   paper and pins (kept outside the project) follow them through undo and
-   redo, as in the app (map-shift.ts). */
+/* Resizes that moved the content, row drops and row inserts, by undo step:
+   tracing paper and pins (kept outside the project) follow them through undo
+   and redo, as in the app (map-shift.ts). */
 #define SHIFT_LOG 32
 static struct {
   unsigned long seq;
-  int drop;
+  int drop; /* 1 rows dropped, 2 inserted: a drop the other way */
   long from_w, from_h, to_w, to_h, dx, dy; /* drop: dy = y, dx = count */
 } shift_log[SHIFT_LOG];
 static int shift_next;
@@ -1472,7 +1494,7 @@ static void follow_step(const char *aid, unsigned long seq, int redo) {
   for (i = 0; i < SHIFT_LOG; i++) {
     if (shift_log[i].seq != seq) continue;
     if (shift_log[i].drop) {
-      trace_map_rows_dropped(aid, shift_log[i].dy, shift_log[i].dx, !redo);
+      trace_map_rows_dropped(aid, shift_log[i].dy, shift_log[i].dx, shift_log[i].drop == 2 ? redo : !redo);
     } else if (redo) {
       trace_map_resized(aid, shift_log[i].from_w, shift_log[i].from_h, shift_log[i].to_w, shift_log[i].to_h,
                         shift_log[i].dx, shift_log[i].dy);
@@ -1609,6 +1631,39 @@ static void drop_selected_rows(void) {
     draw_view();
     draw_title_row();
     snprintf(t, sizeof t, MV.sel_h == 1 ? "Dropped row %d." : "Dropped rows %d-%d.", MV.sel_y,
+             MV.sel_y + MV.sel_h - 1);
+    set_status(t);
+  }
+  draw_brush_row();
+}
+
+/* insertRows, the reverse: as many blank rows as are selected come in at the
+   selection, the rows there and above move up over blank rows at the top. */
+static void insert_selected_rows(void) {
+  int began, r;
+  char aid[UNDO_ID_MAX];
+  unsigned long before;
+  char t[64];
+  if (!need_selection()) return;
+  if (!can_insert_rows()) {
+    set_status(MV.sel_y == 0 ? "No rows above the selection to push up."
+                             : "No room: the screen's top rows must be blank to push rows up.");
+    return;
+  }
+  began = edit_begin();
+  strncpy(aid, id_of(cur_map()), sizeof aid - 1);
+  aid[sizeof aid - 1] = 0;
+  before = undo_step_seq(&app.undo, aid, 0);
+  r = c64_map_insert_rows(cur_map(), MV.sel_y, MV.sel_h);
+  MV.has_sel = 0;
+  if (edit_end(began, NULL)) {
+    if (r > 0) {
+      trace_map_rows_dropped(aid, MV.sel_y, MV.sel_h, 1);
+      note_shift(aid, before, 2, 0, 0, 0, 0, MV.sel_h, MV.sel_y);
+    }
+    draw_view();
+    draw_title_row();
+    snprintf(t, sizeof t, MV.sel_h == 1 ? "Inserted row %d." : "Inserted rows %d-%d.", MV.sel_y,
              MV.sel_y + MV.sel_h - 1);
     set_status(t);
   }
@@ -1990,6 +2045,7 @@ void map_page_button(UWORD code, WORD x, WORD y) {
     case H_SEL_BRUSH: selection_as_brush(0); break;
     case H_SEL_CLEAR: clear_selection(); break;
     case H_SEL_DROP: drop_selected_rows(); break;
+    case H_SEL_INSERT: insert_selected_rows(); break;
     case H_CHARS: {
       int e = sheet_hit(x, y);
       if (e < 0) break;
@@ -2171,6 +2227,7 @@ void map_page_menu(int id) {
     case M_MAP_SEL_BRUSH: selection_as_brush(0); break;
     case M_MAP_SEL_CLEAR: clear_selection(); break;
     case M_MAP_SEL_DROP: drop_selected_rows(); break;
+    case M_MAP_SEL_INSERT: insert_selected_rows(); break;
     case M_MAP_RULERS: toggle_rulers(); break;
     case M_MAP_NAV: toggle_nav(); break;
     case M_MAP_DUP: duplicate_map(); break;
@@ -2215,6 +2272,7 @@ void map_menus_update(void) {
   for (i = 0; i <= ITEM_MAP_NEXT; i++) enable(MENU_MAP, i, 1);
   enable(MENU_MAP, ITEM_MAP_SWITCH, c64_count(app.project, "charsets") > 1);
   enable(MENU_MAP, ITEM_MAP_NEXT, c64_count(app.project, "maps") > 1);
+  insert_menu_update();
 }
 
 /* ---- the CD32 pad */

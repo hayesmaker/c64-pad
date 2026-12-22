@@ -3,7 +3,9 @@ import {
   copyRegion,
   createCharmap,
   decodeEcm,
+  canInsertRows,
   dropRows,
+  insertRows,
   encodeEcm,
   fillRect,
   floodFillMap,
@@ -145,5 +147,52 @@ describe('dropRows', () => {
     expect(() => dropRows(rows(), 4)).toThrow(RangeError)
     expect(() => dropRows(rows(), 3, 2)).toThrow(RangeError)
     expect(() => dropRows(rows(), 0, 0)).toThrow(RangeError)
+  })
+})
+
+describe('insertRows', () => {
+  const map = (cells: Array<number>, blank = 0) =>
+    createCharmap({
+      charsetId: 'cs',
+      width: 2,
+      height: cells.length / 2,
+      blank,
+      cells,
+    })
+
+  it('pushes the rows up and leaves blank rows at y', () => {
+    const m = map([0, 0, 1, 1, 2, 2, 3, 3])
+    expect([...insertRows(m, 2).cells]).toEqual([1, 1, 2, 2, 0, 0, 3, 3])
+    expect([...insertRows(m, 3).cells]).toEqual([1, 1, 2, 2, 3, 3, 0, 0])
+    const two = map([9, 9, 9, 9, 1, 1, 2, 2, 3, 3], 9)
+    expect([...insertRows(two, 2, 2).cells]).toEqual([
+      1, 1, 2, 2, 9, 9, 9, 9, 3, 3,
+    ])
+  })
+
+  it('is undone by dropping the same rows', () => {
+    const m = map([0, 0, 1, 1, 2, 2, 3, 3])
+    expect([...dropRows(insertRows(m, 2), 2).cells]).toEqual([...m.cells])
+  })
+
+  it('moves cell colours along', () => {
+    const m = {
+      ...map([0, 0, 1, 1, 2, 2, 3, 3]),
+      cellColors: Uint8Array.from({ length: 24 }, (_, i) => i % 16),
+    }
+    const next = insertRows(m, 1).cellColors!
+    expect([...next.subarray(0, 6)]).toEqual([...m.cellColors.subarray(6, 12)])
+    expect([...next.subarray(6, 12)]).toEqual(Array(6).fill(0xff))
+    expect([...next.subarray(12)]).toEqual([...m.cellColors.subarray(12)])
+  })
+
+  it('needs blank rows at the top and rows to push', () => {
+    const m = map([0, 0, 0, 1, 2, 2, 3, 3])
+    expect(canInsertRows(m, 1)).toBe(true)
+    expect(canInsertRows(m, 1, 2)).toBe(false) // row 1 isn't blank
+    expect(canInsertRows(m, 0)).toBe(false)
+    expect(canInsertRows(m, 4)).toBe(false)
+    expect(canInsertRows(m, 1, 0)).toBe(false)
+    expect(() => insertRows(m, 1, 2)).toThrow(RangeError)
   })
 })

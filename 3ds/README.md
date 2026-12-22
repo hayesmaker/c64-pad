@@ -61,7 +61,7 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
   The stylus uses the tool (Hand drags the view); d-pad cursor, A the
   tool, B erase, circle pad scrolls, L/R zoom, ZL/ZR brush. Select (or the
   brush) puts the charset on the bottom screen to tap the brush char.
-  Selections (use as a block brush, clear, drop rows), resize and the
+  Selections (use as a block brush, clear, drop rows, insert rows), resize and the
   other screen actions are in the menu.
 - Export... in each worksheet's menu saves to 3ds/C64-Pad/Exports on the
   SD card. Imports (the project menu) read .ctm, .kla and .koa files from

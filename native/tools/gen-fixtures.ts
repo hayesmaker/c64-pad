@@ -1221,8 +1221,22 @@ drop 0 0 1
 drop 0 29 1
 drop 0 28 3
 drop 0 5 0
+insert 0 0 1
+insert 0 5 0
+insert 0 28 3
+insert 0 27 3
+insert 0 8 2
+drop 0 20 4
+insert 0 1 3
+insert 0 29 1
+insert 1 5 1
 drop 2 4 2
+insert 2 4 2
+drop 2 4 2
+insert 2 1 1
+insert 2 9 30
 drop 2 19 1
+insert 2 19 1
 resize 0 60 40 0
 resize 0 60 40 8
 resize 0 20 10 4
@@ -1331,6 +1345,9 @@ cell 1 0 0 0
           break
         case 'drop':
           on((x) => cm.dropRows(x, n[1], n[2]))
+          break
+        case 'insert':
+          on((x) => cm.insertRows(x, n[1], n[2]))
           break
         case 'resize':
           on((x) =>

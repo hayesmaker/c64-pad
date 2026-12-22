@@ -181,6 +181,30 @@ int c64_map_drop_rows(JNode *map, long y, long count) {
   return 1;
 }
 
+int c64_map_can_insert_rows(const JNode *map, long y, long count) {
+  long w = c64_map_width(map), h = c64_map_height(map), blank = c64_map_blank(map), i;
+  const uint16_t *cells = c64_map_cells(map);
+  if (!cells || count < 1 || y < 1 || count > h || y > h - count) return 0;
+  for (i = 0; i < count * w; i++) {
+    if (cells[i] != blank) return 0;
+  }
+  return 1;
+}
+
+int c64_map_insert_rows(JNode *map, long y, long count) {
+  long w = c64_map_width(map), i;
+  uint16_t *cells = c64_map_cells(map), blank = (uint16_t)c64_map_blank(map);
+  uint8_t *cc = c64_map_cell_colors(map);
+  if (!c64_map_can_insert_rows(map, y, count)) return -1;
+  memmove(cells, cells + count * w, (size_t)(y * w) * sizeof(uint16_t));
+  for (i = y * w; i < (y + count) * w; i++) cells[i] = blank;
+  if (cc) {
+    memmove(cc, cc + count * w * 3, (size_t)(y * w * 3));
+    memset(cc + y * w * 3, CELL_COLOR_NONE, (size_t)(count * w * 3));
+  }
+  return 1;
+}
+
 int c64_map_resize(JNode *map, long width, long height, long at_x, long at_y, long fill) {
   long ow = c64_map_width(map), oh = c64_map_height(map), sx0, sx1, sy0, sy1, sy;
   const uint16_t *old = c64_map_cells(map);
