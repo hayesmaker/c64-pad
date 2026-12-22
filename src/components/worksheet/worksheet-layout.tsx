@@ -33,12 +33,12 @@ export function WorksheetLayout({
     <div
       className={cn(
         'flex bg-desk pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
-        fitScreen ? 'h-dvh overflow-hidden' : 'min-h-dvh',
+        fitScreen ? 'h-dvh overflow-clip' : 'min-h-dvh',
       )}
     >
       <div
         className={cn(
-          'my-3 ml-3 flex min-w-0 flex-1 compact:my-1.5 compact:ml-1.5 flex-col overflow-hidden rounded-[10px] border border-rule bg-paper',
+          'my-3 ml-3 flex min-w-0 flex-1 compact:my-1.5 compact:ml-1.5 min-h-0 flex-col overflow-clip rounded-[10px] border border-rule bg-paper',
           !tabs && 'mr-3 compact:mr-1.5',
         )}
       >

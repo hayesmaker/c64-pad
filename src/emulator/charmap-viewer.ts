@@ -3,6 +3,8 @@ import { charCount } from '@/c64/charset'
 import { charsetRegisters, exportCharColors } from '@/export/chars'
 import { charmapViewerPrg } from './stubs/charmap-viewer.gen'
 import { bitmapCharsetViewerPrg, bitmapMapViewerPrg } from './bitmap-viewer'
+import { placedForViewer, writeMapSprites } from './map-sprites'
+import type { SpriteSource, ViewerSprites } from './map-sprites'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
 import type { C64Color } from '@/c64/palette'
@@ -14,8 +16,10 @@ export const CHARMAP_VIEWER = {
   COLOURS: 0x0d00,
   CHARSET: 0x2000,
   MAP: 0x2800,
-  /** The map may fill $2800-$cfff. */
+  /** The images of placed sprites and the map may fill $2800-$cfff. */
   MAP_MAX_BYTES: 0xd000 - 0x2800,
+  /** Images the VIC sees, up to $3fff. */
+  MAX_IMAGES: (0x4000 - 0x2800) / 64,
 } as const
 
 const SCREEN_W = 40
@@ -39,6 +43,8 @@ const OFFSET = {
   fillColour: 19,
   startX: 20,
   startY: 22,
+  mapAt: 24,
+  hasSprites: 26,
 } as const
 
 export interface CharmapView {
@@ -53,6 +59,8 @@ export interface CharmapView {
   border?: C64Color
   /** Map column and row at the top left of the screen to start with. */
   start?: { x: number; y: number }
+  /** Sprites placed on the map. */
+  sprites?: ViewerSprites | null
 }
 
 /** First char with no pixels set, else 0. */
@@ -75,10 +83,13 @@ export function buildCharmapViewerPrg(
   cs: Charset,
   view: CharmapView,
 ): { prg: Uint8Array; rows: number; firstRow: number } {
-  const { width } = view
+  const { width, sprites } = view
+  // Placed sprites: their images come before the map, where the VIC sees them.
+  const imageBytes = (sprites?.images.length ?? 0) * 64
+  const mapAt = CHARMAP_VIEWER.MAP + imageBytes
   const rows = Math.min(
     view.height,
-    Math.floor(CHARMAP_VIEWER.MAP_MAX_BYTES / width),
+    Math.floor((CHARMAP_VIEWER.MAP_MAX_BYTES - imageBytes) / width),
   )
   if (rows < 1) throw new RangeError('The map is too wide for the viewer')
   const startY = clamp(view.start?.y ?? 0, view.height - 1)
@@ -89,7 +100,7 @@ export function buildCharmapViewerPrg(
   )
 
   const stub = base64ToBytes(charmapViewerPrg)
-  const end = CHARMAP_VIEWER.MAP + width * rows
+  const end = mapAt + width * rows
   const prg = new Uint8Array(2 + end - CHARMAP_VIEWER.LOAD)
   prg.set(stub)
   const at = (address: number) => 2 + address - CHARMAP_VIEWER.LOAD
@@ -130,29 +141,44 @@ export function buildCharmapViewerPrg(
   prg.set(cs.data, at(CHARMAP_VIEWER.CHARSET))
   prg.set(
     view.cells.subarray(firstRow * width, (firstRow + rows) * width),
-    at(CHARMAP_VIEWER.MAP),
+    at(mapAt),
   )
+  word(OFFSET.mapAt, mapAt)
+  if (sprites) {
+    cfg(OFFSET.hasSprites, 1)
+    writeMapSprites(prg, sprites, CHARMAP_VIEWER.MAP, firstRow, rows)
+  }
   return { prg, rows, firstRow }
 }
 
 /**
  * Run a map: the screen at `start` (map column and row at its top left;
- * default the top-left screen), scrolling with joystick port 2.
+ * default the top-left screen), scrolling with joystick port 2, with the
+ * sprites placed on it. `leftOut` counts the ones there was no memory for.
  */
 export function mapViewerPrg(
   map: Charmap,
   cs: Charset,
   start?: { x: number; y: number },
-) {
-  if (cs.mode === 'bitmap') return bitmapMapViewerPrg(map, cs, start)
-  return buildCharmapViewerPrg(cs, {
+  project: SpriteSource = { spriteSets: [] },
+): { prg: Uint8Array; rows: number; firstRow: number; leftOut: number } {
+  if (cs.mode === 'bitmap') return bitmapMapViewerPrg(map, cs, start, project)
+  const sprites = placedForViewer(
+    map,
+    project,
+    start?.y ?? 0,
+    CHARMAP_VIEWER.MAX_IMAGES,
+  )
+  const built = buildCharmapViewerPrg(cs, {
     // Text maps: codes are 0-255.
     cells: Uint8Array.from(map.cells),
     width: map.width,
     height: map.height,
     fillCode: map.blank,
     start,
+    sprites,
   })
+  return { ...built, leftOut: sprites?.leftOut ?? 0 }
 }
 
 /** Run a charset: all 256 codes as a 16 × 16 grid in the middle. */

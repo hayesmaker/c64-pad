@@ -29,7 +29,21 @@ export interface Project {
   readonly spriteSets: ReadonlyArray<SpriteSet>
   readonly charsets: ReadonlyArray<Charset>
   readonly maps: ReadonlyArray<Charmap>
+  /**
+   * Pixels to draw the sprites placed on maps right of and below their place,
+   * for games that line them up differently. No key when 0, 0.
+   */
+  readonly spriteOffset?: SpriteOffset
 }
+
+export interface SpriteOffset {
+  readonly x: number
+  readonly y: number
+}
+
+export const NO_OFFSET: SpriteOffset = { x: 0, y: 0 }
+/** The most a placed sprite can be moved, each way. */
+export const MAX_SPRITE_OFFSET = 32
 
 export type AssetKind = 'spriteSets' | 'charsets' | 'maps'
 
@@ -126,6 +140,27 @@ export function setProjectPalette(
 ): Project {
   if (!isPaletteId(palette)) throw new ModelError(`Unknown palette ${palette}`)
   return project.palette === palette ? project : { ...project, palette }
+}
+
+/** Move the pictures of all placed sprites (kept within the limits). */
+export function setSpriteOffset(project: Project, at: SpriteOffset): Project {
+  const limit = (n: number) =>
+    Math.max(-MAX_SPRITE_OFFSET, Math.min(MAX_SPRITE_OFFSET, Math.round(n)))
+  const [x, y] = [limit(at.x), limit(at.y)]
+  const now = project.spriteOffset ?? NO_OFFSET
+  if (now.x === x && now.y === y) return project
+  if (x !== 0 || y !== 0) return { ...project, spriteOffset: { x, y } }
+  const { spriteOffset: _none, ...rest } = project
+  return rest
+}
+
+/** A stored offset, or null if it's none or not a valid one. */
+export function readSpriteOffset(v: unknown): SpriteOffset | null {
+  if (typeof v !== 'object' || v === null) return null
+  const { x, y } = v as Partial<SpriteOffset>
+  const ok = (n: unknown): n is number =>
+    Number.isInteger(n) && Math.abs(n as number) <= MAX_SPRITE_OFFSET
+  return ok(x) && ok(y) && (x !== 0 || y !== 0) ? { x, y } : null
 }
 
 // ---- generic asset helpers

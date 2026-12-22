@@ -1,5 +1,6 @@
 import { checkIntegrity } from './project'
 import { newId } from './ids'
+import { mapSprites } from './map-sprites'
 import type { AssetKind, Project } from './project'
 
 /**
@@ -66,10 +67,33 @@ export function requiredCharsets(
   return needed
 }
 
+/** Sprite sets that must come along: those with sprites placed on the maps. */
+export function requiredSpriteSets(
+  target: Project,
+  source: Project,
+  picks: ReadonlyArray<AssetPick>,
+): Set<string> {
+  const needed = new Set<string>()
+  for (const pick of picks) {
+    if (pick.kind !== 'maps') continue
+    const map = source.maps.find((m) => m.id === pick.id)
+    const mapHere = target.maps.find((m) => m.id === pick.id)
+    if (!map || (mapHere && sameAsset(mapHere, map))) continue
+    for (const { setId } of mapSprites(map)) {
+      const here = target.spriteSets.find((s) => s.id === setId)
+      const there = source.spriteSets.find((s) => s.id === setId)
+      if (there && !(here && sameAsset(here, there))) needed.add(setId)
+    }
+  }
+  return needed
+}
+
 /**
- * Add the picked assets (and the charsets their maps need) to `target`.
+ * Add the picked assets (and the charsets and sprite sets their maps need)
+ * to `target`.
  * New assets keep their ids; changed ones come in as copies with new ids,
- * named after the project they came from, and maps follow their charset.
+ * named after the project they came from, and maps follow their charset and
+ * placed sprites.
  */
 export function importAssets(
   target: Project,
@@ -82,8 +106,10 @@ export function importAssets(
   const picked = new Set(picks.map((p) => `${p.kind}:${p.id}`))
   for (const id of requiredCharsets(target, source, picks))
     picked.add(`charsets:${id}`)
+  for (const id of requiredSpriteSets(target, source, picks))
+    picked.add(`spriteSets:${id}`)
 
-  /** Ids given to imported copies, so maps can follow their charset. */
+  /** Ids given to imported copies, so maps can follow them. */
   const renamed = new Map<string, string>()
   const bring = <T extends { id: string; name: string }>(
     kind: AssetKind,
@@ -109,6 +135,12 @@ export function importAssets(
   const maps = bring('maps', source.maps).map((m) => ({
     ...m,
     charsetId: renamed.get(m.charsetId) ?? m.charsetId,
+    ...(m.sprites && {
+      sprites: m.sprites.map((s) => ({
+        ...s,
+        setId: renamed.get(s.setId) ?? s.setId,
+      })),
+    }),
   }))
   const updated: Project = {
     ...target,

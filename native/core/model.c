@@ -796,6 +796,20 @@ static JNode *validate_project(Ctx *c, JNode *raw) {
   if (!list || !j_set(p, "charsets", list)) goto fail;
   list = load_list(c, raw, "maps", load_charmap);
   if (!list || !j_set(p, "maps", list)) goto fail;
+  { /* readSpriteOffset: kept when valid and not 0, 0 */
+    const JNode *at = j_get(raw, "spriteOffset");
+    long x, y;
+    if (at && at->type == J_OBJECT && j_as_int(j_get(at, "x"), &x) && j_as_int(j_get(at, "y"), &y) &&
+        x >= -MAX_SPRITE_OFFSET && x <= MAX_SPRITE_OFFSET && y >= -MAX_SPRITE_OFFSET &&
+        y <= MAX_SPRITE_OFFSET && (x || y)) {
+      JNode *o = j_object();
+      if (!o || !j_set(o, "x", j_int(x)) || !j_set(o, "y", j_int(y))) {
+        j_free(o);
+        goto fail;
+      }
+      if (!j_set(p, "spriteOffset", o)) goto fail;
+    }
+  }
   if (!check_integrity(c, p) || !check_map_codes(c, p)) goto fail;
   return p;
 fail:

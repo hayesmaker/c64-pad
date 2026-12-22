@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { RUN_ON_C64 } from '@/edition'
 import { Maximize2, MonitorPlay, PanelLeft, Redo2, Undo2 } from 'lucide-react'
+import { placedSprite, mapSpriteAt, spriteFootprint } from '@/c64/map-sprites'
 import { canInsertRows, copyRegion, fillRect, setMapBlank } from '@/c64/charmap'
+import { setSpriteOffset } from '@/c64/project'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
 import { Breadcrumbs } from '@/components/worksheet/breadcrumbs'
 import { EdgeTabs } from '@/components/worksheet/edge-tabs'
@@ -53,6 +55,9 @@ import { MapSettings, SelectionActions } from './map-side-panel'
 import { MapToolRail } from './map-tool-rail'
 import { CellColourPanel } from './cell-colour-panel'
 import { useMapStrokes } from './use-map-strokes'
+import { useDeleteKey, useMapSprites } from './use-map-sprites'
+import { PlacedSpriteActions, SpritePicker } from './map-sprite-panel'
+import { useStoredFlag } from '../stored-flag'
 import type { GridView } from '../view'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
@@ -112,6 +117,13 @@ export function MapDesigner({
   })
   const [showGrid, setShowGrid] = useState(true)
   const [showAttributes, setShowAttributes] = useShowAttributes('map')
+  const placing = edit.tool === 'sprite'
+  const placed = useMapSprites(project, map, history)
+  const [showSprites, setShowSprites] = useStoredFlag(
+    'c64pad:show-sprites:map',
+    true,
+  )
+  useDeleteKey(placing && placed.selected !== null, placed.remove)
   const [resizing, setResizing] = useState(false)
   const [zen, setZen] = useState(false)
   const [runExport, setRunExport] = useState(false)
@@ -196,13 +208,20 @@ export function MapDesigner({
     onStrokeStart: (x: number, y: number) => {
       setPainting(true)
       edit.canvasHandlers.onStrokeStart(x, y)
+      if (placing) placed.onStrokeStart(x, y)
+    },
+    onStrokeMove: (x: number, y: number) => {
+      edit.canvasHandlers.onStrokeMove(x, y)
+      if (placing) placed.onStrokeMove(x, y)
     },
     onStrokeEnd: () => {
       setPainting(false)
+      placed.stop()
       edit.canvasHandlers.onStrokeEnd()
     },
     onStrokeCancel: () => {
       setPainting(false)
+      placed.stop()
       edit.canvasHandlers.onStrokeCancel()
     },
   }
@@ -251,12 +270,31 @@ export function MapDesigner({
       />
     )
 
+  const spriteActions = placing && placed.selected && !edit.stroking && (
+    <PlacedSpriteActions
+      project={project}
+      placed={placed.selected}
+      onRemove={placed.remove}
+      onDeselect={placed.deselect}
+    />
+  )
+  // Hovering a free cell with the sprite tool: the space a sprite would take.
+  const spriteHover = () => {
+    const at = edit.footprint
+    if (!at || edit.stroking || !placed.choice) return null
+    if (mapSpriteAt(project, map, at.x, at.y)) return null
+    const { cols, rows } = spriteFootprint(
+      placedSprite(project, placed.choice)?.sprite ?? null,
+    )
+    return { ...at, width: cols, height: rows }
+  }
+
   const renderCanvas = (
     v: GridView,
     onV: (next: GridView) => void,
     canvasCell: number,
     canvasFrame: { width: number; height: number },
-    /** Over the map: the worksheet's selection bar (not in Zen mode). */
+    /** Over the map: the selection bar (not in Zen mode). */
     overlay?: React.ReactNode,
   ) => (
     <div className="relative">
@@ -269,7 +307,10 @@ export function MapDesigner({
         onViewChange={onV}
         showGrid={showGrid}
         showAttributes={showAttributes}
-        hover={edit.footprint}
+        hover={placing ? spriteHover() : edit.footprint}
+        sprites={placing || showSprites ? placed.images : undefined}
+        outlineSprites={placing}
+        selectedSprite={placing ? (placed.selected?.id ?? null) : null}
         selection={selection}
         tracing={trace.grid}
         pan={edit.tool === 'pan'}
@@ -297,6 +338,18 @@ export function MapDesigner({
       onEcmBg={edit.chooseEcmBg}
       onPickChar={edit.pickChar}
       showAttributes={showAttributes}
+    />
+  )
+
+  const spritePicker = (
+    <SpritePicker
+      project={project}
+      map={map}
+      choice={placed.choice}
+      onChoose={placed.choose}
+      onOffset={(at) => session.update((p) => setSpriteOffset(p, at))}
+      showAlways={showSprites}
+      onShowAlways={setShowSprites}
     />
   )
 
@@ -428,6 +481,8 @@ export function MapDesigner({
                   edit.setCellColour({ ...edit.cellColour, colour })
                 }
               />
+            ) : placing ? (
+              spritePicker
             ) : (
               brushPicker
             )}
@@ -481,7 +536,13 @@ export function MapDesigner({
                   active={edit.cursor?.[1] ?? null}
                 />
                 <div className="h-fit rounded-[2px] border-2 border-grid-frame">
-                  {renderCanvas(view, setView, cell, frame, selectionActions)}
+                  {renderCanvas(
+                    view,
+                    setView,
+                    cell,
+                    frame,
+                    selectionActions || spriteActions,
+                  )}
                 </div>
               </div>
             </>
@@ -498,17 +559,27 @@ export function MapDesigner({
       {runExport && (
         <RunExportDialog
           title={map.name}
-          runSummary={
+          runSummary={[
             map.width <= 40 && map.height <= 25
               ? `Shows “${map.name}” on the C64 screen.`
-              : `Shows the screen of “${map.name}” (${map.width} × ${map.height}) in view on the worksheet; scroll with the arrow keys or the on-screen arrows (joystick port 2).`
-          }
+              : `Shows the screen of “${map.name}” (${map.width} × ${map.height}) in view on the worksheet; scroll with the arrow keys or the on-screen arrows (joystick port 2).`,
+            placed.images.some((s) => s.image)
+              ? 'With its placed sprites, up to 8 side by side.'
+              : '',
+          ]
+            .join(' ')
+            .trim()}
           onRun={() => {
-            const { prg, rows, firstRow } = mapViewerPrg(
+            const { prg, rows, firstRow, leftOut } = mapViewerPrg(
               map,
               charset,
               viewStart,
+              project,
             )
+            if (leftOut > 0)
+              showToast(
+                `${leftOut} placed sprite${leftOut === 1 ? '' : 's'} left out: too many for the C64 viewer’s memory`,
+              )
             setRunning({
               prg,
               title:
@@ -556,6 +627,7 @@ export function MapDesigner({
                 width: zenCols * c,
                 height: zenRows * c,
               },
+              spriteActions,
             )
           }
           tool={
@@ -563,11 +635,19 @@ export function MapDesigner({
               ? edit.tool
               : 'draw'
           }
-          onTool={(t) => edit.setTool(t === 'draw' ? 'paint' : t)}
+          onTool={(t) => {
+            // With the sprite tool, its own button is the draw one.
+            if (t === 'draw' && placing) return
+            edit.setTool(t === 'draw' ? 'paint' : t)
+          }}
           canPan
-          toolLabels={{ draw: 'Paint with the brush' }}
+          toolLabels={{
+            draw: placing ? 'Place sprites' : 'Paint with the brush',
+          }}
           side={
-            <div className="flex w-[240px] flex-col gap-2.5">{brushPicker}</div>
+            <div className="flex w-[240px] flex-col gap-2.5">
+              {placing ? spritePicker : brushPicker}
+            </div>
           }
           sideWidth={292}
           zoom={(v, factor, at, f) =>

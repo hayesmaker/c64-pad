@@ -53,7 +53,8 @@ export interface StripActions {
   unlinkOverlay: (() => void) | null
 }
 
-function Thumb({ set, sprite }: { set: SpriteSet; sprite: Sprite }) {
+/** A sprite (with its overlay) as a small picture. */
+export function Thumb({ set, sprite }: { set: SpriteSet; sprite: Sprite }) {
   const image = useMemo(
     () => ({
       width: SPRITE_RENDER_WIDTH,

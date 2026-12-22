@@ -31,6 +31,7 @@ between CHARS and SCREEN as you work.
 | Palette               | **Colour**          | Bitmap screens only: gives cells their own colours (see [Cell colours](#cell-colours-bitmap-screens)). |
 | Eyedropper            | **Pick**            | Tap the map to make that char the brush, then carry on painting.                                       |
 | Dashed square         | **Select**          | Drag out a rectangle (see [Selections and block brushes](#selections-and-block-brushes)).              |
+| Ghost                 | **Place sprites**   | Puts the project's sprites on the map (see [Placing sprites](#placing-sprites)).                       |
 | Hand                  | **Hand**            | Drags the map around instead of painting. Pinching picks it for you.                                   |
 | Pushpin               | **Pin**             | Pins the brush char to a cell for [char tracing](07-tracing-paper.md#tracing-chars).                   |
 | The blank char itself | **Blank Char**      | Shows and sets which char means "empty" on this map (see below).                                       |
@@ -39,8 +40,8 @@ between CHARS and SCREEN as you work.
 | `1×`                  | **Zoom**            | At 1× it zooms in to 2×; when zoomed, it goes back to 1×.                                              |
 
 Zoom and pan as on the other grids: pinch and two-finger drag, or the mouse
-wheel (Shift + wheel pans sideways, Alt + wheel up and down). On small
-screens some tools fold into **More tools**.
+wheel (Shift + wheel pans sideways, Alt + wheel up and down). Buttons that
+don't fit the height of the screen fold into **More tools** (**…**).
 
 ## The brush
 
@@ -77,11 +78,52 @@ the bottom-left of the map with its size and position, and:
   map. The rows above move down and blank rows fill the top.
 - **Insert rows**: the reverse. It puts in as many blank rows as you selected,
   at the selection; the selected rows and all those above move up. The map
-  keeps its size, so that many rows at the top must be blank: if they aren't,
+  keeps its size, so that many rows at the top must be blank, with no sprites placed on them: if they aren't,
   the button is greyed out.
 - **Deselect**.
 
 To go back to a single char, tap one in the brush panel or use **Pick**.
+
+## Placing sprites
+
+The **Place sprites** tool marks where sprites go on a map, such as where each
+enemy of a level starts.
+
+1. Choose the tool (a ghost, or in **More tools** on small screens). The left
+   panel shows the project's sprites, a set at a time.
+2. Tap a sprite, then tap the map. The cell you tap is the **top-left** of the ones
+   the sprite covers. Keep your finger down to drag it into place.
+3. Tap a placed sprite to select it, or drag it to move it. The bar at the
+   bottom-left shows its name and its **x, y** in chars, from the map's
+   top-left cell. **Remove** (or the Delete key) takes it off the map.
+
+A sprite is 21 pixels tall, a little less than 3 rows. It's drawn at the bottom
+of its rows, so it **stands on the row below them**: put its box right on top of
+a platform and its feet touch it. (Expanded, it's 6 rows, in the same way.)
+
+If your game lines its sprites up differently, set **Sprite offset** in the
+left panel: pixels to the right (x) and down (y), from -32 to 32. Tap **−** or
+**+**, or hold it to keep going. To type a number, click it, or on a touch
+screen hold it and let go. The offset moves the
+picture of every placed sprite, on all the project's maps and in Run on C64.
+Their x, y in chars and their boxes stay the same. At 0, 0 they stand on the
+row below.
+
+To put two sprites closer together than their own size, place the second one
+on free cells, then drag it over the first.
+
+Placed sprites are drawn as they are now, so redrawing a sprite changes it on
+the maps too. If you delete a sprite from the project, a crossed box stays
+where it was placed. Sprites are placed on whole chars, and keep their place on
+the map: they move with it when you drop or insert rows or add a screen at the
+start, and go when their row or column is cut off. Rows can't be inserted if
+that would push a sprite off the top.
+
+Turn off **Show with the other tools too** to hide them while you draw the map.
+
+Positions are saved in the project file. [Run on C64](08-run-and-export.md#run-on-c64)
+shows them on the map; the exports don't include them yet. The Amiga and 3DS
+versions keep them, but don't show them on their Screen Worksheets.
 
 ## The readout
 

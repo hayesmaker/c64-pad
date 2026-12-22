@@ -2,6 +2,8 @@ import { base64ToBytes } from '@/storage/bytes'
 import { exportMapColors, exportMapScreenRam } from '@/export/chars'
 import { bitmapViewerPrg } from './stubs/bitmap-viewer.gen'
 import { CHARSET_SIZE, charsetSize } from '@/c64/charset'
+import { placedForViewer, writeMapSprites } from './map-sprites'
+import type { SpriteSource, ViewerSprites } from './map-sprites'
 import type { Charmap } from '@/c64/charmap'
 import type { Charset } from '@/c64/charset'
 import type { C64Color } from '@/c64/palette'
@@ -19,6 +21,9 @@ export const BITMAP_VIEWER = {
   BITMAP: 0x2000,
   /** The map's arrays may fill up to $cfff. */
   MAP_END: 0xd000,
+  /** The images of placed sprites: what the VIC sees up to $0fff. */
+  IMAGES: 0x0c40,
+  MAX_IMAGES: (0x1000 - 0x0c40) / 64,
 } as const
 
 const SCREEN_W = 40
@@ -40,6 +45,7 @@ const OFFSET = {
   bitmapAt: 20,
   mapAt: 22,
   highOffset: 24,
+  hasSprites: 26,
 } as const
 
 export interface BitmapView {
@@ -56,6 +62,8 @@ export interface BitmapView {
   border?: C64Color
   /** Map column and row at the top left of the screen to start with. */
   start?: { x: number; y: number }
+  /** Sprites placed on the map. */
+  sprites?: ViewerSprites | null
 }
 
 const clamp = (n: number, max: number) =>
@@ -136,23 +144,39 @@ export function buildBitmapViewerPrg(
       cells.map((c) => c >> 8),
       at(mapAt + 3 * n),
     )
+  if (view.sprites) {
+    cfg(OFFSET.hasSprites, 1)
+    writeMapSprites(prg, view.sprites, BITMAP_VIEWER.IMAGES, firstRow, rows)
+  }
   return { prg, rows, firstRow }
 }
 
-/** Run a bitmap map from `start`, scrolling with joystick port 2. */
+/**
+ * Run a bitmap map from `start`, scrolling with joystick port 2, with the
+ * sprites placed on it.
+ */
 export function bitmapMapViewerPrg(
   map: Charmap,
   cs: Charset,
   start?: { x: number; y: number },
+  project: SpriteSource = { spriteSets: [] },
 ) {
-  return buildBitmapViewerPrg(cs, {
+  const sprites = placedForViewer(
+    map,
+    project,
+    start?.y ?? 0,
+    BITMAP_VIEWER.MAX_IMAGES,
+  )
+  const built = buildBitmapViewerPrg(cs, {
     cells: map.cells,
     screen: exportMapScreenRam(map, cs),
     colours: exportMapColors(map, cs),
     width: map.width,
     height: map.height,
     start,
+    sprites,
   })
+  return { ...built, leftOut: sprites?.leftOut ?? 0 }
 }
 
 /**

@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Segmented } from '../segmented'
 import { placeTracing, sizeCheck } from './placement'
+import { Stepper } from '../stepper'
 import type { ReactNode } from 'react'
 import type { TracingSettings, TracingSize } from './placement'
 import type { LoadedTracing } from './use-tracing'
@@ -30,61 +31,6 @@ const ANCHORS = [
 ]
 
 const fmt = (n: number) => String(Math.round(n * 10) / 10)
-
-/** − [value] + : a whole number, typed or stepped. */
-function Stepper({
-  label,
-  value,
-  onChange,
-  step = 1,
-}: {
-  label: string
-  value: number
-  onChange: (n: number) => void
-  step?: number
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <div className="flex items-center rounded-md border border-rule-soft">
-      <button
-        type="button"
-        aria-label={`${label} minus ${step}`}
-        onClick={() => {
-          setDraft(null)
-          onChange(value - step)
-        }}
-        className="h-8 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-      >
-        −
-      </button>
-      <input
-        aria-label={label}
-        inputMode="text"
-        value={draft ?? String(value)}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => {
-          // Keep what's typed ("-" on its way to "-16"); apply whole numbers.
-          const text = e.target.value.replace(/[^\d-]/g, '')
-          setDraft(text)
-          if (/^-?\d+$/.test(text)) onChange(Number(text))
-        }}
-        onBlur={() => setDraft(null)}
-        className="h-8 w-full min-w-0 bg-transparent text-center font-mono text-xs outline-none"
-      />
-      <button
-        type="button"
-        aria-label={`${label} plus ${step}`}
-        onClick={() => {
-          setDraft(null)
-          onChange(value + step)
-        }}
-        className="h-8 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-      >
-        +
-      </button>
-    </div>
-  )
-}
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -241,10 +187,10 @@ function TracingSettingsView({
       </p>
 
       <Section label="Crop the image (px)">
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
           {(['top', 'bottom', 'left', 'right'] as const).map((edge) => (
-            <div key={edge} className="flex items-center gap-1.5">
-              <span className="w-11 text-[11px] text-muted-foreground capitalize">
+            <div key={edge} className="flex min-w-0 flex-col">
+              <span className="text-[11px] text-muted-foreground capitalize">
                 {edge}
               </span>
               <Stepper
@@ -305,7 +251,7 @@ function TracingSettingsView({
           <div
             role="group"
             aria-label="Anchor"
-            className="grid grid-cols-3 gap-[3px]"
+            className="grid grid-cols-[repeat(3,1.5rem)] gap-[3px]"
           >
             {ANCHORS.map((name, i) => (
               <button

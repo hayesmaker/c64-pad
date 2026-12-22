@@ -14,7 +14,16 @@ import type { StrokeHandlers } from '../gestures'
 import type { CellRect } from './map-canvas'
 
 export type MapTool =
-  'paint' | 'erase' | 'fill' | 'pick' | 'select' | 'pan' | 'pin' | 'colour'
+  | 'paint'
+  | 'erase'
+  | 'fill'
+  | 'pick'
+  | 'select'
+  | 'pan'
+  | 'pin'
+  | 'colour'
+  /** Place sprites: its strokes are use-map-sprites.ts's. */
+  | 'sprite'
 
 export type MapHistory = ReturnType<typeof useAssetHistory<'maps'>>
 

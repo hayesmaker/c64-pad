@@ -36,6 +36,19 @@ describe('.c64pad files', () => {
     expect(back.spriteSets[0].sprites[0].data).toBeInstanceOf(Uint8Array)
   })
 
+  it('keeps the offset of placed sprites, and drops one that is not valid', () => {
+    const p = { ...createProject(), spriteOffset: { x: -4, y: 3 } }
+    const text = exportProjectFile(p)
+    expect(importProjectFile(text).spriteOffset).toEqual({ x: -4, y: 3 })
+    for (const bad of [{ x: 33, y: 0 }, { x: 1.5, y: 0 }, { x: 0, y: 0 }, 7]) {
+      const file = JSON.parse(text)
+      file.project.spriteOffset = bad
+      expect('spriteOffset' in importProjectFile(JSON.stringify(file))).toBe(
+        false,
+      )
+    }
+  })
+
   it('keeps the palette, and gives v1 projects Colodore', () => {
     const p = { ...sampleProject(), palette: 'pepto' as const }
     expect(importProjectFile(exportProjectFile(p)).palette).toBe('pepto')

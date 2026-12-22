@@ -116,6 +116,14 @@ function fullProject() {
     screenColors: noise(1024, 10),
     attributes: noise(1024, 11, 16),
   })
+  // Sprites placed on two maps, one of them of a deleted sprite.
+  const placed = (id: string, spriteId: string, x: number, y: number) => ({
+    id,
+    setId: set.id,
+    spriteId,
+    x,
+    y,
+  })
   const textMap = createCharmap({
     name: 'Level 1',
     charsetId: text.id,
@@ -123,6 +131,13 @@ function fullProject() {
     height: 30,
     blank: 32,
     cells: Uint16Array.from(noise(48 * 30, 12)),
+    sprites: [
+      placed('place-1', base.id, 5, 9),
+      placed('place-2', walk[0].id, 6, 11),
+      placed('place-3', walk[1].id, 47, 27),
+      placed('place-4', 'deleted', 0, 29),
+      placed('place-5', walk[2].id, 20, 15),
+    ],
   })
   const ecmMap = createCharmap({
     name: 'ECM map',
@@ -138,6 +153,10 @@ function fullProject() {
     height: 20,
     cells: Uint16Array.from({ length: 64 * 20 }, (_, i) => (i * 7) % 1024),
     cellColors,
+    sprites: [
+      placed('place-6', walk[0].id, 63, 19),
+      placed('place-7', walk[0].id, 1, 3),
+    ],
   })
   const wide = createCharmap({
     name: 'Widest',
@@ -155,6 +174,7 @@ function fullProject() {
       spriteSets: [set, empty],
       charsets: [text, mc, ecm, bitmap],
       maps: [textMap, ecmMap, bitmapMap, wide],
+      spriteOffset: { x: 3, y: -8 },
     },
     NOW,
   )
@@ -254,6 +274,7 @@ ok('bom-crlf', '﻿' + fullText.replace(/\n/g, '\r\n'))
   r.project.spriteSets[0].animations[0].extraAnim = { nested: { a: 1 } }
   r.project.charsets[0].extraCharset = 'kept'
   r.project.maps[0].extraMap = { $words: 'AQACAA==' }
+  r.project.spriteOffset = { x: 33, y: 0 } // too far: dropped
   ok('extras', pretty(r))
 }
 
@@ -1798,7 +1819,70 @@ cell 1 0 0 0
       if (bytes) out(file, cmd, asset, args, bytes)
       else out(file, `${cmd}-err`, asset, args, '')
     }
-    for (const [file, p] of projects) {
+    // More placed sprites, and pictures, than the viewers have room for.
+    const crowded = (() => {
+      const sets = [0, 1].map((which) =>
+        createSpriteSet({
+          name: `Crowd ${which}`,
+          multicolor1: 3 + which,
+          multicolor2: 7 + which,
+          sprites: Array.from({ length: 70 }, (_, i) =>
+            createSprite({
+              color: i % 16,
+              mode: i % 3 ? 'multicolor' : 'hires',
+              data: noise(63, 100 * which + i),
+              expandX: i % 5 === 0,
+              expandY: i % 7 === 0,
+            }),
+          ).map((s, i, a) =>
+            i % 10 === 4 ? { ...s, overlayId: a[i + 1].id } : s,
+          ),
+        }),
+      )
+      const text = createCharset({ name: 'Text', mode: 'multicolor' })
+      const tiles = createCharset({ name: 'Tiles', mode: 'bitmap' })
+      const where = noise(600, 77)
+      const mapOf = (
+        charsetId: string,
+        width: number,
+        height: number,
+        n: number,
+      ) =>
+        createCharmap({
+          charsetId,
+          width,
+          height,
+          sprites: Array.from({ length: n }, (_, i) => {
+            const set = sets[where[i] % 3 ? 1 : 0]
+            return {
+              id: `crowd-${i}`,
+              setId: set.id,
+              spriteId: set.sprites[(i * 11) % 70].id,
+              x: where[i + 200] % width,
+              y: (where[i + 400] * 5) % height,
+            }
+          }),
+        })
+      return createProject(
+        {
+          name: 'Crowded',
+          spriteOffset: { x: -11, y: 5 },
+          spriteSets: sets,
+          charsets: [text, tiles],
+          maps: [
+            mapOf(text.id, 40, 256, 200),
+            mapOf(text.id, 300, 300, 150),
+            mapOf(tiles.id, 40, 100, 60),
+          ],
+        },
+        NOW,
+      )
+    })()
+    writeFileSync(join(outDir, 'crowded.c64pad'), exportProjectFile(crowded))
+    for (const [file, p] of [
+      ...projects,
+      ['crowded.c64pad', crowded] as (typeof projects)[number],
+    ]) {
       p.spriteSets.forEach((set, i) => {
         const picks = [...new Set([0, 1, set.sprites.length - 1, 200])]
         for (const sel of picks) {
@@ -1831,9 +1915,11 @@ cell 1 0 0 0
         ]
         for (const [has, x, y] of starts) {
           run(file, 'run-map', i, [has, x, y], () => {
-            const r = cv.mapViewerPrg(map, cs, has ? { x, y } : undefined)
-            // rows and firstRow ride along at the end, after the program
-            const tail = new TextEncoder().encode(`|${r.rows}|${r.firstRow}`)
+            const r = cv.mapViewerPrg(map, cs, has ? { x, y } : undefined, p)
+            // rows, firstRow and leftOut ride along at the end, after the program
+            const tail = new TextEncoder().encode(
+              `|${r.rows}|${r.firstRow}|${r.leftOut}`,
+            )
             const all = new Uint8Array(r.prg.length + tail.length)
             all.set(r.prg)
             all.set(tail, r.prg.length)

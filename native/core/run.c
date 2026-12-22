@@ -11,6 +11,7 @@
 #include "sprites.h"
 
 #define LOAD 0x0801
+#define AT(a) (2 + (a) - LOAD) /* where address a is in the .prg */
 
 static double js_round(double x) { return floor(x + 0.5); }
 /* clamp(n, max): 0..max, rounded as Math.round */
@@ -298,7 +299,6 @@ int c64_run_sprites(const JNode *set, long selected, long animation, int backgro
   size = (size_t)(2 + SP_SPRITES + nsprites * 64 - LOAD);
   prg = new_prg(c64_sprite_viewer_stub, c64_sprite_viewer_stub_len, size);
   if (!prg) return 0;
-#define AT(a) (2 + (a) - LOAD)
 #define CFG(o, v) (prg[AT(SP_CONFIG + (o))] = (uint8_t)(v))
   CFG(O_BORDER, 14);
   CFG(O_BACKGROUND, background);
@@ -359,6 +359,169 @@ int c64_run_sprites(const JNode *set, long selected, long animation, int backgro
   return finish(prg, size, out);
 }
 
+/* ---- sprites placed on a map (map-sprites.ts) */
+
+#define MS_LOAD 0x1000
+#define MS_CONFIG 0x17c0
+#define MS_TABLES 0x1b00
+#define MS_MAX_PLACED 128
+#define MS_MAX_IMAGES 96 /* the most any viewer has room for */
+
+typedef struct Placed {
+  long x, y;
+  const JNode *set, *sprite, *overlay; /* overlay NULL: none */
+  int image, overlay_image;
+} Placed;
+
+typedef struct ViewerSprites {
+  const JNode *images[MS_MAX_IMAGES]; /* the sprites, each once */
+  int nimages;
+  Placed placed[MS_MAX_PLACED]; /* sorted by row */
+  int nplaced;
+  int mc1, mc2;
+  long off_x, off_y; /* pixels to move them all by */
+  long left_out;
+} ViewerSprites;
+
+static int image_index(const ViewerSprites *v, const JNode *sprite) {
+  int i;
+  for (i = 0; i < v->nimages; i++) {
+    if (v->images[i] == sprite) return i;
+  }
+  return -1;
+}
+
+/* placedForViewer: 1 with *out (to free), or NULL there for none; 0 when out
+   of memory. */
+static int placed_for_viewer(const JNode *map, const JNode *project, long start_y, int max_images,
+                             ViewerSprites **out) {
+  const JNode *list = j_get(map, "sprites");
+  const JNode *sets = project ? j_get(project, "spriteSets") : NULL;
+  const JNode *offset = project ? j_get(project, "spriteOffset") : NULL;
+  size_t i, k, nsets;
+  long n = 0, above = 0, from, j;
+  int most = 0;
+  Placed *all;
+  ViewerSprites *v;
+  *out = NULL;
+  if (!list || list->type != J_ARRAY || list->u.arr.n == 0 || !sets || sets->type != J_ARRAY) return 1;
+  nsets = sets->u.arr.n;
+  all = malloc(list->u.arr.n * sizeof *all);
+  if (!all) return 0;
+  for (i = 0; i < list->u.arr.n; i++) {
+    const JNode *s = list->u.arr.items[i], *set_id = j_get(s, "setId"), *id = j_get(s, "spriteId");
+    const JNode *set = NULL;
+    Placed p;
+    long at;
+    if (!set_id || !id) continue;
+    for (k = 0; k < nsets && !set; k++) {
+      const JNode *sid = j_get(sets->u.arr.items[k], "id");
+      if (sid && j_equal(sid, set_id)) set = sets->u.arr.items[k];
+    }
+    if (!set || (at = c64_sprite_index(set, id)) < 0) continue; /* deleted */
+    memset(&p, 0, sizeof p);
+    p.x = c64_int(s, "x", 0);
+    p.y = c64_int(s, "y", 0);
+    p.set = set;
+    p.sprite = c64_sprite_at(set, (size_t)at);
+    at = overlay_index(set, at);
+    p.overlay = at >= 0 ? c64_sprite_at(set, (size_t)at) : NULL;
+    /* sorted by row, in their own order on the same one */
+    for (j = n++; j > 0 && all[j - 1].y > p.y; j--) all[j] = all[j - 1];
+    all[j] = p;
+    if (p.y < start_y) above++;
+  }
+  if (n == 0) {
+    free(all);
+    return 1;
+  }
+  v = calloc(1, sizeof *v);
+  if (!v) {
+    free(all);
+    return 0;
+  }
+  from = lmin(above - MS_MAX_PLACED / 2, n - MS_MAX_PLACED);
+  if (from < 0) from = 0;
+  for (j = from; j < n && j < from + MS_MAX_PLACED; j++) {
+    Placed p = all[j];
+    int added = 0;
+    p.image = image_index(v, p.sprite);
+    p.overlay_image = p.overlay ? image_index(v, p.overlay) : -1;
+    if (p.image < 0) added++;
+    if (p.overlay && p.overlay_image < 0) added++;
+    if (v->nimages + added > max_images) continue;
+    if (p.image < 0) v->images[p.image = v->nimages++] = p.sprite;
+    if (p.overlay && p.overlay_image < 0) v->images[p.overlay_image = v->nimages++] = p.overlay;
+    v->placed[v->nplaced++] = p;
+  }
+  v->left_out = n - v->nplaced;
+  if (offset) {
+    v->off_x = c64_int(offset, "x", 0);
+    v->off_y = c64_int(offset, "y", 0);
+  }
+  free(all);
+  /* the multicolours of the set most of them are from */
+  for (k = 0; k < nsets; k++) {
+    const JNode *set = sets->u.arr.items[k];
+    int users = 0;
+    for (j = 0; j < v->nplaced; j++) {
+      const Placed *p = &v->placed[j];
+      if (p->set == set && (c64_sprite_mc(p->sprite) || (p->overlay && c64_sprite_mc(p->overlay)))) users++;
+    }
+    if (users > most) {
+      most = users;
+      v->mc1 = (int)c64_int(set, "multicolor1", 0);
+      v->mc2 = (int)c64_int(set, "multicolor2", 0);
+    }
+  }
+  *out = v;
+  return 1;
+}
+
+/* Math.floor(n / 8) */
+static long cells_of(long n) { return n >= 0 ? n / 8 : -((-n + 7) / 8); }
+
+/* writeMapSprites */
+static void write_map_sprites(uint8_t *prg, const ViewerSprites *v, long images_at, long first_row, long rows) {
+  int i, n = 0;
+  long cells_x = cells_of(v->off_x), cells_y = cells_of(v->off_y);
+  long right = v->off_x - cells_x * 8, down = v->off_y - cells_y * 8;
+  memcpy(prg + AT(MS_LOAD), c64_map_sprites_stub + 2, c64_map_sprites_stub_len - 2);
+  for (i = 0; i < v->nplaced; i++) {
+    const Placed *p = &v->placed[i];
+    long row = p->y - first_row, column = p->x + cells_x;
+    int layer;
+    if (row < 0 || row >= rows) continue;
+    row += cells_y; /* may be negative: 16-bit two's complement */
+#define PUT(table, value) (prg[AT(MS_TABLES + (table) * MS_MAX_PLACED + n)] = (uint8_t)(value))
+    PUT(0, column & 0xff);
+    PUT(1, column < 0 ? 0xff : column >> 8);
+    PUT(2, row & 0xff);
+    PUT(3, row < 0 ? 0xff : row >> 8);
+    for (layer = 0; layer < (p->overlay ? 2 : 1); layer++) {
+      VFrame f = frame_of(layer ? p->overlay_image : p->image, layer ? p->overlay : p->sprite);
+      PUT(4 + layer * 3, images_at / 64 + f.sprite);
+      PUT(5 + layer * 3, f.color);
+      PUT(6 + layer * 3, (f.mc ? 1 : 0) | (f.ex ? 2 : 0) | (f.ey ? 4 : 0));
+    }
+#undef PUT
+    n++;
+  }
+  prg[AT(MS_CONFIG)] = (uint8_t)n;
+  prg[AT(MS_CONFIG + 1)] = (uint8_t)v->mc1;
+  prg[AT(MS_CONFIG + 2)] = (uint8_t)v->mc2;
+  prg[AT(MS_CONFIG + 3)] = (uint8_t)(24 + right);
+  prg[AT(MS_CONFIG + 4)] = (uint8_t)(53 + down);
+  prg[AT(MS_CONFIG + 5)] = right ? 0xfd : 0xfe;
+  prg[AT(MS_CONFIG + 6)] = right ? 0xfa : 0xfb;
+  prg[AT(MS_CONFIG + 7)] = down ? 0xfd : 0xfe;
+  prg[AT(MS_CONFIG + 8)] = down ? 0xfa : 0xfb;
+  for (i = 0; i < v->nimages; i++) {
+    const uint8_t *d = c64_sprite_data(v->images[i]);
+    if (d) memcpy(prg + AT(images_at + i * 64), d, 63);
+  }
+}
+
 /* ---- text charsets and maps (charmap-viewer.ts) */
 
 #define CM_CONFIG 0x0c00
@@ -366,6 +529,7 @@ int c64_run_sprites(const JNode *set, long selected, long animation, int backgro
 #define CM_CHARSET 0x2000
 #define CM_MAP 0x2800
 #define CM_MAP_MAX_BYTES (0xd000 - 0x2800)
+#define CM_MAX_IMAGES ((0x4000 - 0x2800) / 64)
 
 typedef struct CharmapView {
   const uint8_t *cells;
@@ -374,6 +538,7 @@ typedef struct CharmapView {
   long fill_code; /* -1: the first empty char */
   int has_start;
   long start_x, start_y;
+  const ViewerSprites *sprites; /* NULL: none */
 } CharmapView;
 
 /* emptyChar: the first char with no pixels set, else 0. */
@@ -396,13 +561,14 @@ static long empty_char(const JNode *cs) {
 
 static int build_charmap(const JNode *cs, const CharmapView *v, ExportBuf *out, long *rows_out, long *first_out) {
   long width = v->width, rows, start_y, first_row, view_w, view_h, fill;
+  long image_bytes = v->sprites ? v->sprites->nimages * 64L : 0, map_at = CM_MAP + image_bytes;
   CharsetMode m = c64_charset_mode(cs);
   ExportBuf colours = {0};
   const JNode *data = bytes_of(cs, "data");
   uint8_t *prg;
   size_t size;
   if (width < 1) return -1;
-  rows = lmin(v->height, CM_MAP_MAX_BYTES / width);
+  rows = lmin(v->height, (CM_MAP_MAX_BYTES - image_bytes) / width);
   if (rows < 1) return -1; /* too wide for the viewer */
   if (m == CS_BITMAP) return -1;
   start_y = clampr(v->has_start ? (double)v->start_y : 0, v->height - 1);
@@ -411,7 +577,7 @@ static int build_charmap(const JNode *cs, const CharmapView *v, ExportBuf *out, 
     export_buf_free(&colours);
     return 0;
   }
-  size = (size_t)(2 + CM_MAP + width * rows - LOAD);
+  size = (size_t)(2 + map_at + width * rows - LOAD);
   prg = new_prg(c64_charmap_viewer_stub, c64_charmap_viewer_stub_len, size);
   if (!prg) {
     export_buf_free(&colours);
@@ -445,11 +611,14 @@ static int build_charmap(const JNode *cs, const CharmapView *v, ExportBuf *out, 
   WORD(22, clampr((double)(start_y - first_row), rows - view_h));
   CFG(18, fill);
   CFG(19, fill >= 0 && (size_t)fill < colours.n ? colours.p[fill] : 0);
+  WORD(24, map_at);
+  if (v->sprites) CFG(26, 1);
 #undef WORD
 #undef CFG
   memcpy(prg + AT(CM_COLOURS), colours.p, colours.n);
   if (data) memcpy(prg + AT(CM_CHARSET), data->u.bytes.p, data->u.bytes.n);
-  memcpy(prg + AT(CM_MAP), v->cells + first_row * width, (size_t)(width * rows));
+  memcpy(prg + AT(map_at), v->cells + first_row * width, (size_t)(width * rows));
+  if (v->sprites) write_map_sprites(prg, v->sprites, CM_MAP, first_row, rows);
   export_buf_free(&colours);
   if (rows_out) *rows_out = rows;
   if (first_out) *first_out = first_row;
@@ -465,6 +634,8 @@ static int build_charmap(const JNode *cs, const CharmapView *v, ExportBuf *out, 
 #define BM_SCREEN 0x0400
 #define BM_BITMAP 0x2000
 #define BM_MAP_END 0xd000
+#define BM_IMAGES 0x0c40
+#define BM_MAX_IMAGES ((0x1000 - 0x0c40) / 64)
 
 typedef struct BitmapView {
   const uint16_t *cells;
@@ -473,6 +644,7 @@ typedef struct BitmapView {
   int centre;
   int has_start;
   long start_x, start_y;
+  const ViewerSprites *sprites;
 } BitmapView;
 
 static int build_bitmap(const JNode *cs, const BitmapView *v, ExportBuf *out, long *rows_out, long *first_out) {
@@ -512,6 +684,7 @@ static int build_bitmap(const JNode *cs, const BitmapView *v, ExportBuf *out, lo
   WORD(20, BM_BITMAP + off_y * 320 + off_x * 8);
   WORD(22, map_at);
   WORD(24, big ? 3 * n : 0);
+  if (v->sprites) CFG(26, 1);
 #undef WORD
 #undef CFG
   if (data) memcpy(prg + AT(BM_TILES), data->u.bytes.p, data->u.bytes.n);
@@ -522,6 +695,7 @@ static int build_bitmap(const JNode *cs, const BitmapView *v, ExportBuf *out, lo
     prg[AT(map_at + 2 * n) + i] = v->colours[k];
     if (big) prg[AT(map_at + 3 * n) + i] = (uint8_t)(v->cells[k] >> 8);
   }
+  if (v->sprites) write_map_sprites(prg, v->sprites, BM_IMAGES, first_row, rows);
   if (rows_out) *rows_out = rows;
   if (first_out) *first_out = first_row;
   return finish(prg, size, out);
@@ -580,18 +754,24 @@ int c64_run_charset(const JNode *cs, ExportBuf *out) {
   return build_charmap(cs, &v, out, NULL, NULL);
 }
 
-int c64_run_map(const JNode *map, const JNode *cs, int has_start, long start_x, long start_y, ExportBuf *out,
-                long *rows, long *first_row) {
+int c64_run_map(const JNode *map, const JNode *cs, const JNode *project, int has_start, long start_x,
+                long start_y, ExportBuf *out, long *rows, long *first_row, long *left_out) {
   long w = c64_map_width(map), h = c64_map_height(map), i;
   const uint16_t *cells = c64_map_cells(map);
   int r;
+  ViewerSprites *sprites;
   if (!cells || w < 1 || h < 1) return -1;
+  if (!placed_for_viewer(map, project, has_start ? start_y : 0,
+                         c64_charset_mode(cs) == CS_BITMAP ? BM_MAX_IMAGES : CM_MAX_IMAGES, &sprites))
+    return 0;
+  if (left_out) *left_out = sprites ? sprites->left_out : 0;
   if (c64_charset_mode(cs) == CS_BITMAP) {
     ExportBuf screen = {0}, colours = {0};
     BitmapView v;
     if (c64_export_map_screen_ram(map, cs, &screen) != 1 || c64_export_map_colors(map, cs, &colours) != 1) {
       export_buf_free(&screen);
       export_buf_free(&colours);
+      free(sprites);
       return 0;
     }
     memset(&v, 0, sizeof v);
@@ -603,14 +783,19 @@ int c64_run_map(const JNode *map, const JNode *cs, int has_start, long start_x, 
     v.has_start = has_start;
     v.start_x = start_x;
     v.start_y = start_y;
+    v.sprites = sprites;
     r = build_bitmap(cs, &v, out, rows, first_row);
     export_buf_free(&screen);
     export_buf_free(&colours);
+    free(sprites);
     return r;
   } else {
     uint8_t *low = malloc((size_t)(w * h));
     CharmapView v;
-    if (!low) return 0;
+    if (!low) {
+      free(sprites);
+      return 0;
+    }
     for (i = 0; i < w * h; i++) low[i] = (uint8_t)(cells[i] & 0xff);
     memset(&v, 0, sizeof v);
     v.cells = low;
@@ -620,8 +805,10 @@ int c64_run_map(const JNode *map, const JNode *cs, int has_start, long start_x, 
     v.has_start = has_start;
     v.start_x = start_x;
     v.start_y = start_y;
+    v.sprites = sprites;
     r = build_charmap(cs, &v, out, rows, first_row);
     free(low);
+    free(sprites);
     return r;
   }
 }

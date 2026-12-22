@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { C64Headless } from 'c64-ready/headless'
 import { createCharmap, setCell } from '@/c64/charmap'
 import {
   createCharset,
@@ -9,40 +7,16 @@ import {
   setCharsetMode,
 } from '@/c64/charset'
 import { mapViewerPrg } from './charmap-viewer'
+import { runPrg } from './run-prg'
 import type { Charmap } from '@/c64/charmap'
-
-interface Ram {
-  ramRead: (address: number) => number
-  ramWrite: (address: number, value: number) => void
-}
-
-/** Run a PRG on the emulator for a few seconds; its RAM afterwards. */
-async function runPrg(prg: Uint8Array): Promise<Ram> {
-  // Node's fetch can't read files: hand the WASM over as a data: URL.
-  const wasm = readFileSync('node_modules/c64-ready/public/c64.wasm')
-  const c64 = new C64Headless(
-    `data:application/wasm;base64,${wasm.toString('base64')}`,
-  )
-  await c64.init()
-  const frames = (n: number) => {
-    for (let i = 0; i < n; i++) c64.stepAndCapture(20)
-  }
-  frames(150) // boot to READY.
-  await c64.loadGame({ type: 'prg', data: prg })
-  const ram = (c64 as unknown as { emulator: Ram }).emulator
-  // Type RUN: the keyboard buffer at $0277, its length at $c6.
-  ;[...'RUN\r'].forEach((ch, i) => ram.ramWrite(0x277 + i, ch.charCodeAt(0)))
-  ram.ramWrite(0xc6, 4)
-  frames(150)
-  return ram
-}
+import type { TestC64 } from './run-prg'
 
 /** Tile n: its number's bytes, then markers. */
 const tileBytes = (n: number) =>
   Uint8Array.of(n & 255, n >> 8, 0xa5, 1, 2, 3, 4, 0x5a)
 
 /** The 8 bitmap bytes of the screen cell at (x, y). */
-const cellOnScreen = (ram: Ram, x: number, y: number) =>
+const cellOnScreen = (ram: TestC64, x: number, y: number) =>
   Array.from({ length: 8 }, (_, i) => ram.ramRead(0x2000 + y * 320 + x * 8 + i))
 
 async function drawn(

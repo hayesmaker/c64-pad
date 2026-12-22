@@ -35,6 +35,9 @@ image is 16 px wider"), so you know what to adjust.
 | **Opacity** | How strongly the image shows.                                                                                                                                       |
 | **Layer**   | **Over all** draws it over your drawing; **Under empty** shows it only where nothing is drawn yet (transparent sprite pixels, or map cells holding the Blank Char). |
 
+For **Crop** and **Nudge**, tap **−** or **+**, or hold it to keep going. To
+type a number, click it, or on a touch screen hold it and let go.
+
 The image is drawn with sharp pixels, so a 1:1 image lines up exactly with
 the grid.
 

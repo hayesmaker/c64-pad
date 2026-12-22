@@ -30,6 +30,7 @@
 #define SCREEN_WIDTH 40
 #define SCREEN_HEIGHT 25
 #define CELL_COLOR_NONE 0xff
+#define MAX_SPRITE_OFFSET 32 /* pixels placed sprites can be moved */
 
 typedef enum ModelStatus {
   MODEL_OK,

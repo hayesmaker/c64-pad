@@ -148,7 +148,7 @@ void run_on_c64(void) {
   ExportBuf prg = {0};
   const JNode *asset = NULL;
   char base[96], asset_name[96], file[PATH_MAX_LEN], msg[600], other[64];
-  long rows = 0, first = 0, height = 0;
+  long rows = 0, first = 0, height = 0, left_out = 0;
   int r = -1, cia = 0, vice = -1, i;
   if (!app.project) return;
   if (!pro_gate("Run on C64")) return;
@@ -169,7 +169,8 @@ void run_on_c64(void) {
     if (asset) {
       map_view_start(&x, &y);
       height = c64_map_height(asset);
-      r = c64_run_map(asset, c64_map_charset(app.project, asset), 1, x, y, &prg, &rows, &first);
+      r = c64_run_map(asset, c64_map_charset(app.project, asset), app.project, 1, x, y, &prg,
+                      &rows, &first, &left_out);
     }
   }
   if (r == 0) {
@@ -227,6 +228,8 @@ void run_on_c64(void) {
     if (app.page == PAGE_MAP && rows < height && o < sizeof msg)
       o += (size_t)snprintf(msg + o, sizeof msg - o, " Rows %ld-%ld fit in the C64's memory.", first,
                             first + rows - 1);
+    if (left_out > 0 && o < sizeof msg)
+      o += (size_t)snprintf(msg + o, sizeof msg - o, " No memory for %ld of its placed sprites.", left_out);
     if (app.page == PAGE_MAP && o < sizeof msg)
       o += (size_t)snprintf(msg + o, sizeof msg - o, " Scroll with the joystick in port 2.");
     if (other_autostart(other, sizeof other) && o < sizeof msg)

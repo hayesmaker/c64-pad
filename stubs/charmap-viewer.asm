@@ -1,8 +1,9 @@
 // C64-Pad charset / map viewer.
 //
 // Assembled once by scripts/build-stubs.sh; the app fills in the CONFIG block,
-// the colour table, the charset at $2000 and the map at $2800
-// (src/emulator/charmap-viewer.ts) to make a PRG for c64-ready.
+// the colour table, the charset at $2000 and the map at MAPAT ($2800, or
+// after the images of sprites placed on it) to make a PRG for c64-ready
+// (src/emulator/charmap-viewer.ts).
 //
 // Shows a window of the map in the charset's mode (hires, multicolour or
 // ECM). Maps bigger than the screen start at STARTX, STARTY and scroll a
@@ -28,9 +29,11 @@
 .const FILLCOL  = CONFIG + 19       // its colour RAM value
 .const STARTX   = CONFIG + 20       // word: scroll column to start at
 .const STARTY   = CONFIG + 22       // word: scroll row to start at
+.const MAPAT    = CONFIG + 24       // word: where the map starts
+.const HASSPR   = CONFIG + 26       // 1: with placed sprites
+.const SPRITES  = $1000             // map-sprites.asm: init, update
 .const COLOURS  = $0d00             // [256] colour RAM value per screen code
 .const CHARSET  = $2000             // 2 KB; $d018 = $18
-.const MAP      = $2800             // the map, row by row, up to $cfff
 .const SCREEN   = $0400
 
 .const src      = $f7               // zero page pointers
@@ -96,7 +99,10 @@ start:
         sta sy + 1
         lda #0
         sta delay
-        jsr draw
+        lda HASSPR
+        beq !+
+        jsr SPRITES
+!:      jsr draw
 
 mainloop:
 !:      lda $d012                   // once per frame
@@ -128,6 +134,8 @@ mainloop:
         jsr right
 !:      jsr draw
         lda #2                      // move every third frame
+        sec                         // (waiting for the sprites takes one)
+        sbc HASSPR
         sta delay
         jmp mainloop
 
@@ -174,7 +182,8 @@ right:  lda sx + 1
 !:      rts
 
 // Copy the window at (sx, sy) to the screen, colours from the table.
-draw:   lda #0                      // prod = sy * MAPW (16 bit)
+draw:   jsr sprites
+        lda #0                      // prod = sy * MAPW (16 bit)
         sta prod
         sta prod + 1
         lda sy
@@ -196,12 +205,12 @@ draw:   lda #0                      // prod = sy * MAPW (16 bit)
         sta prod + 1
 !skip:  dex
         bne !-
-        clc                         // src = MAP + prod + sx
+        clc                         // src = MAPAT + prod + sx
         lda prod
-        adc #<MAP
+        adc MAPAT
         sta src
         lda prod + 1
-        adc #>MAP
+        adc MAPAT + 1
         sta src + 1
         clc
         lda src
@@ -255,6 +264,22 @@ rowloop:
 
 rowlo:  .fill 25, <(SCREEN + i * 40)
 rowhi:  .fill 25, >(SCREEN + i * 40)
+
+// The sprites placed on the map (map-sprites.asm), if it has any: for this
+// scroll position, from the next frame on.
+sprites:
+        lda HASSPR
+        beq !+
+        lda sx
+        sta $02
+        lda sx + 1
+        sta $03
+        lda sy
+        sta $04
+        lda sy + 1
+        sta $05
+        jmp SPRITES + 3
+!:      rts
 
 sx:     .word 0
 sy:     .word 0
