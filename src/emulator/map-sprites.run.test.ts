@@ -137,7 +137,7 @@ const every: Array<Placing> = [
 
 // The real programs on the emulator, pixel by pixel.
 describe('placed sprites on the emulator', () => {
-  it.each(['hires', 'multicolor', 'bitmap'] as const)(
+  it.each(['hires', 'multicolor', 'ecm', 'bitmap'] as const)(
     'look as in the app on a %s map',
     async (mode) => {
       const s = scene(80, 60, every, mode)

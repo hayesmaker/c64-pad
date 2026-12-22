@@ -1819,16 +1819,16 @@ cell 1 0 0 0
     }
     // More placed sprites, and pictures, than the viewers have room for.
     const crowded = (() => {
-      const sets = [0, 1].map((k) =>
+      const sets = [0, 1].map((which) =>
         createSpriteSet({
-          name: `Crowd ${k}`,
-          multicolor1: 3 + k,
-          multicolor2: 7 + k,
+          name: `Crowd ${which}`,
+          multicolor1: 3 + which,
+          multicolor2: 7 + which,
           sprites: Array.from({ length: 70 }, (_, i) =>
             createSprite({
               color: i % 16,
               mode: i % 3 ? 'multicolor' : 'hires',
-              data: noise(63, 100 * k + i),
+              data: noise(63, 100 * which + i),
               expandX: i % 5 === 0,
               expandY: i % 7 === 0,
             }),
