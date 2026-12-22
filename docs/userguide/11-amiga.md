@@ -163,5 +163,5 @@ installed.
 
 ---
 
-Previous: [C64 graphics basics](10-c64-graphics-basics.md) · Back to the
-[contents](README.md)
+Previous: [C64 graphics basics](10-c64-graphics-basics.md) · Next:
+[C64-Pad on the 3DS](12-3ds.md) · Back to the [contents](README.md)

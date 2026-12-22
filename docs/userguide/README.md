@@ -36,6 +36,8 @@ into the rest as you need it.
     behind the worksheets, and a glossary
 11. [C64-Pad on the Amiga](11-amiga.md): what's different in the Amiga
     version
+12. [C64-Pad on the 3DS](12-3ds.md): what's different in the New 3DS
+    version
 
 ## Quick reference
 

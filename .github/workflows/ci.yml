@@ -43,11 +43,11 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  amiga:
+  native:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: amiga
+        working-directory: native
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -60,9 +60,31 @@ jobs:
         run: make gen && git diff --exit-code
       - name: Core tests against fixtures written by the app's own code
         run: make test
+
+  amiga:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: amiga
+    steps:
+      - uses: actions/checkout@v7
       - run: make
       - uses: actions/upload-artifact@v7
         with:
           name: C64-Pad-amiga
           path: amiga/build/amiga/C64-Pad
+          retention-days: 14
+
+  n3ds: # job ids cannot start with a digit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 3ds
+    steps:
+      - uses: actions/checkout@v7
+      - run: make
+      - uses: actions/upload-artifact@v7
+        with:
+          name: C64-Pad-3ds
+          path: 3ds/build/3ds/C64-Pad.3dsx
           retention-days: 14

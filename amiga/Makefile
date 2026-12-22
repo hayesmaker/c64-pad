@@ -1,10 +1,10 @@
 # C64-Pad for AmigaOS 3.1+ (AGA).
 #
 #   make          build build/amiga/C64-Pad (in the Docker cross-compiler)
-#   make test     build and run the core unit tests with the host compiler
+#   make test     run the shared core's unit tests (../native)
 #   make deploy   build, then copy into Amiberry's Shared: drive
-#   make gen      regenerate files mirrored from the TypeScript app
-#   make fixtures regenerate test fixtures with the app's own code
+#   make gen      regenerate the core's files mirrored from the TypeScript app
+#   make fixtures regenerate the core's test fixtures with the app's own code
 #   make check-files  check the Shared: drawer's projects with the app's code
 #   make lha      build/C64-Pad-<Edition>-<version>.lha: program, icons, ReadMe, Installer
 #                 (EDITION=free or pro, default pro)
@@ -16,19 +16,19 @@ IMAGE ?= sacredbanana/amiga-compiler@sha256:74b9150286ec046db749ac66029c1f7fb08d
 # Amiberry mounts this folder as Shared: (DH2:).
 SHARED_DIR ?= $(HOME)/Amiberry/HardDrives/Shared/C64-Pad
 
-CORE_SRC := $(wildcard src/core/*.c)
-AMIGA_SRC := src/main.c $(wildcard src/os/*.c) $(CORE_SRC)
-TEST_SRC := $(wildcard tests/*.c)
+# The portable core lives in ../native, shared with the 3DS port.
+NATIVE := ../native
+CORE_SRC := $(wildcard $(NATIVE)/core/*.c)
+AMIGA_SRC := src/main.c $(wildcard src/os/*.c)
 
 AMIGA_CC := m68k-amigaos-gcc
 AMIGA_CFLAGS := -mcrt=nix20 -m68020 -Os -fomit-frame-pointer -Wall -Wextra -Werror \
-	-Wno-unused-parameter -Isrc -Ibuild/amiga/gen
+	-Wno-unused-parameter -Isrc -I$(NATIVE) -Ibuild/amiga/gen
 AMIGA_LDFLAGS := -mcrt=nix20 -Wl,-u,___stkinit -s
 
-HOST_CC ?= cc
-HOST_CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g -fsanitize=address,undefined -Isrc
-
-AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC))
+AMIGA_OBJ := $(patsubst src/%.c,build/amiga/obj/%.o,$(AMIGA_SRC)) \
+	$(patsubst $(NATIVE)/core/%.c,build/amiga/obj/core/%.o,$(CORE_SRC))
+CORE_H := $(wildcard $(NATIVE)/core/*.h)
 
 # The version is the app's (package.json, outside the Docker mount, so read
 # here on the host); EDITION=free or pro (default pro) picks the edition.
@@ -42,7 +42,7 @@ VERSION_H := build/amiga/gen/version.h
 
 ifeq ($(IN_DOCKER),)
 all: version-h
-	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(CURDIR)":/work -w /work \
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v "$(abspath ..)":/work -w /work/amiga \
 		$(IMAGE) make IN_DOCKER=1 amiga
 else
 all: amiga
@@ -68,16 +68,16 @@ version-h:
 build/amiga/C64-Pad: $(AMIGA_OBJ)
 	$(AMIGA_CC) $(AMIGA_LDFLAGS) -o $@ $^ -lm
 
-build/amiga/obj/%.o: src/%.c $(wildcard src/*.h src/core/*.h src/os/*.h) $(VERSION_H)
+build/amiga/obj/core/%.o: $(NATIVE)/core/%.c $(CORE_H) $(VERSION_H)
 	@mkdir -p $(dir $@)
 	$(AMIGA_CC) $(AMIGA_CFLAGS) -c -o $@ $<
 
-build/host/tests: $(TEST_SRC) $(CORE_SRC) $(wildcard tests/*.h src/core/*.h)
+build/amiga/obj/%.o: src/%.c $(wildcard src/*.h src/os/*.h) $(CORE_H) $(VERSION_H)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRC) $(CORE_SRC) -lm
+	$(AMIGA_CC) $(AMIGA_CFLAGS) -c -o $@ $<
 
-test: build/host/tests tests/fixtures/index.txt
-	./build/host/tests
+test gen fixtures:
+	$(MAKE) -C $(NATIVE) $@
 
 deploy: all
 	mkdir -p "$(SHARED_DIR)"
@@ -115,21 +115,10 @@ deploy-lha: lha
 	cp -r build/lha/. "$(SHARED_DIR)-Install/"
 	@echo "Unpacked: open Shared:C64-Pad-Install/C64-Pad and double-click Install"
 
-gen:
-	node tools/gen-palette.mjs
-	node tools/gen-chargen.mjs
-
-FIXTURE_DEPS := tools/gen-fixtures.ts $(wildcard ../src/editor/tracing/*.ts ../src/c64/*.ts ../src/storage/*.ts ../src/editor/charset/*.ts* ../src/editor/map/map-shift.ts ../src/export/*.ts ../src/import/charpad/*.ts ../src/import/koala/*.ts)
-
-fixtures: tests/fixtures/index.txt
-
-tests/fixtures/index.txt: $(FIXTURE_DEPS)
-	cd .. && JITI_JSX=1 JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/gen-fixtures.ts
-
 FILES_DIR ?= $(SHARED_DIR)/Projects
 
 check-files:
-	cd .. && JITI_ALIAS='{"@/":"'"$$PWD"'/src/"}' npx jiti amiga/tools/check-files.ts "$(FILES_DIR)"
+	$(MAKE) -C $(NATIVE) check-files FILES_DIR="$(FILES_DIR)"
 
 clean:
 	rm -rf build

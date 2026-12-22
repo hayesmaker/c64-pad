@@ -62,6 +62,9 @@ One version for everything, in `package.json` (`"version": "1.0.0-rc.1"`):
 - **Amiga**: `$VER: C64-Pad 1.0 (date) Pro 1.0.0-rc.1` (a `$VER` version must
   be `1.0`; the rest follows it), the splash and About. The Makefile writes
   `build/amiga/gen/version.h`.
+- **3DS**: the Homebrew Launcher's description ("C64 sprite, charset and
+  screen editor (Pro 1.0.0-rc.1)"), the projects page and About. The
+  Makefile writes `3ds/build/3ds/gen/version.h`.
 
 Bump the version, commit, tag (`git tag v1.0.0-rc.1`), then build.
 
@@ -78,18 +81,19 @@ sets, charsets and screens per project. Only adding stops there (new,
 duplicate, import, a 6th project from a file or the cloud); a bigger
 project made in Pro still opens and edits. On the Amiga the projects are
 the `.c64pad` files in the projects drawer: files opened from elsewhere
-don't count.
+don't count. On the 3DS they're the `.c64pad` files in
+`3ds/C64-Pad/Projects` on the SD card.
 
-| Pro feature                                              | App | Amiga              |
-| -------------------------------------------------------- | --- | ------------------ |
-| SpritePad, CharPad, Koala, PNG exports                   | ✓   | ✓ (no PNG)         |
-| Aseprite, CharPad, Koala imports                         | ✓   | ✓ (CharPad, Koala) |
-| Tracing paper                                            | ✓   | ✓                  |
-| Run on C64                                               | ✓   |                    |
-| Bitmap charsets past 256 tiles (Add 256)                 | ✓   | ✓                  |
-| Merging charsets                                         | ✓   |                    |
-| Cloud saving (Google Drive, Dropbox, DigitalOcean Space) | ✓   |                    |
-| More than 5 projects, sprite sets, charsets or screens   | ✓   | ✓                  |
+| Pro feature                                              | App | Amiga              | 3DS                |
+| -------------------------------------------------------- | --- | ------------------ | ------------------ |
+| SpritePad, CharPad, Koala, PNG exports                   | ✓   | ✓ (no PNG)         | ✓ (no PNG)         |
+| Aseprite, CharPad, Koala imports                         | ✓   | ✓ (CharPad, Koala) | ✓ (CharPad, Koala) |
+| Tracing paper                                            | ✓   | ✓                  | ✓                  |
+| Run on C64                                               | ✓   |                    | ✓ (in VICE 3DS)    |
+| Bitmap charsets past 256 tiles (Add 256)                 | ✓   | ✓                  | ✓                  |
+| Merging charsets                                         | ✓   |                    |                    |
+| Cloud saving (Google Drive, Dropbox, DigitalOcean Space) | ✓   |                    |                    |
+| More than 5 projects, sprite sets, charsets or screens   | ✓   | ✓                  | ✓                  |
 
 `VITE_PRO_URL` (the itch.io page) gives the Free edition's dialog a "Get Pro"
 button; set it once the page is public.
@@ -98,10 +102,10 @@ button; set it once the page is public.
 
 Chosen when building, so what is off is left out (`src/edition.ts`):
 
-| Setting    | Web / Android                                                         | Amiga                                        |
+| Setting    | Web / Android                                                         | Amiga and 3DS                                |
 | ---------- | --------------------------------------------------------------------- | -------------------------------------------- |
 | Edition    | `VITE_EDITION=free` or `pro` (default `pro`)                          | `make EDITION=free` or `pro` (default `pro`) |
-| Run on C64 | `VITE_RUN_ON_C64=0` leaves it out, with the emulator and its C64 ROMs | (no emulator)                                |
+| Run on C64 | `VITE_RUN_ON_C64=0` leaves it out, with the emulator and its C64 ROMs | (no built-in emulator)                       |
 
 Development builds (`npm run dev`, `npm run android:run`, `make deploy`) are
 Pro with everything on.
@@ -111,7 +115,7 @@ To take Run on C64 out of an update: `VITE_RUN_ON_C64=0 scripts/release.sh`.
 ## Building
 
 ```sh
-scripts/release.sh                  # android, amiga, desktop (Free and Pro) and guide
+scripts/release.sh                  # android, amiga, 3ds, desktop (Free and Pro) and guide
 scripts/release.sh desktop amiga    # or some of them
 scripts/release.sh web              # the web zip, not built by default
 ```
@@ -120,6 +124,12 @@ Files go to `release/<version>/` (not committed):
 
 - `C64-Pad-<Edition>-<version>-Android.apk`: Android, signed with the release key.
 - `C64-Pad-<Edition>-<version>-Amiga.lha`: Amiga.
+- `C64-Pad-<Edition>-<version>-3DS.zip`: New 3DS homebrew (`make -C 3ds zip`):
+  `3ds/C64-Pad/C64-Pad.3dsx` with empty Projects, Pictures and Imports
+  folders, unzipped at the SD card's root, and a ReadMe
+  (`3ds/dist/ReadMe.txt`). The icon is `3ds/assets/icon.png`, 48 px from
+  `electron/icon.png`. No `.cia`: it would need the console's installer and
+  is left for later.
 - `C64-Pad-<Edition>-<version>-win.zip`, `-mac-x64.zip`, `-mac-arm64.zip`,
   `-linux.tar.gz`: the desktop app (see Desktop below).
 - `C64-Pad-<version>-User-Guide.pdf`: the user guide (`docs/userguide`) as
@@ -198,15 +208,16 @@ ITCH_TARGET=<user>/<game> scripts/itch-push.sh --dry-run
 ITCH_TARGET=<user>/<game> scripts/itch-push.sh
 ```
 
-Channels, each `-free` and `-pro`: `android`, `amiga`, `windows`,
+Channels, each `-free` and `-pro`: `android`, `amiga`, `3ds`, `windows`,
 `mac-intel`, `mac-arm64` and `linux`; and `guide`, the user guide for both.
 Each push has `--userversion <version>`. Then, on the itch page under Edit
 game, Uploads:
 
 - the Free uploads and the guide: tick "This file is a demo", so they
   download without paying;
-- the Android uploads: platform Android; the Amiga ones: no platform, named
-  in the description; the desktop ones: Windows, macOS (say which is Intel
+- the Android uploads: platform Android; the Amiga and 3DS ones: no
+  platform, named in the description (the 3DS one says New 3DS family,
+  custom firmware and the Homebrew Launcher); the desktop ones: Windows, macOS (say which is Intel
   and which Apple Silicon in the name) and Linux;
 - pricing: pay what you want with a minimum (to decide before publishing).
 
