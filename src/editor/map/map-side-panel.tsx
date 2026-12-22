@@ -161,6 +161,8 @@ export function SelectionActions({
   onUseAsBrush,
   onClear,
   onDropRows,
+  canInsertRows,
+  onInsertRows,
   onDeselect,
 }: {
   selection: CellRect
@@ -168,6 +170,10 @@ export function SelectionActions({
   onClear: () => void
   /** Take out the selection's rows; the rows above move down. */
   onDropRows: () => void
+  /** The top of the map has blank rows to push the others into. */
+  canInsertRows: boolean
+  /** Blank rows at the selection; its rows and those above move up. */
+  onInsertRows: () => void
   onDeselect: () => void
 }) {
   const rows = selection.height
@@ -175,7 +181,7 @@ export function SelectionActions({
     <div
       role="toolbar"
       aria-label="Selection"
-      className="absolute bottom-2 left-2 flex animate-in items-center gap-1.5 rounded-lg border border-rule bg-paper/95 p-1 pl-2.5 shadow-[0_4px_16px_var(--shadow)] duration-150 fade-in slide-in-from-bottom-1"
+      className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] animate-in flex-wrap items-center gap-1.5 rounded-lg border border-rule bg-paper/95 p-1 pl-2.5 shadow-[0_4px_16px_var(--shadow)] duration-150 fade-in slide-in-from-bottom-1"
     >
       <span className="font-mono text-[11px] whitespace-nowrap text-muted-foreground">
         {selection.width}×{selection.height} at {selection.x},{selection.y}
@@ -200,6 +206,26 @@ export function SelectionActions({
       >
         {rows === 1 ? 'Drop row' : `Drop ${rows} rows`}
       </Button>
+      {/* The span has the title: a disabled button gets no pointer events. */}
+      <span
+        title={
+          canInsertRows
+            ? `Put ${rows === 1 ? 'a blank row' : `${rows} blank rows`} here, whole width: the selected rows and those above move up`
+            : selection.y === 0
+              ? 'No rows above the selection to push up'
+              : `No room: the map's top ${rows === 1 ? 'row has' : `${rows} rows have`} to be blank`
+        }
+      >
+        <Button
+          size="sm"
+          variant="outline"
+          className="whitespace-nowrap"
+          onClick={onInsertRows}
+          disabled={!canInsertRows}
+        >
+          {rows === 1 ? 'Insert row' : `Insert ${rows} rows`}
+        </Button>
+      </span>
       <Button
         size="icon"
         variant="ghost"

@@ -3,6 +3,7 @@ import { createCharmap } from '@/c64/charmap'
 import {
   anchorOffset,
   dropMapRows,
+  insertMapRows,
   resizeMap,
   rowDropBetween,
   shiftBetween,
@@ -50,5 +51,19 @@ describe('rowDropBetween', () => {
       undo: true,
     })
     expect(rowDropBetween(map, resizeMap(map, 40, 50))).toBeNull()
+  })
+  it('knows rows were inserted (a drop the other way), and undone', () => {
+    const map = createCharmap({ charsetId: 'cs', width: 40, height: 25 })
+    const inserted = insertMapRows(map, 10, 2)
+    expect(rowDropBetween(map, inserted)).toEqual({
+      y: 10,
+      count: 2,
+      undo: true,
+    })
+    expect(rowDropBetween(inserted, map)).toEqual({
+      y: 10,
+      count: 2,
+      undo: false,
+    })
   })
 })

@@ -73,6 +73,12 @@ the bottom-left of the map with its size and position, and:
   from where you started, like CharPad's blocks. Great for platforms, trees
   and anything bigger than a char.
 - **Clear area**: fills the selection with the Blank Char.
+- **Drop rows**: takes out the selection's rows, across the whole width of the
+  map. The rows above move down and blank rows fill the top.
+- **Insert rows**: the reverse. It puts in as many blank rows as you selected,
+  at the selection; the selected rows and all those above move up. The map
+  keeps its size, so that many rows at the top must be blank: if they aren't,
+  the button is greyed out.
 - **Deselect**.
 
 To go back to a single char, tap one in the brush panel or use **Pick**.

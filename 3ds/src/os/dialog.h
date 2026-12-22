@@ -15,6 +15,8 @@ void message(const char *msg);
 /* A list to pick from: returns the index, or -1 for B. `current` is
    highlighted first (-1: the first item). */
 int choose(const char *title, const char *const *items, int n, int current);
+/* choose, with the items whose `off` is set greyed: they can't be picked. */
+int choose_enabled(const char *title, const char *const *items, const unsigned char *off, int n, int current);
 
 /* The 16 C64 colours of a palette (0xRRGGBB) to pick from: returns 0-15,
    COLOUR_NONE for the "none_label" button (when not NULL), or -1 for B.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RUN_ON_C64 } from '@/edition'
 import { Maximize2, MonitorPlay, PanelLeft, Redo2, Undo2 } from 'lucide-react'
-import { copyRegion, fillRect, setMapBlank } from '@/c64/charmap'
+import { canInsertRows, copyRegion, fillRect, setMapBlank } from '@/c64/charmap'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
 import { Breadcrumbs } from '@/components/worksheet/breadcrumbs'
 import { EdgeTabs } from '@/components/worksheet/edge-tabs'
@@ -31,7 +31,7 @@ import {
   shiftMapPins,
 } from '../tracing/char-tracing'
 import { followShift } from '../tracing/placement'
-import { dropMapRows, resizeMap, useMapShift } from './map-shift'
+import { dropMapRows, insertMapRows, resizeMap, useMapShift } from './map-shift'
 import { hex } from '../hex'
 import { showToast } from '@/components/toast'
 import { RunExportDialog } from '../run-export-dialog'
@@ -240,6 +240,11 @@ export function MapDesigner({
         }}
         onDropRows={() => {
           history.change((m) => dropMapRows(m, selection.y, selection.height))
+          edit.setSelection(null)
+        }}
+        canInsertRows={canInsertRows(map, selection.y, selection.height)}
+        onInsertRows={() => {
+          history.change((m) => insertMapRows(m, selection.y, selection.height))
           edit.setSelection(null)
         }}
         onDeselect={() => edit.setSelection(null)}

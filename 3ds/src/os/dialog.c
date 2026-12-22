@@ -56,6 +56,10 @@ int ask(const char *msg, const char *buttons) {
 void message(const char *msg) { ask(msg, "OK"); }
 
 int choose(const char *title, const char *const *items, int n, int current) {
+  return choose_enabled(title, items, NULL, n, current);
+}
+
+int choose_enabled(const char *title, const char *const *items, const unsigned char *off, int n, int current) {
   int sel = current >= 0 && current < n ? current : 0;
   const float list_y = 42, list_h = SCREEN_H - list_y - 12 - BUTTON_H - 6;
   const int rows = (int)(list_h / ROW_H);
@@ -70,7 +74,7 @@ int choose(const char *title, const char *const *items, int n, int current) {
     if (ui_in.repeat & KEY_DOWN && sel < n - 1) sel++;
     if (ui_in.repeat & KEY_LEFT) sel = sel > rows ? sel - rows : 0;
     if (ui_in.repeat & KEY_RIGHT) sel = sel + rows < n ? sel + rows : n - 1;
-    if (ui_in.down & KEY_A) return sel;
+    if (ui_in.down & KEY_A && !(off && off[sel])) return sel;
     if (ui_in.repeat & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) {
       if (sel < top) top = sel;
       if (sel >= top + rows) top = sel - rows + 1;
@@ -95,10 +99,12 @@ int choose(const char *title, const char *const *items, int n, int current) {
     ui_hline(12, BOTTOM_W - 12, list_y - 4, UI_RULE);
     for (i = top; i < n && i < top + rows; i++) {
       float y = list_y + (i - top) * ROW_H;
+      int greyed = off && off[i];
       if (i == sel) ui_rect(8, y, BOTTOM_W - 16, ROW_H, UI_ACCENT);
-      ui_text(16, y + (ROW_H - LINE_H(TS_BODY)) / 2 + 1, TS_BODY, i == sel ? UI_PRIMARY : UI_TEXT,
+      ui_text(16, y + (ROW_H - LINE_H(TS_BODY)) / 2 + 1, TS_BODY,
+              greyed ? UI_MUTED : i == sel ? UI_PRIMARY : UI_TEXT,
               UI_LEFT, BOTTOM_W - 32, items[i]);
-      if (ui_tap(8, y, BOTTOM_W - 16, ROW_H)) {
+      if (!greyed && ui_tap(8, y, BOTTOM_W - 16, ROW_H)) {
         ui_end();
         return i;
       }

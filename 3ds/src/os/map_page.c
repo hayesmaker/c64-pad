@@ -279,13 +279,13 @@ static int edit_end(int began, const char *group) {
   return r != 0;
 }
 
-/* Resizes that moved the content and row drops, by undo step: tracing
-   paper and pins (kept outside the project) follow them through undo and
-   redo, as in the app (map-shift.ts) and on the Amiga. */
+/* Resizes that moved the content, row drops and row inserts, by undo step:
+   tracing paper and pins (kept outside the project) follow them through undo
+   and redo, as in the app (map-shift.ts) and on the Amiga. */
 #define SHIFT_LOG 32
 static struct {
   unsigned long seq;
-  int drop;
+  int drop; /* 1 rows dropped, 2 inserted: a drop the other way */
   long from_w, from_h, to_w, to_h, dx, dy; /* drop: dy = y, dx = count */
 } shift_log[SHIFT_LOG];
 static int shift_next;
@@ -311,7 +311,7 @@ static void follow_step(const char *aid, unsigned long seq, int redo) {
   for (i = 0; i < SHIFT_LOG; i++) {
     if (shift_log[i].seq != seq) continue;
     if (shift_log[i].drop) {
-      trace_map_rows_dropped(aid, shift_log[i].dy, shift_log[i].dx, !redo);
+      trace_map_rows_dropped(aid, shift_log[i].dy, shift_log[i].dx, shift_log[i].drop == 2 ? redo : !redo);
     } else if (redo) {
       trace_map_resized(aid, shift_log[i].from_w, shift_log[i].from_h, shift_log[i].to_w, shift_log[i].to_h,
                         shift_log[i].dx, shift_log[i].dy);
@@ -553,6 +553,32 @@ static void drop_selected_rows(void) {
     trace_map_rows_dropped(aid, MV.sel_y, MV.sel_h, 0);
     note_shift(aid, before, 1, 0, 0, 0, 0, MV.sel_h, MV.sel_y);
     snprintf(t, sizeof t, MV.sel_h == 1 ? "Dropped row %d." : "Dropped rows %d-%d.", MV.sel_y,
+             MV.sel_y + MV.sel_h - 1);
+    set_status(t);
+  }
+}
+
+/* The reverse: as many blank rows as are selected come in at the selection,
+   the rows there and above move up over blank rows at the top. */
+static int can_insert_rows(void) {
+  return MV.has_sel && c64_map_can_insert_rows(cur_map(), MV.sel_y, MV.sel_h);
+}
+
+static void insert_selected_rows(void) {
+  int began, r;
+  char t[64], aid[64];
+  unsigned long before;
+  if (!need_selection()) return;
+  if (!can_insert_rows()) return;
+  began = edit_begin();
+  c64_copy_cut(aid, sizeof aid, id_of(cur_map()));
+  before = undo_step_seq(&app.undo, aid, 0);
+  r = c64_map_insert_rows(cur_map(), MV.sel_y, MV.sel_h);
+  MV.has_sel = 0;
+  if (edit_end(began, NULL) && r > 0) {
+    trace_map_rows_dropped(aid, MV.sel_y, MV.sel_h, 1);
+    note_shift(aid, before, 2, 0, 0, 0, 0, MV.sel_h, MV.sel_y);
+    snprintf(t, sizeof t, MV.sel_h == 1 ? "Inserted row %d." : "Inserted rows %d-%d.", MV.sel_y,
              MV.sel_y + MV.sel_h - 1);
     set_status(t);
   }
@@ -850,6 +876,7 @@ static void map_menu(void) {
     M_SEL_COPY,
     M_SEL_CLEAR,
     M_SEL_DROP,
+    M_SEL_INSERT,
     M_SEL_NONE,
     M_SEL_PIN,
     M_TRACE,
@@ -863,14 +890,24 @@ static void map_menu(void) {
     M_SAVE,
     M_SETTINGS
   };
-  const char *items[20];
-  int ids[20], n = 0, pick;
+  const char *items[24];
+  unsigned char off[24] = {0};
+  char insert[48];
+  int ids[24], n = 0, pick;
 #define ITEM(id, text) (items[n] = (text), ids[n++] = (id))
   if (MV.has_sel) {
     ITEM(M_SEL_BRUSH, "Selection: use as the brush");
     ITEM(M_SEL_COPY, "Selection: copy as the brush, keep it");
     ITEM(M_SEL_CLEAR, "Selection: clear to the blank char");
     ITEM(M_SEL_DROP, "Selection: drop its rows");
+    if (!can_insert_rows()) {
+      off[n] = 1;
+      snprintf(insert, sizeof insert, "Selection: insert rows (no room above)");
+    } else {
+      snprintf(insert, sizeof insert, MV.sel_h == 1 ? "Selection: insert a blank row" : "Selection: insert %d blank rows",
+               MV.sel_h);
+    }
+    ITEM(M_SEL_INSERT, insert);
     ITEM(M_SEL_PIN, "Selection: pin its chars for tracing");
     ITEM(M_SEL_NONE, "Selection: deselect");
   }
@@ -887,7 +924,7 @@ static void map_menu(void) {
   ITEM(M_SETTINGS, "Settings");
   ITEM(M_BACK, "Back to the project");
 #undef ITEM
-  pick = choose("Screen Worksheet", items, n, 0);
+  pick = choose_enabled("Screen Worksheet", items, off, n, 0);
   if (pick < 0) return;
   switch (ids[pick]) {
     case M_BACK: app.page = PAGE_PROJECT; break;
@@ -896,6 +933,7 @@ static void map_menu(void) {
     case M_SEL_COPY: selection_as_brush(1); break;
     case M_SEL_CLEAR: clear_selection(); break;
     case M_SEL_DROP: drop_selected_rows(); break;
+    case M_SEL_INSERT: insert_selected_rows(); break;
     case M_SEL_NONE: MV.has_sel = 0; break;
     case M_SEL_PIN: pin_selection(); break;
     case M_TRACE: {
