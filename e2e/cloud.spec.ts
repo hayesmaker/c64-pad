@@ -153,3 +153,57 @@ test('projects move between devices through the cloud', async ({ browser }) => {
   await contextA.close()
   await contextB.close()
 })
+
+test('updating a project opened earlier shows no error on the way in', async ({
+  browser,
+}) => {
+  const attach = fakeSpace()
+  const contextA = await browser.newContext()
+  const contextB = await browser.newContext()
+  await attach(contextA)
+  await attach(contextB)
+  const a = await contextA.newPage()
+  const b = await contextB.newPage()
+
+  await createProject(a, 'Cloudy')
+  await setUpCloud(a)
+  await a.keyboard.press('Escape')
+  await menu(a, 'Cloudy', 'Save to cloud')
+  await expect(card(a, 'Cloudy')).toContainText('Up to date')
+
+  await setUpCloud(b)
+  await b.getByRole('button', { name: 'Download' }).click()
+  await expect(
+    b.getByRole('heading', { name: 'Project Worksheet' }),
+  ).toBeVisible()
+  await b.goto('/')
+  await rename(b, 'Cloudy', 'Cloudy B')
+  await menu(b, 'Cloudy B', 'Save to cloud')
+  await expect(card(b, 'Cloudy B')).toContainText('Up to date')
+
+  // A visits the project and comes back without a page load, so the router
+  // still has its page cached when the update replaces the open session.
+  await a.reload()
+  await expect(card(a, 'Cloudy')).toContainText('Newer in the cloud')
+  await card(a, 'Cloudy').getByRole('link').click()
+  await expect(
+    a.getByRole('heading', { name: 'Project Worksheet' }),
+  ).toBeVisible()
+  await a.goBack()
+  await expect(card(a, 'Cloudy')).toContainText('Newer in the cloud')
+
+  const errors: Array<string> = []
+  a.on('pageerror', (e) => errors.push(e.message))
+  a.on('console', (m) => errors.push(m.text()))
+  await a.getByRole('button', { name: 'Transfer' }).click()
+  await a.getByRole('button', { name: /^Cloud/ }).click()
+  await a.getByRole('button', { name: /^(Open|Update)$/ }).click()
+  await expect(
+    a.getByRole('heading', { name: 'Project Worksheet' }),
+  ).toBeVisible()
+  await expect(a.getByText('Cloudy B').first()).toBeVisible()
+  expect(errors.filter((e) => /not found/i.test(e))).toEqual([])
+
+  await contextA.close()
+  await contextB.close()
+})
