@@ -121,8 +121,10 @@ export function useCloud() {
       await projectRepository.save(copy)
       return { id: copy.id }
     }
-    discardSession(id)
+    // Save first: a session opened while saving (hovering a card preloads the
+    // project) may hold the old copy, and is discarded with the rest.
     await projectRepository.save(remote)
+    discardSession(id)
     markSynced(id, remote.updatedAt)
     return { id }
   }
