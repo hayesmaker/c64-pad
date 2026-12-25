@@ -372,6 +372,10 @@ Real-hardware checks are on the New 2DS XL and New 3DS XL, sent with `3dslink`. 
      - VICE 3DS reads no command line, but at startup it autostarts the first `autostart.*` in `sdmc:/3ds/vice3DS-C64/default`, so the .prg is written there as `autostart.prg`. Then, if the user agrees, C64-Pad saves the project, exits and starts VICE: `3ds/vice3DS-C64/vice3DS-C64.3dsx` (or `3ds/vice3DS-C64.3dsx`) through Luma's homebrew loader (`hb:ldr`, as the Homebrew Launcher does), else the installed .cia (title 000400000FF4BA00) through the chainloader. With neither, it says where the .prg is.
      - VICE would autostart the file each time it starts, so C64-Pad leaves a note (`C64-Pad/vice-autostart`) and deletes its autostart.prg the next time C64-Pad starts. Another `autostart.*` of the user's own in VICE's folder is pointed out, as VICE may pick it.
 
+9. **HOME menu version** (2026-12-24): `make -C 3ds cia` builds a `.cia` of the same program, title 000400000FC64D00 for Free and Pro alike, and `make deploy-cia` sends it to the SD card's `cias/` by FTP, to install with FBI. From the HOME menu, Run on C64 needs VICE 3DS's `.cia`: `hb:ldr` can only start a `.3dsx` from another one.
+   - Acceptance: installs with FBI, shows its icon and banner, opens the projects in `3ds/C64-Pad`, saves on the HOME menu's Close, ZL/ZR work, and Run on C64 starts the installed VICE.
+   - Not tested on a console yet. Not in `scripts/release.sh` or the user guide until it is.
+
 #### Before release
 
 - Insert rows (2026-12-22), in the app, the 3DS and the Amiga: the reverse of Drop rows. As many blank rows as are selected come in at the selection; the selected rows and those above move up. Greyed out unless that many rows at the top hold only the blank char. Pins follow, through undo and redo. To test on the 2DS and in Amiberry.

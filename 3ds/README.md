@@ -15,6 +15,8 @@ cd 3ds
 make          # builds build/3ds/C64-Pad.3dsx (EDITION=free or pro)
 make deploy   # builds, then sends it to the console with 3dslink
 make zip      # build/C64-Pad-<Edition>-<version>-3DS.zip, the release download
+make cia      # build/C64-Pad-<Edition>-<version>-3DS.cia, for the HOME menu
+make deploy-cia FTP=user:password@address:port   # sends it to the console
 make test     # the shared core's unit tests (../native)
 ```
 
@@ -25,6 +27,13 @@ make test     # the shared core's unit tests (../native)
   its address: `make deploy 3DS_IP=192.168.1.50`.
 - **On the SD card**: copy `build/3ds/C64-Pad.3dsx` to `sdmc:/3ds/` and start
   it from the Homebrew Launcher.
+- **On the HOME menu**: start ftpd on the console, `make deploy-cia` with the
+  login and address it shows, then install `cias/C64-Pad.cia` with FBI. It
+  uses the same `3ds/C64-Pad` folders as the .3dsx. Free and Pro have one
+  title id, so installing one replaces the other. `cia/C64-Pad.rsf` has its
+  id and permissions; the banner is drawn by `tools/make-banner.py`. The
+  tools (makerom, bannertool) are downloaded, pinned by hash, and run on
+  the host: Linux x86-64 with glibc 2.38 or newer. Not in the release yet.
 - **In Azahar**: open `build/3ds/C64-Pad.3dsx` (File > Load File). Set the
   system to a New 3DS in its settings.
 
@@ -69,8 +78,9 @@ Settings are in `sdmc:/3ds/C64-Pad/C64-Pad.prefs`.
 - Run on C64 (Pro) in each worksheet's menu saves a viewer .prg to
   3ds/C64-Pad/Exports, leaves it for VICE 3DS to autostart
   (3ds/vice3DS-C64/default/autostart.prg), then closes C64-Pad and starts
-  VICE (3ds/vice3DS-C64/vice3DS-C64.3dsx, or the installed .cia). C64-Pad
-  deletes the autostart file the next time it starts.
+  VICE (3ds/vice3DS-C64/vice3DS-C64.3dsx, or the installed .cia; always the
+  .cia when C64-Pad was started from the HOME menu). C64-Pad deletes the
+  autostart file the next time it starts.
 - Tracing paper (Pro): Menu > Tracing... on the sprite and screen pages
   loads a PNG, JPEG, BMP or GIF from 3ds/C64-Pad/Pictures and shows it on
   the grid or the screen (and its navigator): show/hide, over or under the

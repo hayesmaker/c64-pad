@@ -5,7 +5,7 @@
  * its folder (sdmc:/3ds/vice3DS-C64/default), so the .prg is put there,
  * then C64-Pad exits into VICE: a .3dsx through Luma's homebrew loader
  * (hb:ldr, as the Homebrew Launcher starts programs), or the installed
- * .cia through the system's chainloader. C64-Pad takes the autostart file
+ * .cia through the system's chainloader (always, when C64-Pad is a .cia). C64-Pad takes the autostart file
  * away again the next time it starts, so VICE doesn't keep running it.
  */
 #include <3ds.h>
@@ -195,7 +195,9 @@ void run_on_c64(void) {
     return;
   }
 
-  for (i = 0; i < (int)(sizeof vice_paths / sizeof vice_paths[0]); i++) {
+  /* hb:ldr only starts a .3dsx when C64-Pad is one itself: from the HOME
+     menu (a .cia) it has to be the installed VICE. */
+  for (i = 0; envIsHomebrew() && i < (int)(sizeof vice_paths / sizeof vice_paths[0]); i++) {
     if (file_exists(vice_paths[i])) {
       vice = i;
       break;
@@ -204,8 +206,11 @@ void run_on_c64(void) {
   if (vice < 0) cia = cia_installed();
   if ((vice < 0 && !cia) || (vice >= 0 && !hbldr_available() && !(cia = cia_installed()))) {
     snprintf(msg, sizeof msg,
-             "Saved 3ds/C64-Pad/Exports/%s.\n\nVICE 3DS wasn't found (3ds/vice3DS-C64/vice3DS-C64.3dsx, or "
-             "installed), or can't be started from here: open the .prg from VICE's menu yourself.",
+             envIsHomebrew()
+                 ? "Saved 3ds/C64-Pad/Exports/%s.\n\nVICE 3DS wasn't found (3ds/vice3DS-C64/vice3DS-C64.3dsx, or "
+                   "installed), or can't be started from here: open the .prg from VICE's menu yourself."
+                 : "Saved 3ds/C64-Pad/Exports/%s.\n\nVICE 3DS isn't installed on the HOME menu (its .cia), which "
+                   "C64-Pad needs when it's started from there: open the .prg from VICE's menu yourself.",
              path_file(file));
     message(msg);
     export_buf_free(&prg);
