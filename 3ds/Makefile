@@ -7,6 +7,10 @@
 #   make test     run the shared core's unit tests (../native)
 #   make zip      build/C64-Pad-<Edition>-<version>-3DS.zip: the .3dsx in
 #                 3ds/C64-Pad/ (unzip to the SD card's root) and a ReadMe
+#   make cia      build/C64-Pad-<Edition>-<version>-3DS.cia, for the HOME menu
+#                 (installed with FBI; the tools it needs run on Linux x86-64)
+#   make deploy-cia FTP=user:password@address:port
+#                 that .cia sent to the SD card's cias/ by FTP (ftpd)
 #   make clean    remove build/
 #
 #   EDITION=free or pro (default pro) picks the edition.
@@ -41,7 +45,7 @@ VERSION := $(shell sed -n 's/^  "version": "\(.*\)",$$/\1/p' ../package.json)
 endif
 VERSION_H := $(OUT)/gen/version.h
 
-.PHONY: all 3ds version-h deploy zip test clean
+.PHONY: all 3ds version-h deploy zip cia deploy-cia test clean
 
 ifeq ($(IN_DOCKER),)
 all: version-h
@@ -62,8 +66,8 @@ CFLAGS := -std=gnu99 -g -O2 -mword-relocations -ffunction-sections $(ARCH) -D__3
 	-Isrc -I$(NATIVE) -Ithird_party -I$(OUT)/gen -I$(CTRULIB)/include
 LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(OUT)/C64-Pad.map -L$(CTRULIB)/lib
 LIBS := -lcitro2d -lcitro3d -lctru -lm
-# The Homebrew Launcher's icon (48 px, from electron/icon.png). A banner
-# only shows for a .cia, which isn't built.
+# The Homebrew Launcher's icon (48 px, from electron/icon.png). The
+# banner is only for the .cia.
 ICON := assets/icon.png
 EDITION_NAME := $(if $(filter free,$(EDITION)),Free,Pro)
 
@@ -120,6 +124,46 @@ zip: all
 	sed $(DIST_SED) dist/ReadMe.txt > build/zip/ReadMe-C64-Pad-3DS.txt
 	cd build/zip && zip -qr ../$(notdir $(ZIP)) .
 	@echo "Archive: $(ZIP)"
+
+# The HOME menu version: the same program as a .cia. makerom and bannertool
+# aren't in the image (and need a newer glibc than its), so their releases are
+# fetched, checked and run on the host.
+CIA := build/C64-Pad-$(EDITION_NAME)-$(VERSION)-3DS.cia
+CIA_TOOLS := build/tools
+MAKEROM_URL := https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.19.0/makerom-v0.19.0-ubuntu_x86_64.zip
+MAKEROM_SHA := 287b809dec064e0ad597e3d272c49ecb7eed41693d5ee6fef9d8a8aa24c2497e
+BANNERTOOL_URL := https://github.com/carstene1ns/3ds-bannertool/releases/download/1.2.3/bannertool-1.2.3-linux.tar.gz
+BANNERTOOL_SHA := 748519d200519db18e9fd00c332ac32f5411e41230258291e89953a76c1f7155
+# 1.0.0-rc.1 is 1 0 0 to the console
+CIA_VER := $(subst ., ,$(firstword $(subst -, ,$(VERSION))))
+
+$(CIA_TOOLS)/makerom:
+	@mkdir -p $(CIA_TOOLS)
+	curl -fsSL -o $@.zip $(MAKEROM_URL)
+	echo "$(MAKEROM_SHA)  $@.zip" | sha256sum -c -
+	unzip -qo $@.zip makerom -d $(CIA_TOOLS)
+	chmod +x $@ && touch $@
+
+$(CIA_TOOLS)/bannertool:
+	@mkdir -p $(CIA_TOOLS)
+	curl -fsSL -o $@.tar.gz $(BANNERTOOL_URL)
+	echo "$(BANNERTOOL_SHA)  $@.tar.gz" | sha256sum -c -
+	tar xzf $@.tar.gz -C $(CIA_TOOLS) --strip-components=1 bannertool-1.2.3-linux/bannertool
+	chmod +x $@ && touch $@
+
+# assets/banner.* are drawn by tools/make-banner.py.
+cia: all $(CIA_TOOLS)/makerom $(CIA_TOOLS)/bannertool
+	$(CIA_TOOLS)/bannertool makebanner -i assets/banner.png -a assets/banner.wav -o $(OUT)/C64-Pad.bnr
+	$(CIA_TOOLS)/makerom -f cia -target t -exefslogo -rsf cia/C64-Pad.rsf \
+		-elf $(OUT)/C64-Pad.elf -icon $(OUT)/C64-Pad.smdh -banner $(OUT)/C64-Pad.bnr \
+		-major $(word 1,$(CIA_VER)) -minor $(word 2,$(CIA_VER)) -micro $(word 3,$(CIA_VER)) -o $(CIA)
+	@echo "HOME menu title: $(CIA)"
+
+# FTP is given each time: the console's address changes, and it's a login.
+deploy-cia: cia
+	@test -n "$(FTP)" || { echo "Give the console's ftpd: make deploy-cia FTP=user:password@address:port"; exit 1; }
+	@curl -sS --ftp-create-dirs -T $(CIA) "ftp://$(FTP)/cias/C64-Pad.cia"
+	@echo "Sent: install cias/C64-Pad.cia with FBI"
 
 test:
 	$(MAKE) -C $(NATIVE) test
