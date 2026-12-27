@@ -59,7 +59,7 @@ export function PixelToolRail({
   drawLabel?: string
   onFlipHorizontal: () => void
   onFlipVertical: () => void
-  /** Rotate clockwise, if this grid can (chars can, sprites can't). */
+  /** Rotate: a quarter turn for a char, a choice of angle for a sprite. */
   rotate?: { label: string; disabled: boolean; onRotate: () => void }
   /** Shift by one pixel, wrapping around. */
   onShift: (dx: number, dy: number) => void

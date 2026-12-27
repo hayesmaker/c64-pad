@@ -58,6 +58,7 @@ import { AnimationControls, useAnimationFrame } from './animation'
 import { SpriteDataPanel } from './data-column'
 import { CopySpritesDialog } from './copy-sprites-dialog'
 import { RunExportSpritesDialog } from './export-dialog'
+import { RotateDialog } from './rotate-dialog'
 import { spriteStripActions } from './sprite-actions'
 import { SpriteGrid } from './sprite-grid'
 import { SpritePreview } from './sprite-preview'
@@ -112,6 +113,7 @@ export function SpriteDesigner({
   const [playing, setPlaying] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [rotating, setRotating] = useState(false)
   const [zen, setZen] = useState(false)
   const [running, setRunning] = useState<{
     prg: Uint8Array
@@ -158,7 +160,7 @@ export function SpriteDesigner({
       onRedo: history.redo,
       onZen: () => setZen((z) => !z),
     },
-    enabled: !running && !exporting && !copying,
+    enabled: !running && !exporting && !copying && !rotating,
   })
 
   if (!selected || !tools.penDef) {
@@ -399,6 +401,11 @@ export function SpriteDesigner({
                 onTool={tools.setTool}
                 onFlipHorizontal={() => changeSprite(flipSpriteHorizontal)}
                 onFlipVertical={() => changeSprite(flipSpriteVertical)}
+                rotate={{
+                  label: 'Rotate…',
+                  disabled: false,
+                  onRotate: () => setRotating(true),
+                }}
                 onShift={(dx, dy) =>
                   changeSprite((s) => shiftSprite(s, dx, dy))
                 }
@@ -484,6 +491,20 @@ export function SpriteDesigner({
           </SpriteStrip>
         </div>
       </div>
+      {rotating && (
+        <RotateDialog
+          set={set}
+          sprite={sprite}
+          pair={
+            pairBase && pairOverlay
+              ? { base: pairBase, overlay: pairOverlay }
+              : null
+          }
+          background={background}
+          onRotate={history.change}
+          onClose={() => setRotating(false)}
+        />
+      )}
       {copying && (
         <CopySpritesDialog
           session={session}
