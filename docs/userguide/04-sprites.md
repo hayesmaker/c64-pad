@@ -87,11 +87,33 @@ The **Sprite actions** menu (⋮) works on the selected sprite:
 | ---------------------------------- | ---------------------------------------------------------------------------------------- |
 | **Duplicate sprite**               | Inserts a copy after it. On an overlay pair, **Duplicate sprite + overlay** copies both. |
 | **Copy pixels** / **Paste pixels** | Copies the drawing to paste into another sprite (a toast confirms the copy).             |
+| **Copy to another set…**           | Copies one or more sprites, or whole animations, to another set (see below).             |
 | **Add hi-res overlay**             | Adds a new hires sprite drawn over this one (see below).                                 |
 | **Overlay with sprite…**           | Uses an existing sprite as this one's overlay.                                           |
 | **Separate overlay**               | Unlinks an overlay pair; both sprites stay in the set.                                   |
 | **Move left** / **Move right**     | Reorders the sprite, which changes its number.                                           |
 | **Delete sprite**                  | Removes it, and takes it out of any animations and overlay pairs.                        |
+
+### Copying sprites to another set
+
+**Copy to another set…** in the Sprite actions menu copies any number of
+sprites at once:
+
+1. Choose the set to **copy to**, or **New sprite set**.
+2. Tap the sprites to copy. The one you were editing is already chosen, and
+   **All** and **None** are there for whole sets. Overlays go with their
+   sprite.
+3. To bring an animation too, tick it: all its frames come with it.
+4. Tap **Copy**. The copies go at the end of the other set; this set doesn't
+   change.
+
+The two sets can have different multicolours. C64-Pad keeps each sprite
+looking the same if the other set has the colours for it. If not, it tells
+you, and the pictures in the window show how the sprites will look there. A
+new sprite set takes this set's multicolours, so nothing changes.
+
+To take the copies out again, switch to the other set and tap **Undo**. If
+you copied to a new set, delete it on the Project Worksheet instead.
 
 ## Overlays
 

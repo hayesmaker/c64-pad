@@ -7,6 +7,7 @@ import {
   Copy,
   CopyPlus,
   EllipsisVertical,
+  FolderInput,
   Layers,
   Plus,
   Trash2,
@@ -43,6 +44,8 @@ export interface StripActions {
   duplicate: () => void
   copy: () => void
   paste: (() => void) | null
+  /** Choose sprites to copy to another set. */
+  copyToSet: () => void
   move: (delta: -1 | 1) => void
   remove: (() => void) | null
   /** Draw `overlayId` on top of the selected sprite (null = none). */
@@ -193,6 +196,9 @@ export function SpriteStrip({
             onSelect={() => actions.paste?.()}
           >
             <ClipboardPaste aria-hidden="true" /> Paste pixels
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={actions.copyToSet}>
+            <FolderInput aria-hidden="true" /> Copy to another set…
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {isOverlay || hasOverlay ? (

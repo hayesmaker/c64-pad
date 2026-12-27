@@ -25,6 +25,7 @@ export function spriteStripActions({
   history,
   select,
   changeSprite,
+  copyToSet,
 }: {
   set: SpriteSet
   selected: Sprite
@@ -33,9 +34,11 @@ export function spriteStripActions({
   history: SpriteSetHistory
   select: (id: string) => void
   changeSprite: (fn: (s: Sprite) => Sprite) => void
+  copyToSet: () => void
 }): StripActions {
   return {
     select,
+    copyToSet,
     add: () => {
       const created = createSprite({
         name: `Sprite ${set.sprites.length}`,

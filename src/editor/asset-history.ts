@@ -29,6 +29,52 @@ const notify = () => {
   listeners.forEach((l) => l())
 }
 
+/** The asset's history, restarted if it was changed elsewhere. */
+function historyOf<TKind extends AssetKind>(
+  session: ProjectSession,
+  kind: TKind,
+  id: string,
+): History<AssetOf<TKind>> {
+  const live = findAsset(
+    session.getSnapshot().project,
+    kind,
+    id,
+  ) as AssetOf<TKind>
+  const h = histories.get(id) as History<AssetOf<TKind>> | undefined
+  if (!h || h.present !== live) {
+    const fresh = createHistory(live)
+    histories.set(id, fresh)
+    return fresh
+  }
+  return h
+}
+
+function applyHistory<TKind extends AssetKind>(
+  session: ProjectSession,
+  kind: TKind,
+  id: string,
+  h: History<AssetOf<TKind>>,
+) {
+  histories.set(id, h)
+  session.update((p) => updateAsset(p, kind, id, () => h.present))
+  notify()
+}
+
+/**
+ * Change an asset from another one's editor, as an undo step in its own.
+ */
+export function changeAsset<TKind extends AssetKind>(
+  session: ProjectSession,
+  kind: TKind,
+  id: string,
+  fn: (asset: AssetOf<TKind>) => AssetOf<TKind>,
+) {
+  const h = historyOf(session, kind, id)
+  const next = fn(h.present)
+  if (next !== h.present)
+    applyHistory(session, kind, id, record(closeGroup(h), next))
+}
+
 export function useAssetHistory<TKind extends AssetKind>(
   session: ProjectSession,
   kind: TKind,
@@ -43,27 +89,13 @@ export function useAssetHistory<TKind extends AssetKind>(
     () => version,
   )
 
-  const get = useCallback((): History<AssetOf<TKind>> => {
-    const live = findAsset(
-      session.getSnapshot().project,
-      kind,
-      id,
-    ) as AssetOf<TKind>
-    const h = histories.get(id) as History<AssetOf<TKind>> | undefined
-    if (!h || h.present !== live) {
-      const fresh = createHistory(live)
-      histories.set(id, fresh)
-      return fresh
-    }
-    return h
-  }, [session, kind, id])
+  const get = useCallback(
+    () => historyOf(session, kind, id),
+    [session, kind, id],
+  )
 
   const apply = useCallback(
-    (h: History<AssetOf<TKind>>) => {
-      histories.set(id, h)
-      session.update((p) => updateAsset(p, kind, id, () => h.present))
-      notify()
-    },
+    (h: History<AssetOf<TKind>>) => applyHistory(session, kind, id, h),
     [session, kind, id],
   )
 
