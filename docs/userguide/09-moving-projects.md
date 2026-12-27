@@ -20,9 +20,27 @@ which stay on the device.
 You choose where to save it.
 
 **To import a project**, tap **Transfer → Import** on My Projects and pick
-the file. The project opens straight away. If this device already has that
-project, the import never overwrites it: it comes in as a separate project
-called "… (imported)".
+the file. The project opens straight away.
+
+If this device already has that project, C64-Pad asks what to do. It shows
+when each version was edited, and what would change or be deleted:
+
+- **Replace** puts the file in place of this device's version. It's still
+  the same project, so if it's in the cloud, **Save to cloud** updates it
+  there.
+- **Keep both** leaves this device's version alone and adds the file as a
+  separate project called "… (imported)".
+
+C64-Pad also says whether replacing is safe. A file remembers the versions
+it was made from, so if you export a project, work on it on another device
+and bring it back, C64-Pad can tell that nothing has changed here since. If
+this device's version may have changes the file doesn't, it warns you first.
+Files last saved by an older C64-Pad don't have that record, so they always
+get the warning: check the dates and the list of changes.
+
+**To put an "(imported)" copy back into its original**, open the copy's
+**⋮** menu and choose **Replace "…" with this…**. The original gets the
+copy's contents and the copy is removed. It works for "(cloud)" copies too.
 
 To bring just _some_ of another project's sprite sets, charsets or screens
 into the one you're working on, use

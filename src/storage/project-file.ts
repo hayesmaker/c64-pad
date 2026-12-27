@@ -4,6 +4,7 @@ import {
   PROJECT_VERSION,
   checkIntegrity,
   checkMapCodes,
+  readHistory,
   readSpriteOffset,
 } from '@/c64/project'
 import { createSprite } from '@/c64/sprite'
@@ -124,6 +125,7 @@ function validateProject(
 ): Project {
   try {
     const spriteOffset = readSpriteOffset(p.spriteOffset)
+    const history = readHistory(p.history)
     const project: Project = {
       version: PROJECT_VERSION,
       id: String(p.id),
@@ -144,6 +146,7 @@ function validateProject(
       charsets: p.charsets.map((cs) => createCharset(cs)),
       maps: p.maps.map((m) => createCharmap(m)),
       ...(spriteOffset && { spriteOffset }),
+      ...(history && { history }),
     }
     checkIntegrity(project)
     checkMapCodes(project)

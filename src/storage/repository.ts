@@ -8,6 +8,8 @@ export interface ProjectSummary {
   id: string
   name: string
   program: string
+  /** Kept by imported and cloud copies, so it finds their original. */
+  createdAt?: string
   updatedAt: string
   counts: {
     spriteSets: number
@@ -36,6 +38,7 @@ export function summarize(p: Project): ProjectSummary {
     id: p.id,
     name: p.name,
     program: p.program,
+    createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     counts: {
       spriteSets: p.spriteSets.length,

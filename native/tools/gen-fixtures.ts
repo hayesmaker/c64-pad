@@ -175,6 +175,7 @@ function fullProject() {
       charsets: [text, mc, ecm, bitmap],
       maps: [textMap, ecmMap, bitmapMap, wide],
       spriteOffset: { x: 3, y: -8 },
+      history: ['2026-12-19T10:00:00.000Z', '2026-12-20T11:30:00.250Z'],
     },
     NOW,
   )
@@ -275,6 +276,13 @@ ok('bom-crlf', '﻿' + fullText.replace(/\n/g, '\r\n'))
   r.project.charsets[0].extraCharset = 'kept'
   r.project.maps[0].extraMap = { $words: 'AQACAA==' }
   r.project.spriteOffset = { x: 33, y: 0 } // too far: dropped
+  // only the last 50 strings are kept
+  r.project.history = [
+    1,
+    ...Array.from({ length: 60 }, (_, i) => `version ${i}`),
+    null,
+    { a: 1 },
+  ]
   ok('extras', pretty(r))
 }
 
@@ -284,6 +292,7 @@ ok('bom-crlf', '﻿' + fullText.replace(/\n/g, '\r\n'))
   p.program = null
   delete p.notes
   delete p.dateDesigned
+  p.history = [null, 7] // no strings: no key
   p.palette = 'bogus'
   p.charsets[0].attributes = null
   delete p.charsets[1].screenColors

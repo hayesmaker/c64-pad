@@ -810,6 +810,28 @@ static JNode *validate_project(Ctx *c, JNode *raw) {
       if (!j_set(p, "spriteOffset", o)) goto fail;
     }
   }
+  { /* readHistory: the last MAX_HISTORY strings, no key when none */
+    const JNode *from = j_get(raw, "history");
+    if (from && from->type == J_ARRAY) {
+      JNode *kept;
+      size_t k, count = 0, seen = 0;
+      for (k = 0; k < from->u.arr.n; k++)
+        if (from->u.arr.items[k]->type == J_STRING) count++;
+      if (count) {
+        kept = j_array();
+        if (!kept) goto fail;
+        for (k = 0; k < from->u.arr.n; k++) {
+          if (from->u.arr.items[k]->type != J_STRING) continue;
+          if (seen++ + MAX_HISTORY < count) continue;
+          if (!j_push(kept, j_clone(from->u.arr.items[k]))) {
+            j_free(kept);
+            goto fail;
+          }
+        }
+        if (!j_set(p, "history", kept)) goto fail;
+      }
+    }
+  }
   if (!check_integrity(c, p) || !check_map_codes(c, p)) goto fail;
   return p;
 fail:

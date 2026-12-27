@@ -10,6 +10,7 @@ import {
   removeMap,
   removeSpriteSet,
   renameAsset,
+  withCheckpoint,
 } from '@/c64/project'
 import { createSpriteSet } from '@/c64/sprite-set'
 import { createCharset, petsciiData } from '@/c64/charset'
@@ -118,7 +119,7 @@ function ProjectPage() {
     await session.flush()
     await saveTextFile(
       safeFileName(project.name) + PROJECT_FILE_EXTENSION,
-      exportProjectFile(session.getSnapshot().project),
+      exportProjectFile(withCheckpoint(session.getSnapshot().project)),
     )
   }
 
