@@ -69,6 +69,23 @@ A single colour sprite uses just **Transparent** and **Sprite colour**.
 Pick a coloured pen, then a colour from the grid to change it. Changing
 Multicolour 1 or 2 changes every sprite in the set.
 
+## Rotating a sprite
+
+**Rotate…** (the turning arrow on the tool rail) turns the drawing by any
+angle about the middle of the sprite. Drag the **Angle** slider or tap the
+buttons under it, compare **Now** with **Rotated**, then tap **Rotate**. It's
+one undo step.
+
+- The angle always turns the drawing as it was when you opened the window,
+  so trying several loses nothing. Rotating again afterwards does lose a
+  little each time: for a set of turning frames, **duplicate** the first
+  sprite for each frame and rotate each copy once.
+- Hires sprites turn exactly by 90°, 180° and 270°, and multicolour ones by
+  180°. Other angles are the nearest fit and may want a touch-up.
+- A sprite is wider than it's tall, so a drawing that fills it loses its
+  edges at some angles. The window warns you.
+- An overlay and its sprite turn together, unless you untick that.
+
 ## The preview
 
 The preview shows the sprite at its real size on a C64-style screen.

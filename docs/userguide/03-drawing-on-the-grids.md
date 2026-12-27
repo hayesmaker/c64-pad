@@ -17,7 +17,7 @@ The column of buttons beside the grid, top to bottom:
 | Paint pot          | **Fill**                           | Fills the area of same-coloured pixels you tap.                                                            |
 | Hand               | **Hand**                           | Drags the view around instead of drawing. Pinching picks it for you (see below).                           |
 | Mirrored triangles | **Flip horizontally / vertically** | Mirrors the sprite or char.                                                                                |
-| Turning arrow      | **Rotate clockwise**               | Characters only, and only hires chars (multicolour pixels are two wide, so they can't turn).               |
+| Turning arrow      | **Rotate**                         | Sprites: opens a window to pick any angle. Hires chars: a quarter turn clockwise.                          |
 | Four arrows        | **Shift**                          | Opens a menu: up, down, left or right one step. Pixels that fall off one edge come back on the other.      |
 | Half-filled circle | **Invert**                         | Swaps set and clear pixels.                                                                                |
 | Bin                | **Clear sprite / character**       | Empties the whole sprite or char (you can undo it).                                                        |
