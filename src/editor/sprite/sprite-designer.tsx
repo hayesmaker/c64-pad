@@ -56,6 +56,7 @@ import { TracingButtons } from '../tracing/tracing-buttons'
 import { useGridTracing } from '../tracing/use-tracing'
 import { AnimationControls, useAnimationFrame } from './animation'
 import { SpriteDataPanel } from './data-column'
+import { CopySpritesDialog } from './copy-sprites-dialog'
 import { RunExportSpritesDialog } from './export-dialog'
 import { spriteStripActions } from './sprite-actions'
 import { SpriteGrid } from './sprite-grid'
@@ -110,6 +111,7 @@ export function SpriteDesigner({
   const [animationId, setAnimationId] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [copying, setCopying] = useState(false)
   const [zen, setZen] = useState(false)
   const [running, setRunning] = useState<{
     prg: Uint8Array
@@ -156,7 +158,7 @@ export function SpriteDesigner({
       onRedo: history.redo,
       onZen: () => setZen((z) => !z),
     },
-    enabled: !running && !exporting,
+    enabled: !running && !exporting && !copying,
   })
 
   if (!selected || !tools.penDef) {
@@ -475,12 +477,24 @@ export function SpriteDesigner({
               history,
               select,
               changeSprite,
+              copyToSet: () => setCopying(true),
             })}
           >
             {!compact && animationControls}
           </SpriteStrip>
         </div>
       </div>
+      {copying && (
+        <CopySpritesDialog
+          session={session}
+          project={project}
+          set={set}
+          initialId={(pairBase ?? sprite).id}
+          // Switching to that set shows the first copy.
+          onCopied={(setId, id) => lastSelected.set(setId, id)}
+          onClose={() => setCopying(false)}
+        />
+      )}
       {exporting && (
         <RunExportSpritesDialog
           project={project}
