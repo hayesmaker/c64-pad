@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { newId } from '@/c64/ids'
+import { withCheckpoint } from '@/c64/project'
 import { projectRepository } from '@/storage/repository'
-import { discardSession, openSession } from '@/storage/sessions'
+import { currentProject, replaceProject } from '@/storage/sessions'
 import { createCloudClient } from './client'
 import {
   cloudScope,
@@ -13,7 +14,6 @@ import { pullNeedsConfirm, pushNeedsConfirm, syncStatus } from './sync'
 import { CloudError } from './types'
 import type { CloudSummary } from './types'
 import type { SyncStatus } from './sync'
-import type { Project } from '@/c64/project'
 
 /** A save or open that would overwrite changes; the page asks first. */
 export type CloudConflict =
@@ -80,26 +80,18 @@ export function useCloud() {
     return client
   }
 
-  /** This device's current copy, with any unsaved edits flushed. */
-  const localProject = async (id: string): Promise<Project | undefined> => {
-    if (!(await projectRepository.get(id))) return undefined
-    const session = await openSession(id)
-    await session.flush()
-    return session.getSnapshot().project
-  }
-
   const push = async (
     id: string,
     { force = false } = {},
   ): Promise<CloudConflict | null> => {
     const c = require()
-    const project = await localProject(id)
+    const project = await currentProject(id)
     if (!project) throw new Error('That project is no longer on this device.')
     const remote = await c.summary(id)
     const status = syncStatus(project.updatedAt, remote?.updatedAt, bases[id])
     if (!force && pushNeedsConfirm(status))
       return { action: 'push', id, name: project.name, status }
-    const saved = await c.put(project)
+    const saved = await c.put(withCheckpoint(project))
     markSynced(id, project.updatedAt)
     setSummaries((list) => [saved, ...(list ?? []).filter((s) => s.id !== id)])
     return null
@@ -112,7 +104,7 @@ export function useCloud() {
   ): Promise<CloudConflict | { id: string }> => {
     const c = require()
     const remote = await c.get(id)
-    const local = await localProject(id)
+    const local = await currentProject(id)
     const status = syncStatus(local?.updatedAt, remote.updatedAt, bases[id])
     if (!mode && pullNeedsConfirm(status))
       return { action: 'pull', id, name: remote.name, status }
@@ -121,10 +113,7 @@ export function useCloud() {
       await projectRepository.save(copy)
       return { id: copy.id }
     }
-    // Save first: a session opened while saving (hovering a card preloads the
-    // project) may hold the old copy, and is discarded with the rest.
-    await projectRepository.save(remote)
-    discardSession(id)
+    await replaceProject(remote)
     markSynced(id, remote.updatedAt)
     return { id }
   }

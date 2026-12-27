@@ -7,7 +7,7 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { Cloud, EllipsisVertical, FileUp, Plus } from 'lucide-react'
-import { createProject, renameProject } from '@/c64/project'
+import { createProject, renameProject, withCheckpoint } from '@/c64/project'
 import { newId } from '@/c64/ids'
 import { APP_TITLE, IS_PRO } from '@/edition'
 import { WorksheetLayout } from '@/components/worksheet/worksheet-layout'
@@ -27,7 +27,20 @@ import {
   exportProjectFile,
   importProjectFile,
 } from '@/storage/project-file'
-import { discardSession, openSession } from '@/storage/sessions'
+import {
+  asVersionOf,
+  importChanges,
+  importStatus,
+  importedCopy,
+  originalsOf,
+} from '@/storage/import-project'
+import {
+  currentProject,
+  discardSession,
+  openSession,
+  replaceProject,
+} from '@/storage/sessions'
+import { ImportConflictDialog } from '@/components/import-conflict-dialog'
 import { safeFileName, saveTextFile } from '@/platform/save-file'
 import { CloudConflictDialog, CloudDialog } from '@/cloud/cloud-dialog'
 import { describeStatus } from '@/cloud/sync'
@@ -36,6 +49,7 @@ import { useCloud } from '@/cloud/use-cloud'
 import { showToast } from '@/components/toast'
 import { TransferButton } from '@/components/transfer-button'
 import type { CloudConflict, PullMode } from '@/cloud/use-cloud'
+import type { ImportConflict } from '@/components/import-conflict-dialog'
 import type { ProjectSummary } from '@/storage/repository'
 import type { Project } from '@/c64/project'
 import { overFreeLimit, proGate, proText } from '@/components/pro'
@@ -69,7 +83,12 @@ function Projects() {
   const [cloudOpen, setCloudOpen] = useState(false)
   const [conflict, setConflict] = useState<CloudConflict | null>(null)
 
+  const [importing, setImporting] = useState<ImportConflict | null>(null)
+
   const refresh = () => router.invalidate()
+
+  const openProject = (projectId: string) =>
+    navigate({ to: '/projects/$projectId', params: { projectId } })
 
   const run = async (action: () => Promise<void>) => {
     setError(null)
@@ -113,6 +132,8 @@ function Projects() {
         name: `${original.name} copy`,
         createdAt: now,
         updatedAt: now,
+        // a project of its own, not a version of the original
+        history: undefined,
       })
       await refresh()
     })
@@ -124,7 +145,7 @@ function Projects() {
       const project = session.getSnapshot().project
       await saveTextFile(
         safeFileName(project.name) + PROJECT_FILE_EXTENSION,
-        exportProjectFile(project),
+        exportProjectFile(withCheckpoint(project)),
       )
     })
 
@@ -179,24 +200,71 @@ function Projects() {
       await refresh()
     })
 
-  const importFile = (file: File) =>
-    roomForOneMore() &&
-    run(async () => {
-      let project = importProjectFile(await file.text())
-      // Never overwrite a project already on this device.
-      if (await projectRepository.get(project.id)) {
-        project = {
-          ...project,
-          id: newId(),
-          name: `${project.name} (imported)`,
-        }
-      }
-      await projectRepository.save(project)
-      await navigate({
-        to: '/projects/$projectId',
-        params: { projectId: project.id },
-      })
+  /** Ask before an incoming version replaces a project on this device. */
+  const askToReplace = (
+    local: Project,
+    incoming: Project,
+    copy?: ImportConflict['copy'],
+  ) =>
+    setImporting({
+      local,
+      incoming,
+      status: importStatus(local, incoming),
+      changes: importChanges(local, incoming),
+      copy,
+      inCloud:
+        IS_PRO && cloud.statusOf(local.id, local.updatedAt)?.kind === 'synced',
     })
+
+  const importFile = (file: File) =>
+    run(async () => {
+      const incoming = importProjectFile(await file.text())
+      const local = await currentProject(incoming.id)
+      if (local && importStatus(local, incoming) === 'same') {
+        showToast('This device already has this version')
+        await openProject(local.id)
+        return
+      }
+      if (local) {
+        askToReplace(local, incoming)
+        return
+      }
+      if (!roomForOneMore()) return
+      await projectRepository.save(withCheckpoint(incoming))
+      await openProject(incoming.id)
+    })
+
+  /** An "(imported)" or "(cloud)" copy back into the project it came from. */
+  const replaceOriginal = (copy: ProjectSummary, original: ProjectSummary) =>
+    run(async () => {
+      const [from, local] = [
+        await currentProject(copy.id),
+        await currentProject(original.id),
+      ]
+      if (from && local) askToReplace(local, asVersionOf(from, local.id), copy)
+    })
+
+  const replaceWithImport = ({ incoming, copy }: ImportConflict) =>
+    run(async () => {
+      setImporting(null)
+      await replaceProject(withCheckpoint(incoming))
+      if (copy) {
+        discardSession(copy.id)
+        await projectRepository.delete(copy.id)
+      }
+      showToast(`Replaced “${incoming.name}”`)
+      await openProject(incoming.id)
+    })
+
+  const importAsCopy = ({ incoming }: ImportConflict) => {
+    setImporting(null)
+    if (!roomForOneMore()) return
+    void run(async () => {
+      const copy = importedCopy(incoming)
+      await projectRepository.save(copy)
+      await openProject(copy.id)
+    })
+  }
 
   return (
     <WorksheetLayout
@@ -349,6 +417,14 @@ function Projects() {
                         Discard changes…
                       </DropdownMenuItem>
                     )}
+                  {originalsOf(p, projects).map((original) => (
+                    <DropdownMenuItem
+                      key={original.id}
+                      onSelect={() => void replaceOriginal(p, original)}
+                    >
+                      Replace “{original.name}” with this…
+                    </DropdownMenuItem>
+                  ))}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
@@ -404,6 +480,12 @@ function Projects() {
         onConfirm={() =>
           dialog?.kind === 'delete' && void remove(dialog.project)
         }
+      />
+      <ImportConflictDialog
+        conflict={importing}
+        onClose={() => setImporting(null)}
+        onReplace={(c) => void replaceWithImport(c)}
+        onKeepBoth={importAsCopy}
       />
       <CloudDialog
         open={cloudOpen}

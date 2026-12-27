@@ -34,7 +34,17 @@ export interface Project {
    * for games that line them up differently. No key when 0, 0.
    */
   readonly spriteOffset?: SpriteOffset
+  /**
+   * Earlier versions (their updatedAt) this one carries on from: those that
+   * left a device, as a file or to the cloud, oldest first. An import uses it
+   * to tell a file that carries on from this device's copy from one that
+   * doesn't. The 3DS and Amiga keep it as it is. No key when there are none.
+   */
+  readonly history?: ReadonlyArray<string>
 }
+
+/** The most versions a project remembers. */
+export const MAX_HISTORY = 50
 
 export interface SpriteOffset {
   readonly x: number
@@ -161,6 +171,23 @@ export function readSpriteOffset(v: unknown): SpriteOffset | null {
   const ok = (n: unknown): n is number =>
     Number.isInteger(n) && Math.abs(n as number) <= MAX_SPRITE_OFFSET
   return ok(x) && ok(y) && (x !== 0 || y !== 0) ? { x, y } : null
+}
+
+/** Stored earlier versions, or null if there are none. */
+export function readHistory(v: unknown): Array<string> | null {
+  if (!Array.isArray(v)) return null
+  const versions = v.filter((x) => typeof x === 'string').slice(-MAX_HISTORY)
+  return versions.length ? versions : null
+}
+
+/** The project as it leaves this device: this version joins its history. */
+export function withCheckpoint(project: Project): Project {
+  const history = project.history ?? []
+  if (history.includes(project.updatedAt)) return project
+  return {
+    ...project,
+    history: [...history, project.updatedAt].slice(-MAX_HISTORY),
+  }
 }
 
 // ---- generic asset helpers
