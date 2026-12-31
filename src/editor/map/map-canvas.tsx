@@ -198,7 +198,11 @@ export function MapCanvas({
     ctx.clearRect(0, 0, frameW, frameH)
 
     const size = cell * view.zoom
-    const px = (i: number, offset: number) => Math.round(offset + i * size)
+    // Cell edges on whole device pixels. On whole CSS pixels, a scale like
+    // 1.25 or 2.25 puts them part-way through one, and the background shows
+    // between the cells as a grid.
+    const px = (i: number, offset: number) =>
+      Math.round((offset + i * size) * dpr) / dpr
     const x0 = Math.max(0, Math.floor(-view.x / size))
     const y0 = Math.max(0, Math.floor(-view.y / size))
     const x1 = Math.min(map.width, Math.ceil((frameW - view.x) / size))
